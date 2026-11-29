@@ -18,11 +18,15 @@
 # How: `git archive REF` (untracked and ignored files such as node_modules,
 # .env, backups and zips can never enter), then removes apps/mobile,
 # apps/desktop, platform-output, test-results, tmp, docs/referencerepots and
-# root-level *.zip / *.pdf, scans every file for secrets (rzp_live_ keys,
+# root-level *.zip / *.pdf and the explicitly listed tracked files in
+# EXCLUDED_FILES (exact paths, each with a reason, recorded in MANIFEST.txt),
+# scans every file for secrets (rzp_live_ keys,
 # AWS access key ids, private keys, Google API keys, *.env / .env* files other
 # than *.example, *.pem / *.key / id_rsa files) and fails if any is found,
-# adds MANIFEST.txt (commit, date, file count) and writes
+# adds MANIFEST.txt (commit, date, file count, exclusions), writes
 #   <out>/astro-sushil-testing-<shortsha>-<UTC timestamp>.tar.gz (+ .sha256)
+# and then re-checks the written archive: excluded files absent, secret scan
+# repeated on the extracted archive.
 # Nothing secret is added. Prints the scp commands for the bundle and for a DB
 # backup. Never contacts any server.
 # Exit codes: 0 bundle written, 1 error / secret found.
@@ -45,6 +49,13 @@ while (($#)); do
 done
 
 require_cmd git tar gzip sha256sum find grep
+
+# Tracked files that are deliberately left out of the bundle. Exact repository
+# paths only (no globs): everything else stays subject to the secret scan.
+# Format: "<path>|<reason>". The repository copy is never touched.
+EXCLUDED_FILES=(
+  "apps/website/.env.production|website production build env (VITE_API_URL); not used by the testing build (apps/website/.dockerignore excludes .env*), testing passes its own build args"
+)
 ROOT="$(git -C "$SCRIPT_DIR" rev-parse --show-toplevel)"
 OUT="${OUT:-$ROOT/dist/testing-bundles}"
 COMMIT="$(git -C "$ROOT" rev-parse --verify "$REF^{commit}")" || die "Unknown ref: $REF"
@@ -82,6 +93,20 @@ for d in apps/mobile apps/desktop platform-output test-results tmp docs/referenc
 done
 find "$TREE" -maxdepth 1 -type f \( -iname '*.zip' -o -iname '*.pdf' \) -delete
 
+# Explicit per-file exclusions (removed from the staging copy only).
+EXCLUDED_REPORT=()
+for entry in "${EXCLUDED_FILES[@]}"; do
+  rel="${entry%%|*}"; reason="${entry#*|}"
+  [[ "$rel" != *'*'* && "$rel" != *'?'* && "$rel" != /* && "$rel" != *..* ]] || die "EXCLUDED_FILES entry must be an exact relative path: $rel"
+  if [[ -e "$TREE/$rel" || -L "$TREE/$rel" ]]; then
+    rm -f -- "${TREE:?}/$rel"
+    EXCLUDED_REPORT+=("$rel|excluded|$reason")
+    log_info "excluded $rel"
+  else
+    EXCLUDED_REPORT+=("$rel|not-in-ref|$reason")
+  fi
+done
+
 missing=()
 for f in docker-compose.testing.yml infrastructure/testing/scripts/install-testing.sh \
          infrastructure/testing/env/api.env.example infrastructure/testing/nginx/testing.conf; do
@@ -96,23 +121,28 @@ if (( ${#missing[@]} > 0 )); then
 fi
 
 # ----------------------------------------------------------- secret scan ---
-log_info "Scanning $(find "$TREE" -type f | wc -l) files for secrets"
 # Real Razorpay live key ids are rzp_live_ + 14 characters; AWS documents the
 # fake id AKIAIOSFODNN7EXAMPLE (used in unit tests); *.example files may hold
 # placeholder PEM markers. Those known placeholders are ignored, nothing else.
 SECRET_RE='rzp_live_[A-Za-z0-9]{14,}|AKIA[0-9A-Z]{16}|-----BEGIN ([A-Z]+ )*PRIVATE KEY-----|AIza[0-9A-Za-z_-]{35}'
-hits="$(grep -rIoE "$SECRET_RE" "$TREE" 2>/dev/null | sed "s|^$TREE/||" \
-  | grep -vE ':AKIA[0-9A-Z]{9}EXAMPLE$' \
-  | grep -vE '\.example:-----BEGIN ([A-Z]+ )*PRIVATE KEY-----$' \
-  | cut -d: -f1 | sort -u || true)"
-badnames="$(cd "$TREE" && find . -type f \( -name '*.env' -o -name '.env*' -o -name '*.pem' -o -name '*.key' -o -name 'id_rsa*' -o -name '*.p12' -o -name '*.pfx' \) \
-  ! -name '*.example' | sed 's|^\./||' || true)"
-if [[ -n "$hits" || -n "$badnames" ]]; then
-  [[ -z "$hits" ]] || { log_error "Secret-like content in:"; printf '    %s\n' $hits >&2; }
-  [[ -z "$badnames" ]] || { log_error "Secret-like file names:"; printf '    %s\n' $badnames >&2; }
-  die "Secret scan failed; no bundle written. Remove the secrets from git history/commit, then retry."
-fi
-log_ok "secret scan clean"
+# secret_scan <dir> <label>: fails (non-zero) on secret-like content or names.
+secret_scan() {
+  local dir="$1" label="$2" hits badnames
+  log_info "Scanning $(find "$dir" -type f | wc -l) files for secrets ($label)"
+  hits="$(grep -rIoE "$SECRET_RE" "$dir" 2>/dev/null | sed "s|^$dir/||" \
+    | grep -vE ':AKIA[0-9A-Z]{9}EXAMPLE$' \
+    | grep -vE '\.example:-----BEGIN ([A-Z]+ )*PRIVATE KEY-----$' \
+    | cut -d: -f1 | sort -u || true)"
+  badnames="$(cd "$dir" && find . -type f \( -name '*.env' -o -name '.env*' -o -name '*.pem' -o -name '*.key' -o -name 'id_rsa*' -o -name '*.p12' -o -name '*.pfx' \) \
+    ! -name '*.example' | sed 's|^\./||' || true)"
+  if [[ -n "$hits" || -n "$badnames" ]]; then
+    [[ -z "$hits" ]] || { log_error "Secret-like content in:"; printf '    %s\n' $hits >&2; }
+    [[ -z "$badnames" ]] || { log_error "Secret-like file names:"; printf '    %s\n' $badnames >&2; }
+    return 1
+  fi
+  log_ok "secret scan clean ($label)"
+}
+secret_scan "$TREE" "staging tree" || die "Secret scan failed; no bundle written. Remove the secrets from git history/commit, then retry."
 
 # -------------------------------------------------------------- manifest ---
 FILE_COUNT="$(find "$TREE" -type f | wc -l)"
@@ -125,12 +155,33 @@ FILE_COUNT="$(find "$TREE" -type f | wc -l)"
   printf 'working_tree_dirty: %s\n' "$([[ -n "$dirty" ]] && echo yes || echo no)"
   printf 'file_count: %s\n' "$((FILE_COUNT + 1))"
   printf 'excluded: apps/mobile apps/desktop platform-output test-results tmp docs/referencerepots dist /*.zip /*.pdf\n'
+  for entry in "${EXCLUDED_REPORT[@]}"; do
+    IFS='|' read -r rel state reason <<<"$entry"
+    printf 'excluded_file: %s (%s) - %s\n' "$rel" "$state" "$reason"
+  done
 } >"$TREE/MANIFEST.txt"
 
 ARCHIVE="$OUT/$NAME.tar.gz"
 MTIME="$(git -C "$ROOT" show -s --format=%cI "$COMMIT")"
 tar -C "$STAGE" --sort=name --owner=0 --group=0 --numeric-owner --mtime="$MTIME" -cf - "$NAME" | gzip -n -9 >"$ARCHIVE"
 ( cd "$OUT" && sha256sum "$NAME.tar.gz" >"$NAME.tar.gz.sha256" )
+
+# ----------------------------------------------------- archive validation ---
+# Re-check what was actually written, not just the staging tree.
+CHECK="$STAGE/.archive-check"
+mkdir -p "$CHECK"
+tar -xzf "$ARCHIVE" -C "$CHECK"
+fail_archive() { rm -f -- "$ARCHIVE" "$ARCHIVE.sha256"; die "$1 (archive deleted)"; }
+for entry in "${EXCLUDED_FILES[@]}"; do
+  rel="${entry%%|*}"
+  if tar -tzf "$ARCHIVE" | grep -Fxq -- "$NAME/$rel"; then
+    fail_archive "excluded file $rel is present in the archive"
+  fi
+  log_ok "archive check: $rel not present"
+done
+secret_scan "$CHECK/$NAME" "written archive" || fail_archive "Secret scan of the written archive failed"
+( cd "$OUT" && sha256sum -c --quiet "$NAME.tar.gz.sha256" ) || fail_archive "checksum mismatch"
+log_ok "archive check: sha256 verified"
 SIZE="$(du -h "$ARCHIVE" | cut -f1)"
 log_ok "bundle: $ARCHIVE ($SIZE, $((FILE_COUNT + 1)) files)"
 log_ok "sha256: $ARCHIVE.sha256"
