@@ -1,0 +1,614 @@
+[
+  {
+    "id": "v3-abundance-coins",
+    "file": "abundance_coins.png",
+    "subjects": [
+      "abundance",
+      "wealth",
+      "fortune",
+      "success"
+    ],
+    "caption": "Celestial symbol of steady abundance and financial blessing",
+    "credit": "Astro Sushil Visual Asset Pack v3",
+    "license": "Proprietary \u2014 Astro Sushil Private Limited",
+    "sourceUrl": "https://astrosushil.com",
+    "width": 1024,
+    "height": 768,
+    "people": false
+  },
+  {
+    "id": "v3-annual-month-ring",
+    "file": "annual_month_ring.png",
+    "subjects": [
+      "growth",
+      "time",
+      "varshphal",
+      "journey"
+    ],
+    "caption": "Twelve-month annual solar cycle compass",
+    "credit": "Astro Sushil Visual Asset Pack v3",
+    "license": "Proprietary \u2014 Astro Sushil Private Limited",
+    "sourceUrl": "https://astrosushil.com",
+    "width": 1024,
+    "height": 768,
+    "people": false
+  },
+  {
+    "id": "v3-ascendant-focus",
+    "file": "ascendant_focus.png",
+    "subjects": [
+      "clarity",
+      "observatory",
+      "personality",
+      "purpose"
+    ],
+    "caption": "Focused Lagna ascendant alignment ring",
+    "credit": "Astro Sushil Visual Asset Pack v3",
+    "license": "Proprietary \u2014 Astro Sushil Private Limited",
+    "sourceUrl": "https://astrosushil.com",
+    "width": 1024,
+    "height": 768,
+    "people": false
+  },
+  {
+    "id": "v3-auspicious-nakshatra",
+    "file": "auspicious_nakshatra.png",
+    "subjects": [
+      "children",
+      "nakshatra",
+      "positivity",
+      "baby"
+    ],
+    "caption": "Auspicious Janma Nakshatra star constellation",
+    "credit": "Astro Sushil Visual Asset Pack v3",
+    "license": "Proprietary \u2014 Astro Sushil Private Limited",
+    "sourceUrl": "https://astrosushil.com",
+    "width": 1024,
+    "height": 768,
+    "people": false
+  },
+  {
+    "id": "v3-baby-cradle-moon",
+    "file": "baby_cradle_moon.png",
+    "subjects": [
+      "children",
+      "family",
+      "love",
+      "positivity"
+    ],
+    "caption": "Serene crescent moon cradle of protection and blessing",
+    "credit": "Astro Sushil Visual Asset Pack v3",
+    "license": "Proprietary \u2014 Astro Sushil Private Limited",
+    "sourceUrl": "https://astrosushil.com",
+    "width": 1024,
+    "height": 768,
+    "people": false
+  },
+  {
+    "id": "v3-career-staircase",
+    "file": "career_staircase.png",
+    "subjects": [
+      "career",
+      "success",
+      "leadership",
+      "growth"
+    ],
+    "caption": "Ascending steps toward steady professional mastery",
+    "credit": "Astro Sushil Visual Asset Pack v3",
+    "license": "Proprietary \u2014 Astro Sushil Private Limited",
+    "sourceUrl": "https://astrosushil.com",
+    "width": 1024,
+    "height": 768,
+    "people": false
+  },
+  {
+    "id": "v3-crescent-venus",
+    "file": "crescent_venus.png",
+    "subjects": [
+      "love",
+      "harmony",
+      "marriage",
+      "venus"
+    ],
+    "caption": "Gentle crescent moon cradling the harmony of Venus",
+    "credit": "Astro Sushil Visual Asset Pack v3",
+    "license": "Proprietary \u2014 Astro Sushil Private Limited",
+    "sourceUrl": "https://astrosushil.com",
+    "width": 1024,
+    "height": 768,
+    "people": false
+  },
+  {
+    "id": "v3-dashamsha-wheel",
+    "file": "dashamsha_wheel.png",
+    "subjects": [
+      "craft",
+      "career",
+      "service",
+      "work"
+    ],
+    "caption": "Dashamsha ten-fold wheel of vocation and skill",
+    "credit": "Astro Sushil Visual Asset Pack v3",
+    "license": "Proprietary \u2014 Astro Sushil Private Limited",
+    "sourceUrl": "https://astrosushil.com",
+    "width": 1024,
+    "height": 768,
+    "people": false
+  },
+  {
+    "id": "v3-discipline-rings",
+    "file": "discipline_rings.png",
+    "subjects": [
+      "strength",
+      "balance",
+      "saturn",
+      "confidence"
+    ],
+    "caption": "Patient concentric rings of enduring discipline",
+    "credit": "Astro Sushil Visual Asset Pack v3",
+    "license": "Proprietary \u2014 Astro Sushil Private Limited",
+    "sourceUrl": "https://astrosushil.com",
+    "width": 1024,
+    "height": 768,
+    "people": false
+  },
+  {
+    "id": "v3-eclipse-mandala",
+    "file": "eclipse_mandala.png",
+    "subjects": [
+      "change",
+      "spirituality",
+      "rahu",
+      "ketu"
+    ],
+    "caption": "Transformative lunar-node eclipse mandala",
+    "credit": "Astro Sushil Visual Asset Pack v3",
+    "license": "Proprietary \u2014 Astro Sushil Private Limited",
+    "sourceUrl": "https://astrosushil.com",
+    "width": 1024,
+    "height": 768,
+    "people": false
+  },
+  {
+    "id": "v3-growth-radiance",
+    "file": "growth_radiance.png",
+    "subjects": [
+      "positivity",
+      "growth",
+      "sunrise",
+      "confidence"
+    ],
+    "caption": "Warm radiant horizon symbolising renewal and upliftment",
+    "credit": "Astro Sushil Visual Asset Pack v3",
+    "license": "Proprietary \u2014 Astro Sushil Private Limited",
+    "sourceUrl": "https://astrosushil.com",
+    "width": 1024,
+    "height": 768,
+    "people": false
+  },
+  {
+    "id": "v3-insight-spark",
+    "file": "insight_spark.png",
+    "subjects": [
+      "clarity",
+      "education",
+      "wisdom",
+      "lamp"
+    ],
+    "caption": "Luminous star of insight and thoughtful discernment",
+    "credit": "Astro Sushil Visual Asset Pack v3",
+    "license": "Proprietary \u2014 Astro Sushil Private Limited",
+    "sourceUrl": "https://astrosushil.com",
+    "width": 1024,
+    "height": 768,
+    "people": false
+  },
+  {
+    "id": "v3-jupiter-expansion",
+    "file": "jupiter_expansion.png",
+    "subjects": [
+      "positivity",
+      "abundance",
+      "jupiter",
+      "growth"
+    ],
+    "caption": "Expansive golden arcs of grace and higher wisdom",
+    "credit": "Astro Sushil Visual Asset Pack v3",
+    "license": "Proprietary \u2014 Astro Sushil Private Limited",
+    "sourceUrl": "https://astrosushil.com",
+    "width": 1024,
+    "height": 768,
+    "people": false
+  },
+  {
+    "id": "v3-jupiter-mercury-orbit",
+    "file": "jupiter_mercury_orbit.png",
+    "subjects": [
+      "communication",
+      "education",
+      "wealth",
+      "mercury"
+    ],
+    "caption": "Harmonious orbit uniting intellect and wise counsel",
+    "credit": "Astro Sushil Visual Asset Pack v3",
+    "license": "Proprietary \u2014 Astro Sushil Private Limited",
+    "sourceUrl": "https://astrosushil.com",
+    "width": 1024,
+    "height": 768,
+    "people": false
+  },
+  {
+    "id": "v3-kundli-house-grid",
+    "file": "kundli_house_grid.png",
+    "subjects": [
+      "clarity",
+      "balance",
+      "home",
+      "observatory"
+    ],
+    "caption": "North Indian diamond house geometry of life balance",
+    "credit": "Astro Sushil Visual Asset Pack v3",
+    "license": "Proprietary \u2014 Astro Sushil Private Limited",
+    "sourceUrl": "https://astrosushil.com",
+    "width": 1024,
+    "height": 768,
+    "people": false
+  },
+  {
+    "id": "v3-lotus-halo",
+    "file": "lotus_halo.png",
+    "subjects": [
+      "spirituality",
+      "harmony",
+      "peace",
+      "observatory"
+    ],
+    "caption": "Radiant sacred lotus halo of inner calm",
+    "credit": "Astro Sushil Visual Asset Pack v3",
+    "license": "Proprietary \u2014 Astro Sushil Private Limited",
+    "sourceUrl": "https://astrosushil.com",
+    "width": 1024,
+    "height": 768,
+    "people": false
+  },
+  {
+    "id": "v3-lotus-vines",
+    "file": "lotus_vines.png",
+    "subjects": [
+      "family",
+      "home",
+      "harmony",
+      "marriage"
+    ],
+    "caption": "Entwined lotus vines of warmth and shared shelter",
+    "credit": "Astro Sushil Visual Asset Pack v3",
+    "license": "Proprietary \u2014 Astro Sushil Private Limited",
+    "sourceUrl": "https://astrosushil.com",
+    "width": 1024,
+    "height": 768,
+    "people": false
+  },
+  {
+    "id": "v3-marriage-mandala",
+    "file": "marriage_mandala.png",
+    "subjects": [
+      "marriage",
+      "love",
+      "friendship",
+      "harmony"
+    ],
+    "caption": "Interlocking union mandalas celebrating partnership",
+    "credit": "Astro Sushil Visual Asset Pack v3",
+    "license": "Proprietary \u2014 Astro Sushil Private Limited",
+    "sourceUrl": "https://astrosushil.com",
+    "width": 1024,
+    "height": 768,
+    "people": false
+  },
+  {
+    "id": "v3-moon-phase-cycle",
+    "file": "moon_phase_cycle.png",
+    "subjects": [
+      "emotion",
+      "harmony",
+      "moon",
+      "time"
+    ],
+    "caption": "Calm rhythm of waxing and waning lunar serenity",
+    "credit": "Astro Sushil Visual Asset Pack v3",
+    "license": "Proprietary \u2014 Astro Sushil Private Limited",
+    "sourceUrl": "https://astrosushil.com",
+    "width": 1024,
+    "height": 768,
+    "people": false
+  },
+  {
+    "id": "v3-name-meaning-lotus",
+    "file": "name_meaning_lotus.png",
+    "subjects": [
+      "education",
+      "children",
+      "communication",
+      "clarity"
+    ],
+    "caption": "Unfolding lotus celebrating auspicious name meaning",
+    "credit": "Astro Sushil Visual Asset Pack v3",
+    "license": "Proprietary \u2014 Astro Sushil Private Limited",
+    "sourceUrl": "https://astrosushil.com",
+    "width": 1024,
+    "height": 768,
+    "people": false
+  },
+  {
+    "id": "v3-navagraha-orbits",
+    "file": "navagraha_orbits.png",
+    "subjects": [
+      "spirituality",
+      "journey",
+      "clarity",
+      "night-sky"
+    ],
+    "caption": "Nine celestial orbits in ordered Vedic harmony",
+    "credit": "Astro Sushil Visual Asset Pack v3",
+    "license": "Proprietary \u2014 Astro Sushil Private Limited",
+    "sourceUrl": "https://astrosushil.com",
+    "width": 1024,
+    "height": 768,
+    "people": false
+  },
+  {
+    "id": "v3-patience-hourglass",
+    "file": "patience_hourglass.png",
+    "subjects": [
+      "balance",
+      "strength",
+      "time",
+      "saturn"
+    ],
+    "caption": "Measured celestial hourglass of patience and timing",
+    "credit": "Astro Sushil Visual Asset Pack v3",
+    "license": "Proprietary \u2014 Astro Sushil Private Limited",
+    "sourceUrl": "https://astrosushil.com",
+    "width": 1024,
+    "height": 768,
+    "people": false
+  },
+  {
+    "id": "v3-protective-halo",
+    "file": "protective_halo.png",
+    "subjects": [
+      "health",
+      "strength",
+      "positivity",
+      "balance"
+    ],
+    "caption": "Protective golden halo of vitality and steadiness",
+    "credit": "Astro Sushil Visual Asset Pack v3",
+    "license": "Proprietary \u2014 Astro Sushil Private Limited",
+    "sourceUrl": "https://astrosushil.com",
+    "width": 1024,
+    "height": 768,
+    "people": false
+  },
+  {
+    "id": "v3-rahu-ketu-axis",
+    "file": "rahu_ketu_axis.png",
+    "subjects": [
+      "travel",
+      "change",
+      "rahu",
+      "ketu"
+    ],
+    "caption": "Karmic nodal axis pointing across distant horizons",
+    "credit": "Astro Sushil Visual Asset Pack v3",
+    "license": "Proprietary \u2014 Astro Sushil Private Limited",
+    "sourceUrl": "https://astrosushil.com",
+    "width": 1024,
+    "height": 768,
+    "people": false
+  },
+  {
+    "id": "v3-sacred-flame",
+    "file": "sacred_flame.png",
+    "subjects": [
+      "marriage",
+      "spirituality",
+      "love",
+      "lamp"
+    ],
+    "caption": "Sacred ceremonial flame of devotion and vows",
+    "credit": "Astro Sushil Visual Asset Pack v3",
+    "license": "Proprietary \u2014 Astro Sushil Private Limited",
+    "sourceUrl": "https://astrosushil.com",
+    "width": 1024,
+    "height": 768,
+    "people": false
+  },
+  {
+    "id": "v3-saturn-ringed-planet",
+    "file": "saturn_ringed_planet.png",
+    "subjects": [
+      "service",
+      "strength",
+      "saturn",
+      "career"
+    ],
+    "caption": "Poised ringed Saturn emblem of duty and endurance",
+    "credit": "Astro Sushil Visual Asset Pack v3",
+    "license": "Proprietary \u2014 Astro Sushil Private Limited",
+    "sourceUrl": "https://astrosushil.com",
+    "width": 1024,
+    "height": 768,
+    "people": false
+  },
+  {
+    "id": "v3-shri-yantra",
+    "file": "shri_yantra.png",
+    "subjects": [
+      "wealth",
+      "abundance",
+      "spirituality",
+      "fortune"
+    ],
+    "caption": "Classical Shri Yantra geometry of ordered prosperity",
+    "credit": "Astro Sushil Visual Asset Pack v3",
+    "license": "Proprietary \u2014 Astro Sushil Private Limited",
+    "sourceUrl": "https://astrosushil.com",
+    "width": 1024,
+    "height": 768,
+    "people": false
+  },
+  {
+    "id": "v3-solar-return-wheel",
+    "file": "solar_return_wheel.png",
+    "subjects": [
+      "journey",
+      "growth",
+      "sun",
+      "time"
+    ],
+    "caption": "Solar return wheel marking each birthday chapter",
+    "credit": "Astro Sushil Visual Asset Pack v3",
+    "license": "Proprietary \u2014 Astro Sushil Private Limited",
+    "sourceUrl": "https://astrosushil.com",
+    "width": 1024,
+    "height": 768,
+    "people": false
+  },
+  {
+    "id": "v3-success-crown",
+    "file": "success_crown.png",
+    "subjects": [
+      "success",
+      "leadership",
+      "confidence",
+      "career"
+    ],
+    "caption": "Golden crown motif celebrating earned achievement",
+    "credit": "Astro Sushil Visual Asset Pack v3",
+    "license": "Proprietary \u2014 Astro Sushil Private Limited",
+    "sourceUrl": "https://astrosushil.com",
+    "width": 1024,
+    "height": 768,
+    "people": false
+  },
+  {
+    "id": "v3-sun-saturn-summit",
+    "file": "sun_saturn_summit.png",
+    "subjects": [
+      "leadership",
+      "confidence",
+      "career",
+      "strength"
+    ],
+    "caption": "Radiant summit uniting purpose and steady effort",
+    "credit": "Astro Sushil Visual Asset Pack v3",
+    "license": "Proprietary \u2014 Astro Sushil Private Limited",
+    "sourceUrl": "https://astrosushil.com",
+    "width": 1024,
+    "height": 768,
+    "people": false
+  },
+  {
+    "id": "v3-tajika-calendar-compass",
+    "file": "tajika_calendar_compass.png",
+    "subjects": [
+      "teamwork",
+      "travel",
+      "journey",
+      "time"
+    ],
+    "caption": "Tajika seasonal compass of coordinated timing",
+    "credit": "Astro Sushil Visual Asset Pack v3",
+    "license": "Proprietary \u2014 Astro Sushil Private Limited",
+    "sourceUrl": "https://astrosushil.com",
+    "width": 1024,
+    "height": 768,
+    "people": false
+  },
+  {
+    "id": "v3-temple-lamp",
+    "file": "temple_lamp.png",
+    "subjects": [
+      "spirituality",
+      "positivity",
+      "lamp",
+      "health"
+    ],
+    "caption": "Illuminated temple diya symbolising quiet grace",
+    "credit": "Astro Sushil Visual Asset Pack v3",
+    "license": "Proprietary \u2014 Astro Sushil Private Limited",
+    "sourceUrl": "https://astrosushil.com",
+    "width": 1024,
+    "height": 768,
+    "people": false
+  },
+  {
+    "id": "v3-transit-path",
+    "file": "transit_path.png",
+    "subjects": [
+      "travel",
+      "journey",
+      "change",
+      "time"
+    ],
+    "caption": "Arched transit trajectory of unfolding opportunity",
+    "credit": "Astro Sushil Visual Asset Pack v3",
+    "license": "Proprietary \u2014 Astro Sushil Private Limited",
+    "sourceUrl": "https://astrosushil.com",
+    "width": 1024,
+    "height": 768,
+    "people": false
+  },
+  {
+    "id": "v3-twelve-sign-zodiac",
+    "file": "twelve_sign_zodiac.png",
+    "subjects": [
+      "friendship",
+      "clarity",
+      "balance",
+      "observatory"
+    ],
+    "caption": "Twelve-fold zodiac ring of harmony and perspective",
+    "credit": "Astro Sushil Visual Asset Pack v3",
+    "license": "Proprietary \u2014 Astro Sushil Private Limited",
+    "sourceUrl": "https://astrosushil.com",
+    "width": 1024,
+    "height": 768,
+    "people": false
+  },
+  {
+    "id": "v3-twin-lotus-blossoms",
+    "file": "twin_lotus_blossoms.png",
+    "subjects": [
+      "love",
+      "friendship",
+      "harmony",
+      "marriage"
+    ],
+    "caption": "Twin blooming lotuses in tender symmetry",
+    "credit": "Astro Sushil Visual Asset Pack v3",
+    "license": "Proprietary \u2014 Astro Sushil Private Limited",
+    "sourceUrl": "https://astrosushil.com",
+    "width": 1024,
+    "height": 768,
+    "people": false
+  },
+  {
+    "id": "v3-venus-constellation",
+    "file": "venus_constellation.png",
+    "subjects": [
+      "emotion",
+      "love",
+      "harmony",
+      "venus"
+    ],
+    "caption": "Bright constellation celebrating affection and grace",
+    "credit": "Astro Sushil Visual Asset Pack v3",
+    "license": "Proprietary \u2014 Astro Sushil Private Limited",
+    "sourceUrl": "https://astrosushil.com",
+    "width": 1024,
+    "height": 768,
+    "people": false
+  }
+]

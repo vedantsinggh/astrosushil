@@ -70,6 +70,9 @@ import 'package:astro_mobile/features/jyoti/data/jyoti_api_repository.dart';
 import 'package:astro_mobile/features/jyoti/data/jyoti_local_chat_repository.dart';
 import '../helpers/jyoti_test_responses.dart';
 import 'package:astro_mobile/features/jyoti/providers/jyoti_controller.dart';
+import '../helpers/consultation_fakes.dart';
+import 'package:astro_mobile/features/home_content/models/home_content_models.dart';
+import 'package:astro_mobile/features/home_content/providers/home_content_providers.dart';
 
 void main() {
   final outDir = createTestArtifactDirectory('mobile-phase-12-capture');
@@ -176,6 +179,9 @@ void main() {
     return ProviderScope(
       overrides: [
             reportCatalogTestOverride,
+            // Home featured content (2026-11-27): no network in the capture suite.
+            appHomeContentProvider.overrideWith((ref) => Future.value(const AppHomeContent())),
+            homeShopProductsProvider.overrideWith((ref) => Future.value(const [])),
         secureStorageProvider.overrideWithValue(InMemorySecureStorageService()),
         selectedBirthProfileProvider.overrideWith((ref) => testBirthProfile),
         selectedBirthProfileIdProvider.overrideWith((ref) => testBirthProfile.id),
@@ -298,6 +304,9 @@ void main() {
         boundaryKey: key,
         overrides: [
             reportCatalogTestOverride,
+            // Home featured content (2026-11-27): no network in the capture suite.
+            appHomeContentProvider.overrideWith((ref) => Future.value(const AppHomeContent())),
+            homeShopProductsProvider.overrideWith((ref) => Future.value(const [])),
           reportGenerationNotifierProvider.overrideWith(
             (ref) => _P12MockReportGenerationNotifier(
               ReportGenerationState(
@@ -375,6 +384,9 @@ void main() {
         boundaryKey: key,
         overrides: [
             reportCatalogTestOverride,
+            // Home featured content (2026-11-27): no network in the capture suite.
+            appHomeContentProvider.overrideWith((ref) => Future.value(const AppHomeContent())),
+            homeShopProductsProvider.overrideWith((ref) => Future.value(const [])),
           authStateProvider.overrideWith(
             (ref) => _P12TestAuthNotifier(AuthState.unauthenticated()),
           ),
@@ -549,27 +561,32 @@ class _P12MockConsultationService implements ConsultationService {
       ];
 
   @override
-  Future<List<AppointmentSlotModel>> fetchSlots({
-    required String date,
-    required String mode,
-    String? practitionerId,
-  }) async =>
+  Future<List<AppointmentSlotModel>> fetchSlots({required String consultationId, required String date}) async =>
       const [];
 
   @override
-  Future<Map<String, dynamic>> bookAppointment({
-    required String slotId,
-    required String consultationSku,
-    required String consultationMode,
+  Future<ConsultationReservation> bookAppointment({
+    required String consultationId,
+    required String mode,
+    String? date,
+    String? startTime,
+    String? endTime,
     String? birthProfileId,
-    String? query,
+    String? notes,
   }) async =>
-      {};
+      fakeConsultationReservation(
+        consultationId: consultationId,
+        mode: mode,
+        date: date ?? '',
+        startTime: startTime ?? '',
+        endTime: endTime ?? '',
+        catalog: await fetchCatalog(),
+      );
 
   @override
   Future<ConsultationBookingModel> verifyPayment({
     required String bookingId,
-    required String orderId,
+    required String razorpayOrderId,
     required String razorpayPaymentId,
     required String razorpaySignature,
   }) async =>
@@ -579,13 +596,21 @@ class _P12MockConsultationService implements ConsultationService {
   Future<List<ConsultationBookingModel>> getMyBookings() async => const [];
 
   @override
+  Future<List<String>> fetchBlockedDates({required int month, required int year}) async => const [];
+
+  @override
+  Future<ConsultationInvoiceModel> getBookingInvoice(String bookingId) async => throw UnimplementedError();
+
+  @override
   Future<ConsultationBookingModel> getBookingDetails(String bookingId) async =>
       throw UnimplementedError();
 
   @override
   Future<ConsultationBookingModel> rescheduleBooking({
     required String bookingId,
-    required String newSlotId,
+    required String newDate,
+    required String newStartTime,
+    required String newEndTime,
     String? reason,
   }) async =>
       throw UnimplementedError();
@@ -644,7 +669,14 @@ class _P12FakeShopService extends Fake implements ShopService {
   ];
 
   @override
-  Future<List<ProductModel>> fetchProducts({String? category, String? productType, String? search}) async =>
+  Future<List<ProductModel>> fetchProducts({
+    String? category,
+    String? productType,
+    String? search,
+    int? page,
+    int? limit,
+    int? offset,
+  }) async =>
       mockProducts;
 
   @override

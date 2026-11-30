@@ -26,6 +26,7 @@ import {
 
 describe('Phase 11: Staging Deployment and Acceptance Verification Suite', () => {
   let app: FastifyInstance;
+  let previousReportSendDelayHours: string | undefined;
 
   // Staging environment parameters
   const stagingKeySecret = 'test_staging_secret_key_abcdef123456';
@@ -40,6 +41,8 @@ describe('Phase 11: Staging Deployment and Acceptance Verification Suite', () =>
   let birthProfilePartner: any;
 
   beforeAll(async () => {
+    previousReportSendDelayHours = process.env.REPORT_SEND_DELAY_HOURS;
+    process.env.REPORT_SEND_DELAY_HOURS = '0';
     // 1. Configure staging environment variables
     process.env.NODE_ENV = 'test';
     process.env.RAZORPAY_KEY_ID = 'rzp_test_staging_001';
@@ -135,6 +138,11 @@ describe('Phase 11: Staging Deployment and Acceptance Verification Suite', () =>
     await prisma.order.deleteMany({ where: { user: { email: { in: testEmails } } } });
     await prisma.birthProfile.deleteMany({ where: { user: { email: { in: testEmails } } } });
     await prisma.user.deleteMany({ where: { email: { in: testEmails } } });
+    if (previousReportSendDelayHours === undefined) {
+      delete process.env.REPORT_SEND_DELAY_HOURS;
+    } else {
+      process.env.REPORT_SEND_DELAY_HOURS = previousReportSendDelayHours;
+    }
     await app.close();
   });
 
@@ -551,14 +559,14 @@ describe('Phase 11: Staging Deployment and Acceptance Verification Suite', () =>
   describe('4. Commercial Controls & Invariant Audit', () => {
     it('4.1 should enforce exact authorized prices across all 9 released catalogue items', () => {
       const EXPECTED_RELEASED_PRICES: Record<string, number> = {
-        'report-kundli': 29900,
-        'report-planetary-summary': 19900,
+        'report-kundli': 117882, // ₹999 + 18% GST (website price since 2026-11-24)
+        'report-planetary-summary': 23482, // website price since 2026-11-24 (₹199 + GST)
         'report-horoscope': 49900,
         'report-career': 49900,
         'report-finance': 49900,
         'report-love': 49900,
         'report-fortune': 49900,
-        'report-marriage': 49900,
+        'report-marriage': 117882, // ₹999 + 18% GST (owner decision 2026-11-25)
         'report-saturn': 49900,
       };
 
@@ -576,11 +584,12 @@ describe('Phase 11: Staging Deployment and Acceptance Verification Suite', () =>
     });
 
     it('4.2 should strictly keep all 4 unreleased SKUs inactive at zero price with checkout blocked', async () => {
+      // Fortune Plus was released on 2026-11-24; Baby Name takes its place as the fourth unreleased report.
       const UNRELEASED_SKUS = [
         'report-jupiter-transit',
         'report-rahu-ketu-transit',
         'report-varshphal',
-        'report-fortune-plus',
+        'report-baby-name',
       ];
 
       for (const sku of UNRELEASED_SKUS) {
@@ -612,7 +621,7 @@ describe('Phase 11: Staging Deployment and Acceptance Verification Suite', () =>
     let paidOrderId: string;
 
     it('5.1 should generate report, store PDF in staging storage, and allow customer download', async () => {
-      // 1. Create and pay for Planetary Summary report (₹199)
+      // 1. Create and pay for Planetary Summary report (₹199 + GST)
       const orderResp = await app.inject({
         method: 'POST',
         url: '/api/v1/payments/create-order',
@@ -717,10 +726,10 @@ describe('Phase 11: Staging Deployment and Acceptance Verification Suite', () =>
       const refundResult = await commerceService.requestRefund(
         {
           orderId: paidOrderId,
-          amountPaise: 19900,
+          amountPaise: 23482, // the whole amount paid for Planetary Summary (₹199 + GST since 2026-11-24)
           reason: 'Customer requested full refund in staging',
         },
-        { id: stagingUserA.id, role: Role.USER }
+        { id: stagingUserA.id, role: Role.USER }, { staffAuthorised: true }
       );
       expect(refundResult.refund.status).toBe('PROCESSED');
       expect(refundResult.order.status).toBe(OrderStatus.REFUNDED);

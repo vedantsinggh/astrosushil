@@ -104,6 +104,11 @@ describe('Phase 3 Commerce and Fulfillment Integration Tests', () => {
     await prisma.refund.deleteMany({
       where: { order: { userId: { in: [testUserId, foreignUserId] } } },
     });
+    // A paid order with product lines now owns a shop order row (website integration), which
+    // restricts deleting the order.
+    await prisma.shopOrder.deleteMany({
+      where: { order: { userId: { in: [testUserId, foreignUserId] } } },
+    });
     await prisma.orderItem.deleteMany({
       where: { order: { userId: { in: [testUserId, foreignUserId] } } },
     });
@@ -743,7 +748,7 @@ describe('Phase 3 Commerce and Fulfillment Integration Tests', () => {
         reason: 'Partial return',
         itemAllocations: [{ orderItemId: order.items[0].id, amountPaise: 5000 }],
       },
-      { id: testUserId, role: 'ADMIN' }
+      { id: testUserId, role: 'ADMIN' }, { staffAuthorised: true }
     );
 
     expect(refundResult.order.paymentStatus).toBe(PaymentStatus.PARTIALLY_REFUNDED);
@@ -770,7 +775,7 @@ describe('Phase 3 Commerce and Fulfillment Integration Tests', () => {
         reason: 'Full refund',
         itemAllocations: [{ orderItemId: order.items[0].id, amountPaise: 10000 }],
       },
-      { id: testUserId, role: 'ADMIN' }
+      { id: testUserId, role: 'ADMIN' }, { staffAuthorised: true }
     );
 
     expect(refundResult.order.paymentStatus).toBe(PaymentStatus.REFUNDED);

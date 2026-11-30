@@ -14,6 +14,7 @@ export type Permission =
   | 'subscriptions:read'
   | 'plans:read'
   | 'payments:read'
+  | 'payments:refund'
   | 'entitlements:read'
   | 'entitlements:grant'
   | 'entitlements:revoke'
@@ -26,13 +27,108 @@ export type Permission =
   | 'analytics:export'
   | 'notifications:read'
   | 'notifications:test'
+  | 'notifications:send'
   | 'live_sessions:read'
   | 'live_sessions:write'
   | 'live_sessions:delete'
   | 'orders:read'
   | 'orders:fulfill'
-  | 'products:manage';
+  | 'products:manage'
+  // Website integration (docs/integration/website-integration-plan.md): one key per action of the
+  // website admin's permission catalogue, in this file's module:action style.
+  | 'banners:read'
+  | 'banners:create'
+  | 'banners:update'
+  | 'banners:delete'
+  | 'categories:read'
+  | 'categories:create'
+  | 'categories:update'
+  | 'categories:delete'
+  | 'courses:read'
+  | 'courses:create'
+  | 'courses:update'
+  | 'courses:delete'
+  | 'consultations:read'
+  | 'consultations:create'
+  | 'consultations:update'
+  | 'consultations:delete'
+  | 'bookings:read'
+  | 'bookings:create'
+  | 'bookings:update'
+  | 'bookings:delete'
+  | 'coupons:read'
+  | 'coupons:create'
+  | 'coupons:update'
+  | 'coupons:delete'
+  | 'blogs:read'
+  | 'blogs:create'
+  | 'blogs:update'
+  | 'blogs:delete'
+  | 'faqs:read'
+  | 'faqs:create'
+  | 'faqs:update'
+  | 'faqs:delete'
+  | 'testimonials:read'
+  | 'testimonials:create'
+  | 'testimonials:update'
+  | 'testimonials:delete'
+  | 'pdf_reports:read'
+  | 'pdf_reports:create'
+  | 'pdf_reports:update'
+  | 'pdf_reports:delete'
+  | 'media:read'
+  | 'media:create'
+  | 'media:update'
+  | 'media:delete'
+  | 'seo:read'
+  | 'seo:create'
+  | 'seo:update'
+  | 'seo:delete'
+  | 'roles:read'
+  | 'roles:create'
+  | 'roles:update'
+  | 'roles:delete'
+  | 'staff:read'
+  | 'staff:create'
+  | 'staff:update'
+  | 'staff:delete'
+  | 'products:read'
+  | 'products:create'
+  | 'products:update'
+  | 'products:delete'
+  | 'orders:update'
+  | 'orders:export'
+  | 'report_orders:read'
+  | 'report_orders:update'
+  | 'transactions:read'
+  | 'transactions:export'
+  | 'gst_report:read'
+  | 'gst_report:export'
+  | 'customers:read'
+  | 'customers:update'
+  | 'customers:delete'
+  | 'contacts:read'
+  | 'contacts:update'
+  | 'contacts:delete'
+  | 'availability:read'
+  | 'availability:update'
+  | 'settings:read'
+  | 'settings:update'
+  | 'permissions:read'
+  | 'uploads:create';
 
+/**
+ * Default permissions of the three seeded system roles (docs/integration/modules/rbac.md).
+ *
+ * Roles are editable in the database now: `checkPermission` (./rbac/check-permission.ts) resolves
+ * the acting user's role from there, and this map is no longer consulted on a request once the
+ * roles are seeded. It is still the source of (a) the permissions the system roles are seeded with
+ * and (b) the fallback for an admin whose role row does not exist yet.
+ *
+ * A new key must be added to the `Permission` union above, to the catalogue in
+ * ./rbac/permission.catalog.ts (label and group; the build fails until both agree) and to
+ * SUPER_ADMIN below (a unit test checks SUPER_ADMIN lists every catalogue key).
+ */
 const ROLE_PERMISSIONS: Record<AdminRole, Permission[]> = {
   SUPER_ADMIN: [
     'dashboard:read',
@@ -48,6 +144,7 @@ const ROLE_PERMISSIONS: Record<AdminRole, Permission[]> = {
     'subscriptions:read',
     'plans:read',
     'payments:read',
+    'payments:refund',
     'entitlements:read',
     'entitlements:grant',
     'entitlements:revoke',
@@ -60,12 +157,94 @@ const ROLE_PERMISSIONS: Record<AdminRole, Permission[]> = {
     'analytics:export',
     'notifications:read',
     'notifications:test',
+    'notifications:send',
     'live_sessions:read',
     'live_sessions:write',
     'live_sessions:delete',
     'orders:read',
     'orders:fulfill',
     'products:manage',
+    // Website integration.
+    'banners:read',
+    'banners:create',
+    'banners:update',
+    'banners:delete',
+    'categories:read',
+    'categories:create',
+    'categories:update',
+    'categories:delete',
+    'courses:read',
+    'courses:create',
+    'courses:update',
+    'courses:delete',
+    'consultations:read',
+    'consultations:create',
+    'consultations:update',
+    'consultations:delete',
+    'bookings:read',
+    'bookings:create',
+    'bookings:update',
+    'bookings:delete',
+    'coupons:read',
+    'coupons:create',
+    'coupons:update',
+    'coupons:delete',
+    'blogs:read',
+    'blogs:create',
+    'blogs:update',
+    'blogs:delete',
+    'faqs:read',
+    'faqs:create',
+    'faqs:update',
+    'faqs:delete',
+    'testimonials:read',
+    'testimonials:create',
+    'testimonials:update',
+    'testimonials:delete',
+    'pdf_reports:read',
+    'pdf_reports:create',
+    'pdf_reports:update',
+    'pdf_reports:delete',
+    'media:read',
+    'media:create',
+    'media:update',
+    'media:delete',
+    'seo:read',
+    'seo:create',
+    'seo:update',
+    'seo:delete',
+    'roles:read',
+    'roles:create',
+    'roles:update',
+    'roles:delete',
+    'staff:read',
+    'staff:create',
+    'staff:update',
+    'staff:delete',
+    'products:read',
+    'products:create',
+    'products:update',
+    'products:delete',
+    'orders:update',
+    'orders:export',
+    'report_orders:read',
+    'report_orders:update',
+    'transactions:read',
+    'transactions:export',
+    'gst_report:read',
+    'gst_report:export',
+    'customers:read',
+    'customers:update',
+    'customers:delete',
+    'contacts:read',
+    'contacts:update',
+    'contacts:delete',
+    'availability:read',
+    'availability:update',
+    'settings:read',
+    'settings:update',
+    'permissions:read',
+    'uploads:create',
   ],
   ADMIN: [
     'dashboard:read',
@@ -79,6 +258,7 @@ const ROLE_PERMISSIONS: Record<AdminRole, Permission[]> = {
     'subscriptions:read',
     'plans:read',
     'payments:read',
+    'payments:refund',
     'entitlements:read',
     'entitlements:grant',
     'entitlements:revoke',
@@ -90,12 +270,85 @@ const ROLE_PERMISSIONS: Record<AdminRole, Permission[]> = {
     'analytics:export',
     'notifications:read',
     'notifications:test',
+    'notifications:send',
     'live_sessions:read',
     'live_sessions:write',
     'live_sessions:delete',
     'orders:read',
     'orders:fulfill',
     'products:manage',
+    // Website integration: everything except roles, permissions and staff (as the website seeds its Admin role).
+    'banners:read',
+    'banners:create',
+    'banners:update',
+    'banners:delete',
+    'categories:read',
+    'categories:create',
+    'categories:update',
+    'categories:delete',
+    'courses:read',
+    'courses:create',
+    'courses:update',
+    'courses:delete',
+    'consultations:read',
+    'consultations:create',
+    'consultations:update',
+    'consultations:delete',
+    'bookings:read',
+    'bookings:create',
+    'bookings:update',
+    'bookings:delete',
+    'coupons:read',
+    'coupons:create',
+    'coupons:update',
+    'coupons:delete',
+    'blogs:read',
+    'blogs:create',
+    'blogs:update',
+    'blogs:delete',
+    'faqs:read',
+    'faqs:create',
+    'faqs:update',
+    'faqs:delete',
+    'testimonials:read',
+    'testimonials:create',
+    'testimonials:update',
+    'testimonials:delete',
+    'pdf_reports:read',
+    'pdf_reports:create',
+    'pdf_reports:update',
+    'pdf_reports:delete',
+    'media:read',
+    'media:create',
+    'media:update',
+    'media:delete',
+    'seo:read',
+    'seo:create',
+    'seo:update',
+    'seo:delete',
+    'products:read',
+    'products:create',
+    'products:update',
+    'products:delete',
+    'orders:update',
+    'orders:export',
+    'report_orders:read',
+    'report_orders:update',
+    'transactions:read',
+    'transactions:export',
+    'gst_report:read',
+    'gst_report:export',
+    'customers:read',
+    'customers:update',
+    'customers:delete',
+    'contacts:read',
+    'contacts:update',
+    'contacts:delete',
+    'availability:read',
+    'availability:update',
+    'settings:read',
+    'settings:update',
+    'uploads:create',
   ],
   SUPPORT: [
     'dashboard:read',

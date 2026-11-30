@@ -1,3 +1,5 @@
+import { z } from 'zod/v3';
+import { campaignsService, channelAvailability, createCampaignSchema, previewCampaign } from '../notifications/campaigns.service';
 import { FastifyInstance, FastifyPluginOptions, FastifyRequest } from 'fastify';
 import { adminService } from './admin.service';
 import { liveSessionService } from './live-session.service';
@@ -24,24 +26,24 @@ import {
   analyticsQuerySchema,
   analyticsExportQuerySchema,
 } from './admin.schemas';
-import { hasPermission, Permission } from './admin.permissions';
-import { AuthorizationError } from '../../errors/app-error';
+import { checkPermission } from './rbac/check-permission';
+import { rbacRoutes } from './rbac/rbac.routes';
+import { assertCsrfRequest, clearBrowserSessionCookies, getRefreshCookie, setBrowserSessionCookies } from '../auth/auth-cookies';
+import { TokenService } from '../../services/token.service';
 
 export async function adminRoutes(fastify: FastifyInstance, _options: FastifyPluginOptions) {
-  // Helper hook for checking specific permission
-  const checkPermission = (perm: Permission) => {
-    return async (request: FastifyRequest) => {
-      if (!request.user || !request.user.role) {
-        throw new AuthorizationError('Authentication required');
-      }
-      if (!hasPermission(request.user.role, perm)) {
-        throw new AuthorizationError(`Role '${request.user.role}' lacks '${perm}' permission`);
-      }
-    };
-  };
+  // `checkPermission('module:action')` resolves the acting user's role from the database
+  // (./rbac/check-permission.ts); it is no longer a lookup in the static role map.
 
   // 1. PUBLIC ADMIN LOGIN
   fastify.post('/auth/login', {
+    // The one admin endpoint that keeps a limit (owner decision 2026-11-26): password guessing.
+    config: {
+      rateLimit: {
+        max: 30,
+        timeWindow: '1 minute',
+      },
+    },
     schema: {
       tags: ['Admin Auth'],
       summary: 'Admin Panel Login',
@@ -61,6 +63,11 @@ export async function adminRoutes(fastify: FastifyInstance, _options: FastifyPlu
         ipAddress: request.ip,
         userAgent: request.headers['user-agent'],
       });
+      const csrfToken = setBrowserSessionCookies(reply, request, result.tokens, 'admin');
+      if (csrfToken) {
+        const { tokens: _tokens, ...browserResult } = result;
+        return reply.status(200).send({ ...browserResult, csrfToken });
+      }
       return reply.status(200).send(result);
     },
   });
@@ -75,7 +82,10 @@ export async function adminRoutes(fastify: FastifyInstance, _options: FastifyPlu
       schema: { tags: ['Admin Auth'], summary: 'Admin Panel Logout' },
       handler: async (request, reply) => {
         const body = request.body as { refreshToken?: string } | undefined;
-        if (body?.refreshToken) {
+        const refreshToken = body?.refreshToken || getRefreshCookie(request);
+        if (refreshToken && !body?.refreshToken) assertCsrfRequest(request);
+        if (refreshToken) await TokenService.revokeRefreshToken(refreshToken);
+        if (refreshToken) {
           await adminService.logAction({
             adminId: request.user.id,
             adminEmail: (request.user as any).email || request.user.id,
@@ -84,6 +94,7 @@ export async function adminRoutes(fastify: FastifyInstance, _options: FastifyPlu
             userAgent: request.headers['user-agent'],
           });
         }
+        clearBrowserSessionCookies(reply, 'admin');
         return reply.status(200).send({ message: 'Logged out successfully' });
       },
     });
@@ -97,12 +108,24 @@ export async function adminRoutes(fastify: FastifyInstance, _options: FastifyPlu
       },
     });
 
+    // Roles, permission catalogue, staff accounts, own profile and password (./rbac/rbac.routes.ts)
+    await protectedRoutes.register(rbacRoutes);
+
     // Dashboard
     protectedRoutes.get('/dashboard', {
       preHandler: [checkPermission('dashboard:read')],
       schema: { tags: ['Admin Dashboard'], summary: 'Get Admin Dashboard metrics' },
       handler: async (_request, reply) => {
         const result = await adminService.getDashboard();
+        return reply.status(200).send(result);
+      },
+    });
+
+    protectedRoutes.get('/dashboard/summary', {
+      preHandler: [checkPermission('dashboard:read')],
+      schema: { tags: ['Admin Dashboard'], summary: 'Get Admin Dashboard summary and revenue series' },
+      handler: async (_request, reply) => {
+        const result = await adminService.getDashboardSummary();
         return reply.status(200).send(result);
       },
     });
@@ -129,16 +152,6 @@ export async function adminRoutes(fastify: FastifyInstance, _options: FastifyPlu
           ipAddress: request.ip,
           userAgent: request.headers['user-agent'],
         });
-        return reply.status(200).send(result);
-      },
-    });
-
-    // Product Plans Catalog
-    protectedRoutes.get('/plans', {
-      preHandler: [checkPermission('plans:read')],
-      schema: { tags: ['Admin Plans'], summary: 'List available product plans and entitlements' },
-      handler: async (_request, reply) => {
-        const result = await adminService.getPlans();
         return reply.status(200).send(result);
       },
     });
@@ -432,6 +445,25 @@ export async function adminRoutes(fastify: FastifyInstance, _options: FastifyPlu
       },
     });
 
+    // Report PDF Download (local disk in development, S3 / R2 in production)
+    protectedRoutes.get('/reports/:id/download', {
+      preHandler: [checkPermission('reports:read')],
+      schema: { tags: ['Admin Reports'], summary: 'Download a completed report PDF from object storage' },
+      handler: async (request, reply) => {
+        const { id } = request.params as { id: string };
+        const adminProfile = await adminService.getProfile(request.user.id);
+        const { buffer, fileName } = await adminService.downloadReportPdf(id, adminProfile, {
+          ipAddress: request.ip,
+          userAgent: request.headers['user-agent'],
+        });
+        reply.header('Cache-Control', 'no-store');
+        reply.header('Content-Type', 'application/pdf');
+        reply.header('Content-Length', buffer.length.toString());
+        reply.header('Content-Disposition', `attachment; filename="${fileName}"`);
+        return reply.send(buffer);
+      },
+    });
+
     // Report Regeneration (SUPER_ADMIN & ADMIN)
     protectedRoutes.post('/reports/:id/regenerate', {
       preHandler: [checkPermission('reports:regenerate')],
@@ -592,6 +624,54 @@ export async function adminRoutes(fastify: FastifyInstance, _options: FastifyPlu
       },
     });
 
+    // Customer campaigns (2026-11-27): push + app inbox, e-mail, SMS / WhatsApp templates.
+    protectedRoutes.get('/notifications/campaigns', {
+      preHandler: [checkPermission('notifications:read')],
+      schema: { tags: ['Admin Notifications'], summary: 'Campaigns sent to customers, newest first, with their counts' },
+      handler: async (request, reply) => {
+        const q = z.object({ page: z.coerce.number().int().min(1).default(1), limit: z.coerce.number().int().min(1).max(100).default(20) }).parse(request.query);
+        return reply.status(200).send({ ...(await campaignsService.list(q.page, q.limit)), channels: channelAvailability() });
+      },
+    });
+
+    protectedRoutes.get('/notifications/campaigns/:id', {
+      preHandler: [checkPermission('notifications:read')],
+      schema: { tags: ['Admin Notifications'], summary: 'One campaign and its counts' },
+      handler: async (request, reply) => {
+        const { id } = z.object({ id: z.string().uuid() }).parse(request.params);
+        return reply.status(200).send(await campaignsService.get(id));
+      },
+    });
+
+    protectedRoutes.post('/notifications/campaigns/preview', {
+      preHandler: [checkPermission('notifications:send')],
+      schema: { tags: ['Admin Notifications'], summary: 'How many customers a message would reach, before sending' },
+      handler: async (request, reply) => {
+        const body = createCampaignSchema.pick({ kind: true, audience: true }).parse(request.body);
+        return reply.status(200).send(await previewCampaign(body));
+      },
+    });
+
+    protectedRoutes.post('/notifications/campaigns', {
+      preHandler: [checkPermission('notifications:send')],
+      schema: { tags: ['Admin Notifications'], summary: 'Send a message to customers (runs in the background)' },
+      handler: async (request, reply) => {
+        const body = createCampaignSchema.parse(request.body);
+        const profile = await adminService.getProfile(request.user.id);
+        const campaign = await campaignsService.create(body, { id: request.user.id, name: profile.fullName || profile.email || request.user.id });
+        await adminService.logAction({
+          adminId: request.user.id,
+          adminEmail: profile.email || request.user.id,
+          action: 'NOTIFICATION_CAMPAIGN_SENT',
+          resource: `NotificationCampaign:${campaign.id}`,
+          details: `${body.kind} "${body.title}" to ${campaign.recipients} customer(s) by ${body.channels.join(', ')}`,
+          ipAddress: request.ip,
+          userAgent: request.headers['user-agent'],
+        });
+        return reply.status(201).send(campaign);
+      },
+    });
+
     // ----------------------------------------------------
     // LIVE SESSION CONSULTATION ENDPOINTS (PHASES 1-5)
     // ----------------------------------------------------
@@ -725,7 +805,7 @@ export async function adminRoutes(fastify: FastifyInstance, _options: FastifyPlu
 
     // List Bookings
     protectedRoutes.get('/consultations', {
-      preHandler: [checkPermission('live_sessions:read')],
+      preHandler: [checkPermission('live_sessions:read', 'bookings:read')],
       schema: { tags: ['Admin Consultations'], summary: 'List all consultation bookings' },
       handler: async (request, reply) => {
         const query = request.query as any;
@@ -736,7 +816,7 @@ export async function adminRoutes(fastify: FastifyInstance, _options: FastifyPlu
 
     // Get Booking Details
     protectedRoutes.get('/consultations/:id', {
-      preHandler: [checkPermission('live_sessions:read')],
+      preHandler: [checkPermission('live_sessions:read', 'bookings:read')],
       schema: { tags: ['Admin Consultations'], summary: 'Get booking details by ID' },
       handler: async (request, reply) => {
         const { id } = request.params as { id: string };
@@ -747,35 +827,62 @@ export async function adminRoutes(fastify: FastifyInstance, _options: FastifyPlu
 
     // Start Live Session for Booking
     protectedRoutes.post('/consultations/:id/start-session', {
-      preHandler: [checkPermission('live_sessions:write')],
+      preHandler: [checkPermission('live_sessions:write', 'bookings:update')],
       schema: { tags: ['Admin Consultations'], summary: 'Start a Live Session associated with a consultation booking' },
       handler: async (request, reply) => {
         const { id } = request.params as { id: string };
         const result = await consultationsService.adminStartLiveSession(request.user, id);
+        await adminService.logAction({
+          adminId: request.user.id,
+          adminEmail: (request.user as { email?: string }).email || 'admin@astrosushil.internal',
+          action: 'START_CONSULTATION_SESSION',
+          resource: `ConsultationBooking:${id}`,
+          details: JSON.stringify({ sessionId: (result as any)?.id }),
+          ipAddress: request.ip,
+          userAgent: request.headers['user-agent'],
+        });
         return reply.status(201).send({ statusCode: 201, success: true, data: result });
       },
     });
 
     // Admin Reschedule
     protectedRoutes.post('/consultations/:id/reschedule', {
-      preHandler: [checkPermission('live_sessions:write')],
+      preHandler: [checkPermission('live_sessions:write', 'bookings:update')],
       schema: { tags: ['Admin Consultations'], summary: 'Admin reschedule consultation booking' },
       handler: async (request, reply) => {
         const { id } = request.params as { id: string };
         const body = request.body as any;
         const result = await consultationsService.rescheduleBooking(request.user.id, id, body, true);
+        await adminService.logAction({
+          adminId: request.user.id,
+          adminEmail: (request.user as { email?: string }).email || 'admin@astrosushil.internal',
+          action: 'RESCHEDULE_CONSULTATION',
+          resource: `ConsultationBooking:${id}`,
+          details: JSON.stringify({ date: body?.date, startTime: body?.startTime }),
+          ipAddress: request.ip,
+          userAgent: request.headers['user-agent'],
+        });
         return reply.status(200).send({ statusCode: 200, success: true, data: result });
       },
     });
 
     // Admin Cancel
     protectedRoutes.post('/consultations/:id/cancel', {
-      preHandler: [checkPermission('live_sessions:write')],
+      preHandler: [checkPermission('live_sessions:write', 'bookings:update')],
       schema: { tags: ['Admin Consultations'], summary: 'Admin cancel consultation booking' },
       handler: async (request, reply) => {
         const { id } = request.params as { id: string };
         const body = request.body as any;
         const result = await consultationsService.cancelBooking(request.user.id, id, body?.reason, true);
+        await adminService.logAction({
+          adminId: request.user.id,
+          adminEmail: (request.user as { email?: string }).email || 'admin@astrosushil.internal',
+          action: 'CANCEL_CONSULTATION',
+          resource: `ConsultationBooking:${id}`,
+          details: JSON.stringify({ reason: body?.reason }),
+          ipAddress: request.ip,
+          userAgent: request.headers['user-agent'],
+        });
         return reply.status(200).send({ statusCode: 200, success: true, data: result });
       },
     });

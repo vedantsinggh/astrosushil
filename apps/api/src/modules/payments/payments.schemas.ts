@@ -1,4 +1,4 @@
-import { z } from 'zod';
+import { z } from 'zod/v3';
 import { ReportType } from '@prisma/client';
 
 export const orderItemInputSchema = z.object({
@@ -13,8 +13,15 @@ export const createOrderSchema = z
     items: z.array(orderItemInputSchema).min(1).optional(),
     // Legacy single report order input
     reportType: z.nativeEnum(ReportType).optional(),
+    // Language of the report PDF for the legacy single-report input. In the unified input it is
+    // `items[].metadata.language`. Chosen before payment and fixed for that purchase; default "en".
+    language: z.enum(['en', 'hi']).optional(),
+    couponCode: z.string().trim().min(3).max(20).optional(),
     idempotencyKey: z.string().min(4).max(128).optional(),
     notes: z.string().max(500).optional(),
+    // Currency to charge (default INR). Validated against the supported list in the commerce layer;
+    // the exchange rate is always looked up on the server and is not an input.
+    currency: z.string().trim().min(3).max(3).optional(),
   })
   .refine(
     (data) => (data.items && data.items.length > 0) || !!data.reportType,

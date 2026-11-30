@@ -20,6 +20,7 @@ import {
 
 describe('Phase 10B: Payment, Fulfillment and Customer Access Security Audit', () => {
   let app: FastifyInstance;
+  let previousReportSendDelayHours: string | undefined;
 
   const testKeySecret = 'test_webhook_and_checkout_secret_phase10b';
   let customerA: any;
@@ -30,6 +31,8 @@ describe('Phase 10B: Payment, Fulfillment and Customer Access Security Audit', (
   let birthProfileB: any;
 
   beforeAll(async () => {
+    previousReportSendDelayHours = process.env.REPORT_SEND_DELAY_HOURS;
+    process.env.REPORT_SEND_DELAY_HOURS = '0';
     process.env.RAZORPAY_KEY_SECRET = testKeySecret;
     process.env.RAZORPAY_WEBHOOK_SECRET = testKeySecret;
 
@@ -112,6 +115,11 @@ describe('Phase 10B: Payment, Fulfillment and Customer Access Security Audit', (
     await prisma.order.deleteMany({ where: { user: { email: { in: testEmails } } } });
     await prisma.birthProfile.deleteMany({ where: { userId: { in: [customerA.id, customerB.id] } } });
     await prisma.user.deleteMany({ where: { email: { in: testEmails } } });
+    if (previousReportSendDelayHours === undefined) {
+      delete process.env.REPORT_SEND_DELAY_HOURS;
+    } else {
+      process.env.REPORT_SEND_DELAY_HOURS = previousReportSendDelayHours;
+    }
     await app.close();
   });
 
@@ -759,13 +767,13 @@ describe('Phase 10B: Payment, Fulfillment and Customer Access Security Audit', (
       expect(resp.statusCode).toBe(404);
     });
 
-    it('should reject unauthenticated access to download-secure with 401 Unauthorized', async () => {
+    it('should reject an invalid signed download URL without requiring a bearer token', async () => {
       const resp = await app.inject({
         method: 'GET',
         url: `/api/v1/reports/download-secure?key=reports/test.pdf&expires=${Date.now() + 60000}&token=forged_token`,
       });
 
-      expect(resp.statusCode).toBe(401);
+      expect(resp.statusCode).toBe(403);
     });
 
     it('should reject tampered download-secure signature with 403 Forbidden when authenticated', async () => {
@@ -835,7 +843,7 @@ describe('Phase 10B: Payment, Fulfillment and Customer Access Security Audit', (
             amountPaise: 50000,
             reason: 'Tampered over-refund request',
           },
-          customerA
+          customerA, { staffAuthorised: true }
         )
       ).rejects.toThrow('exceeds maximum refundable balance');
     });

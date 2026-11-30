@@ -2,16 +2,24 @@ import { FastifyInstance, FastifyPluginOptions } from 'fastify';
 import path from 'path';
 import { reportsService } from './reports.service';
 import { storageService } from '../../services/storage.service';
-import { createReportSchema } from './reports.schemas';
+import { createReportSchema, reportLanguageSchema } from './reports.schemas';
 
 export async function reportsRoutes(fastify: FastifyInstance, _options: FastifyPluginOptions) {
-  fastify.addHook('onRequest', fastify.authenticate);
+  fastify.addHook('onRequest', async (request, reply) => {
+    if (request.routeOptions?.url === '/api/v1/reports/download-secure') {
+      return;
+    }
+    return fastify.authenticate(request, reply);
+  });
 
   function setNoCacheHeaders(reply: any) {
     reply.header('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
     reply.header('Pragma', 'no-cache');
     reply.header('Expires', '0');
   }
+
+  // Language of the PDF. Omitted means English; the report registry decides whether the edition exists.
+  const languageProperty = { type: 'string', enum: ['en', 'hi'], description: 'Report language. Defaults to "en".' };
 
   // 1. Static POST routes
   // POST /api/v1/reports/career
@@ -27,17 +35,22 @@ export async function reportsRoutes(fastify: FastifyInstance, _options: FastifyP
           birthProfileId: { type: 'string', format: 'uuid' },
           forceRegenerate: { type: 'boolean' },
           orderId: { type: 'string', format: 'uuid' },
+          language: languageProperty,
         },
       },
     },
     handler: async (request, reply) => {
       setNoCacheHeaders(reply);
-      const { birthProfileId, forceRegenerate, orderId } = request.body as {
+      const { birthProfileId, forceRegenerate, orderId, language } = request.body as {
         birthProfileId: string;
         forceRegenerate?: boolean;
         orderId?: string;
+        language?: unknown;
       };
-      const result = await reportsService.createCareerReportJob({ birthProfileId, forceRegenerate, orderId }, request.user);
+      const result = await reportsService.createCareerReportJob(
+        { birthProfileId, forceRegenerate, orderId, language: reportLanguageSchema.optional().parse(language) },
+        request.user
+      );
       return reply.status(201).send(result);
     },
   });
@@ -54,6 +67,7 @@ export async function reportsRoutes(fastify: FastifyInstance, _options: FastifyP
         reportType: { type: 'string' },
         orderId: { type: 'string', format: 'uuid' },
         forceRegenerate: { type: 'boolean' },
+        language: languageProperty,
       },
     },
   };
@@ -88,7 +102,10 @@ export async function reportsRoutes(fastify: FastifyInstance, _options: FastifyP
     handler: async (request, reply) => {
       setNoCacheHeaders(reply);
       const { reportId } = request.params as { reportId: string };
-      const result = await reportsService.regenerateCareerReport(reportId, request.user);
+      // Optional body `{ language }` (no body schema: existing clients send none). A report keeps
+      // the language it was created in, so naming a different one is rejected (REPORT_LANGUAGE_FIXED).
+      const language = reportLanguageSchema.optional().parse((request.body as { language?: unknown } | null | undefined)?.language);
+      const result = await reportsService.regenerateCareerReport(reportId, request.user, language);
       return reply.status(201).send(result);
     },
   });
@@ -176,16 +193,27 @@ export async function reportsRoutes(fastify: FastifyInstance, _options: FastifyP
 
   // GET /api/v1/reports/download-secure (Tokenized download URL for local fallback)
   fastify.get('/download-secure', {
-    onRequest: [],
     handler: async (request, reply) => {
       const { key, expires, token } = request.query as { key: string; expires: string; token: string };
       if (!key || !expires || !token) {
-        return reply.status(400).send({ error: 'Missing signature parameters' });
+        return reply.status(400).send({
+          error: {
+            code: 'MISSING_SIGNATURE_PARAMS',
+            message: 'Missing signature parameters',
+            requestId: request.id,
+          },
+        });
       }
       const expiresMs = parseInt(expires, 10);
       const isValid = storageService.verifyLocalSignedUrl(key, expiresMs, token);
       if (!isValid) {
-        return reply.status(403).send({ error: 'Invalid or expired download signature' });
+        return reply.status(403).send({
+          error: {
+            code: 'INVALID_DOWNLOAD_SIGNATURE',
+            message: 'Invalid or expired download signature',
+            requestId: request.id,
+          },
+        });
       }
       const buffer = await storageService.downloadBuffer(key);
       const filename = path.basename(key);

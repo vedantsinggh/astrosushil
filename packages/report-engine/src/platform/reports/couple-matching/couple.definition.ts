@@ -10,7 +10,7 @@
  * native's facts or `match.*` pair summaries (whose labels are safe for the
  * claim validator); raw `partner.planet.*` facts follow (see COU-010).
  */
-import { z } from 'zod';
+import { z } from 'zod/v3';
 import { ReportDefinitionInput, ReportTopicSchema } from '../../contracts';
 
 type TopicInput = z.input<typeof ReportTopicSchema>;
@@ -80,12 +80,12 @@ export const COUPLE_DEFINITION: ReportDefinitionInput = {
   id: 'couple-matching',
   reportType: 'MARRIAGE_COMPATIBILITY',
   specVersion: '1.0.0',
-  title: 'Couple Kundli Matching',
+  title: 'Couple Kundli Matching Report',
   subtitle: 'Two charts read side by side: Guna Milan, Mars, the Moon, Venus, the 7th house and your shared timeline',
   description: 'Classical 36-guna Ashtakoota with koota-by-koota explanations, neutral Manglik comparison, both natives\' D1, D9 and divisional charts, planet tables, Ashtakavarga, Vimshottari periods with their overlap, Saturn and Jupiter cycles, and planet-by-planet and house-by-house comparison.',
   referenceFiles: ['docs/referencerepots/Couple Kundli Matching Report.pdf'],
   requires: { birthTime: true, partner: true, vargas: ['D1', 'D2', 'D3', 'D4', 'D7', 'D9', 'D10', 'D12', 'D16', 'D30', 'D60'], transitYears: 12 },
-  theme: { primary: '4A2545', accent: 'C08A3E', tint: 'FBF4F2' },
+  theme: { primary: '4A1525', accent: 'A85C68', tint: 'F8ECEB' },
   writingGuidance: [
     'This report is about two people. Address the reader as "you" and the other person as "your partner". Never use names.',
     'Describe the partner\'s placements with the possessive and "their", for example "your partner\'s Venus sign is Taurus" and "your partner\'s Venus sits in their 2nd house". Never write "Venus is in Taurus" or "in the 2nd house" for the partner: those sentence forms are reserved for the reader\'s own chart and are checked against it.',

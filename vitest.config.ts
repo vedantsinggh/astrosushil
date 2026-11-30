@@ -5,10 +5,13 @@ export default defineConfig({
   test: {
     globals: true,
     environment: 'node',
+    // Answers calls to third parties locally so no test reaches a real gateway (see the file).
+    setupFiles: [path.resolve(__dirname, 'apps/api/tests/setup/no-external-network.ts')],
     env: {
       NODE_ENV: 'test',
       DATABASE_URL: process.env.TEST_DATABASE_URL || 'postgresql://postgres:postgres_password@localhost:5432/astro_sushil_test?schema=public',
       JWT_SECRET: 'super_secret_jwt_key_that_is_at_least_32_characters_long_for_testing_1234567890',
+      REPORT_SEND_DELAY_HOURS: '0',
     },
     alias: [
       { find: '@astro/shared', replacement: path.resolve(__dirname, 'packages/shared/src/index.ts') },

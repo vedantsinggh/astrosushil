@@ -1,7 +1,10 @@
 /** Shared LaTeX helpers for Kundli blocks. All dynamic text passes through `tex()`. */
 import { NormalizedChart } from '@astro/astrology-engine';
+import { longTableTex } from '../../../render/blocks';
 import { planetName, PlanetName } from '../../../evidence/evidence-registry';
 import { tex } from '../../../render/latex';
+import { dignityLabel, ReportLanguage } from '../../../i18n/hindi';
+import { kl, listIn } from '../kundli.hindi';
 
 export const PLANET_ORDER: PlanetName[] = ['Sun', 'Moon', 'Mars', 'Mercury', 'Jupiter', 'Venus', 'Saturn', 'Rahu', 'Ketu'];
 
@@ -32,6 +35,11 @@ export function dignityText(d: string): string {
   return String(d).toLowerCase().replace(/_/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase());
 }
 
+/** A dignity in the report language: title case in English, the glossary term in Hindi. */
+export function dignityIn(lang: ReportLanguage, d: string): string {
+  return lang === 'hi' ? dignityLabel(lang, String(d)) : dignityText(d);
+}
+
 export function planetOf(natal: NormalizedChart, name: string) {
   const p = natal.planets.find((x) => planetName(x.name) === name);
   if (!p) throw new Error(`BLOCK_DATA_MISSING: planet ${name}`);
@@ -46,12 +54,21 @@ export interface TableOptions {
   tabcolsep?: string;
 }
 
-/** Striped table. Header strings are escaped here; row cells must already be LaTeX-safe. */
+/** Striped table (upgrades to repeating-header `longtable` when >= 9 rows). Header strings are escaped here; row cells must already be LaTeX-safe. */
 export function dataTable(colSpec: string, header: string[], rows: string[][], opts: TableOptions = {}): string {
   const pt = opts.fontPt ?? 8.6;
   const hl = new Set(opts.highlight ?? []);
+  const font = `\\fontsize{${pt}}{${(pt * 1.32).toFixed(1)}}\\selectfont`;
+  if (rows.length >= 9 && (!opts.width || opts.width === '\\linewidth')) {
+    return longTableTex(
+      colSpec,
+      header.map((h) => `\\THd{${tex(h)}}`),
+      rows,
+      { font, tabcolsep: opts.tabcolsep ?? '4pt', highlight: opts.highlight, raw: true }
+    );
+  }
   return [
-    `\\begin{center}{\\fontsize{${pt}}{${(pt * 1.32).toFixed(1)}}\\selectfont\\setlength{\\tabcolsep}{${opts.tabcolsep ?? '4pt'}}`,
+    `\\begin{center}{${font}\\setlength{\\tabcolsep}{${opts.tabcolsep ?? '4pt'}}`,
     `\\begin{tabularx}{${opts.width ?? '\\linewidth'}}{${colSpec}}`,
     `\\TableHead${header.map((h) => `\\THd{${tex(h)}}`).join(' & ')}\\\\`,
     ...rows.map((r, i) => `${hl.has(i) ? '\\rowcolor{Accent!22}' : i % 2 ? '\\rowcolor{Surface}' : ''}${r.join(' & ')}\\\\`),
@@ -60,7 +77,7 @@ export function dataTable(colSpec: string, header: string[], rows: string[][], o
 }
 
 /** Two key/value pairs per row: | key | value | key | value |. Values must be plain text (escaped here). */
-export function pairTable(pairs: Array<[string, string]>, fontPt = 8.8): string {
+export function pairTable(pairs: Array<[string, string]>, fontPt = 8.8, lang: ReportLanguage = 'en'): string {
   const rows: string[][] = [];
   for (let i = 0; i < pairs.length; i += 2) {
     const a = pairs[i];
@@ -69,7 +86,7 @@ export function pairTable(pairs: Array<[string, string]>, fontPt = 8.8): string 
   }
   return dataTable(
     '>{\\raggedright\\arraybackslash}p{0.2\\linewidth}>{\\raggedright\\arraybackslash}X>{\\raggedright\\arraybackslash}p{0.2\\linewidth}>{\\raggedright\\arraybackslash}X',
-    ['Particular', 'Value', 'Particular', 'Value'], rows, { fontPt });
+    ['Particular', 'Value', 'Particular', 'Value'].map((h) => kl(lang, h)), rows, { fontPt });
 }
 
 export function noteBox(kind: 'asCard' | 'asHighlight' | 'asCaution', title: string, body: string): string {
@@ -80,6 +97,6 @@ export function para(text: string, pt = 9.8): string {
   return `{\\fontsize{${pt}}{${(pt * 1.45).toFixed(1)}}\\selectfont ${tex(text)}\\par}`;
 }
 
-export function list(xs: string[]): string {
-  return xs.length <= 1 ? xs.join('') : `${xs.slice(0, -1).join(', ')} and ${xs[xs.length - 1]}`;
+export function list(xs: string[], lang: ReportLanguage = 'en'): string {
+  return listIn(lang, xs);
 }

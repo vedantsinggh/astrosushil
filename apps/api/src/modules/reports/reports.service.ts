@@ -2,6 +2,7 @@ import crypto from 'crypto';
 import { ReportType, OrderStatus, FulfillmentStatus, ObligationType, OrderItemType } from '@prisma/client';
 import { prisma } from '../../services/prisma.service';
 import { storageService } from '../../services/storage.service';
+import { reportObjectKey } from '../../services/storage/report-object';
 import { NotFoundError, ForbiddenError, AuthorizationError, AppError } from '../../errors/app-error';
 import { CreateReportInput } from './reports.schemas';
 import { careerReportWorker } from '../../services/report-worker.service';
@@ -9,8 +10,24 @@ import { distributedLockService } from '../../services/distributed-lock.service'
 import { fulfillmentService } from '../fulfillment/fulfillment.service';
 import { notificationService } from '../notifications/notification.service';
 import { logger } from '../../utils/logger';
-import { isPlatformReportType } from '../../services/platform-report.runner';
+import {
+  isPlatformReportType,
+  platformReportLanguages,
+  normalizeReportLanguage,
+  DEFAULT_REPORT_LANGUAGE,
+  ReportLanguage,
+} from '../../services/platform-report.runner';
 import { featureAccessService } from '../../services/feature-access.service';
+import {
+  HELD_PROGRESS,
+  HELD_STAGE,
+  HELD_STATUS,
+  customerDeliveryAt,
+  heldProgressDetail,
+  isReportHeld,
+  reportAvailableAt,
+  reportReleaseDelayMs,
+} from './report-release';
 
 export type UserContext = { id: string; role?: string; [key: string]: any };
 
@@ -37,11 +54,119 @@ export function reportProgressDetail(report: { status?: string | null; stage?: s
   return typeof detail === 'string' && detail.length > 0 ? detail.slice(0, 120) : null;
 }
 
+/**
+ * The language a new report would be created in (`en` when the request names none).
+ * Rejects a language the report type has no edition for, read from the platform registry
+ * at call time. Runs before any order lookup, so nothing is claimed or consumed on failure.
+ */
+export function resolveReportLanguage(reportType: string, requested?: ReportLanguage): ReportLanguage {
+  const language = requested ?? DEFAULT_REPORT_LANGUAGE;
+  const available = platformReportLanguages(reportType);
+  if (!available.includes(language)) {
+    throw new AppError(
+      `The ${reportType} report is not available in language "${language}". Available: ${available.join(', ') || 'none'}.`,
+      400,
+      'REPORT_LANGUAGE_NOT_AVAILABLE'
+    );
+  }
+  return language;
+}
+
+/**
+ * A report keeps the language it was created in. A request that explicitly names another
+ * language for a report that already exists (same paid slot) is rejected rather than
+ * answered with the other-language report or a free second edition. A request without
+ * `language` simply gets the existing report.
+ */
+/**
+ * The language a new report is created in. A report that was bought is created in the language
+ * chosen at purchase (stored on the order item); a request naming another language is refused.
+ * Without a purchase (an entitlement or a support grant) the requested language applies.
+ */
+export function reportLanguageForSlot(orderItem: { metadata?: unknown } | null | undefined, requested?: ReportLanguage): ReportLanguage {
+  if (!orderItem) return requested ?? DEFAULT_REPORT_LANGUAGE;
+  const purchased = normalizeReportLanguage((orderItem.metadata as { language?: unknown } | null | undefined)?.language);
+  if (requested && requested !== purchased) {
+    throw new AppError(
+      `This report was purchased in language "${purchased}" and cannot be generated in "${requested}".`,
+      409,
+      'REPORT_LANGUAGE_FIXED'
+    );
+  }
+  return purchased;
+}
+
+export function assertReportLanguageUnchanged(existing: { language?: string | null } | null | undefined, requested?: ReportLanguage): void {
+  if (!existing || !requested) return;
+  const stored = normalizeReportLanguage(existing.language);
+  if (stored !== requested) {
+    throw new AppError(
+      `This report was created in language "${stored}" and cannot be changed to "${requested}".`,
+      409,
+      'REPORT_LANGUAGE_FIXED'
+    );
+  }
+}
+
 export class ReportsService {
   private static readonly inflightJobLocks = new Map<string, Promise<any>>();
 
   private isAdminUser(user: UserContext): boolean {
     return user.role === 'ADMIN' || user.role === 'SUPER_ADMIN' || user.role === 'SUPPORT';
+  }
+
+  /**
+   * The state of a report as the caller may see it (owner decision 2026-11-24: the report delay
+   * applies everywhere). Staff see the true state. A customer sees a completed report only once
+   * `completedAt + REPORT_SEND_DELAY_HOURS` has passed; before that it is "being prepared"
+   * (`held`), with the delivery time in `expectedDeliveryAt` and `progressDetail`, never a ready
+   * state they cannot open. See report-release.ts.
+   */
+  private reportStateFor(r: any, viewer: UserContext | { id: string }, now: Date = new Date()) {
+    const delayMs = reportReleaseDelayMs();
+    const isStaff = this.isAdminUser(viewer as UserContext);
+    const releaseAt = reportAvailableAt(r, delayMs);
+    // A completed row with no completion time is available at once; it has no release time to show.
+    const availableAt = releaseAt && releaseAt.getTime() > 0 ? releaseAt : null;
+    const held = !isStaff && isReportHeld(r, now, delayMs);
+    const isCompleted = r.status === 'COMPLETED' && !held;
+    const isFailed = r.status === 'FAILED';
+    // Staff: the generation deadline (what the worker is held to). Customer: when they will have it.
+    const generationDeadline = r.expectedDeliveryAt || (r.order?.paidAt ? new Date(r.order.paidAt.getTime() + 24 * 60 * 60 * 1000) : null);
+    const expectedDeliveryAt = isStaff ? generationDeadline : customerDeliveryAt(r, r.order?.paidAt ?? null, delayMs, now) ?? generationDeadline;
+    const isOverdue = Boolean(expectedDeliveryAt && !isCompleted && !isFailed && now > expectedDeliveryAt);
+    return {
+      held,
+      availableAt,
+      status: held ? HELD_STATUS : r.status,
+      stage: held ? HELD_STAGE : r.stage || r.status,
+      progress: held ? HELD_PROGRESS : r.progress ?? 0,
+      progressDetail: held && availableAt ? heldProgressDetail(availableAt) : reportProgressDetail(r),
+      completedAt: held ? null : r.completedAt ?? null,
+      isCompleted,
+      isFailed,
+      expectedDeliveryAt,
+      isOverdue,
+      isOnSchedule: !isCompleted && !isFailed && !isOverdue,
+      isReady: isCompleted,
+      // A report waiting for a scheduled retry is QUEUED and simply still being prepared.
+      isPreparing: !isCompleted && !isFailed,
+      paymentStatus: r.order?.paymentStatus ?? (r.orderId ? 'CAPTURED' : 'UNPAID'),
+    };
+  }
+
+  /** What a "reuse the completed report" answer becomes while that report is still held back from the customer. */
+  private heldJobFields(existing: any, user: UserContext): { status: string; stage: string; progress: number; completed: boolean; message: string; expectedDeliveryAt: Date | null } | null {
+    const state = this.reportStateFor(existing, user);
+    if (!state.held) return null;
+    return {
+      status: state.status,
+      stage: state.stage,
+      progress: state.progress,
+      completed: false,
+      message: state.progressDetail ?? 'Your report is being prepared.',
+      expectedDeliveryAt: state.expectedDeliveryAt,
+    };
   }
 
   private async validateAndClaimOrder(
@@ -53,6 +178,7 @@ export class ReportsService {
   ): Promise<{ order?: any; targetOrderItem?: any; targetFulfillmentUnit?: any; existingReport?: any }> {
     const REPORT_TYPE_TO_FEATURE: Record<string, string> = {
       KUNDLI: 'KUNDLI_REPORT',
+      KUNDLI_BASIC: 'KUNDLI_BASIC_REPORT',
       PLANETARY_SUMMARY: 'PLANETARY_SUMMARY_REPORT',
       CAREER: 'CAREER_REPORT',
       CAREER_PROSITY: 'CAREER_PROSITY',
@@ -195,16 +321,22 @@ export class ReportsService {
    * Initiates an async Career Report generation job.
    */
   public async createCareerReportJob(
-    input: { birthProfileId: string; forceRegenerate?: boolean; orderId?: string },
+    input: { birthProfileId: string; forceRegenerate?: boolean; orderId?: string; language?: ReportLanguage },
     user: UserContext
   ) {
+    // Before any order lookup: an unavailable language never claims a fulfilment unit.
+    resolveReportLanguage('CAREER', input.language);
+
     const concurrencyKey = `${user.id}:${input.birthProfileId}:CAREER`;
-    if (!input.forceRegenerate && ReportsService.inflightJobLocks.has(concurrencyKey)) {
+    // In-process de-duplication is per requested language; the distributed lock is not,
+    // so two languages for the same slot are still serialised.
+    const inflightKey = `${concurrencyKey}:${input.language ?? ''}`;
+    if (!input.forceRegenerate && ReportsService.inflightJobLocks.has(inflightKey)) {
       logger.info(
         { userId: user.id, birthProfileId: input.birthProfileId },
         '[CAREER_REPORT_JOB_REQUEST] Concurrent in-flight job detected. Reusing in-flight promise.'
       );
-      return await ReportsService.inflightJobLocks.get(concurrencyKey)!;
+      return await ReportsService.inflightJobLocks.get(inflightKey)!;
     }
 
     const runTask = () =>
@@ -214,17 +346,17 @@ export class ReportsService {
 
     const jobPromise = runTask();
     if (!input.forceRegenerate) {
-      ReportsService.inflightJobLocks.set(concurrencyKey, jobPromise);
+      ReportsService.inflightJobLocks.set(inflightKey, jobPromise);
     }
     try {
       return await jobPromise;
     } finally {
-      ReportsService.inflightJobLocks.delete(concurrencyKey);
+      ReportsService.inflightJobLocks.delete(inflightKey);
     }
   }
 
   private async executeCareerReportJob(
-    input: { birthProfileId: string; forceRegenerate?: boolean; orderId?: string },
+    input: { birthProfileId: string; forceRegenerate?: boolean; orderId?: string; language?: ReportLanguage },
     user: UserContext
   ) {
     // 1. Validate birth profile ownership
@@ -241,8 +373,14 @@ export class ReportsService {
     }
 
     // 2. Validate entitlement / commerce order and claim fulfillment unit
-    const { order, targetFulfillmentUnit, existingReport: boundReport } =
+    const { order, targetOrderItem, targetFulfillmentUnit, existingReport: boundReport } =
       await this.validateAndClaimOrder(input.orderId, user, 'CAREER', input.birthProfileId);
+    // A purchased report is generated in the language chosen before payment.
+    const slotLanguage = reportLanguageForSlot(targetOrderItem, input.language);
+
+    // The report already bound to this paid slot keeps its language.
+    assertReportLanguageUnchanged(boundReport, input.language);
+    const languageFilter = input.language ? { language: input.language } : {};
 
     // 3. Check for active (in-progress) report first to prevent double-clicks
     const activeReport = boundReport && ['QUEUED', 'CALCULATING', 'ANALYZING', 'RENDERING', 'COMPILING', 'PROCESSING', 'PENDING'].includes(boundReport.status)
@@ -254,6 +392,7 @@ export class ReportsService {
             ...(order ? { orderId: order.id } : {}),
             reportType: ((ReportType as any).CAREER || 'CAREER') as any,
             status: { in: ['QUEUED', 'CALCULATING', 'ANALYZING', 'RENDERING', 'COMPILING', 'PROCESSING', 'PENDING'] as any[] },
+            ...languageFilter,
           },
           orderBy: { createdAt: 'desc' },
         });
@@ -274,6 +413,7 @@ export class ReportsService {
         status: active.status,
         stage: active.stage || active.status,
         progress: active.progress ?? 0,
+        language: normalizeReportLanguage(active.language),
         reused: true,
         active: true,
         message: 'Active report generation in progress.',
@@ -293,6 +433,7 @@ export class ReportsService {
               status: 'COMPLETED',
               reportVersion: CURRENT_REPORT_VERSION,
               calculationVersion: CURRENT_CALCULATION_VERSION,
+              ...languageFilter,
             } as any,
             orderBy: { createdAt: 'desc' },
           });
@@ -311,9 +452,12 @@ export class ReportsService {
           status: 'COMPLETED',
           stage: 'COMPLETED',
           progress: 100,
+          language: normalizeReportLanguage(existingReport.language),
           reused: true,
           completed: true,
           message: 'Existing completed career report retrieved.',
+          // Completed but not yet released to the customer: answered as still being prepared.
+          ...(this.heldJobFields(existingReport, user) ?? {}),
         };
       }
     } else if (boundReport) {
@@ -361,6 +505,8 @@ export class ReportsService {
         status: 'QUEUED',
         stage: 'QUEUED',
         progress: 0,
+        // Regeneration never changes the language stored on the report.
+        language: normalizeReportLanguage(boundReport.language),
         reused: false,
         message: 'Career report regeneration initiated.',
       };
@@ -373,6 +519,7 @@ export class ReportsService {
 
     const reportId = crypto.randomUUID();
     const now = new Date();
+    const language = slotLanguage;
 
     const newReport = await prisma.report.create({
       data: {
@@ -388,6 +535,7 @@ export class ReportsService {
         expectedDeliveryAt,
         reportVersion: CURRENT_REPORT_VERSION,
         calculationVersion: CURRENT_CALCULATION_VERSION,
+        language,
         metadata: { enqueued: false },
         createdAt: now,
         updatedAt: now,
@@ -428,16 +576,19 @@ export class ReportsService {
       status: 'QUEUED',
       stage: 'QUEUED',
       progress: 0,
+      language,
       reused: false,
     };
   }
 
   /**
-   * Regenerates a career report by creating a new version.
+   * Regenerates a career report by creating a new version. The report keeps the language
+   * it was created in; `language`, when given, must match it.
    */
   public async regenerateCareerReport(
     reportId: string,
-    user: UserContext
+    user: UserContext,
+    language?: ReportLanguage
   ) {
     const existingReport = await prisma.report.findUnique({
       where: { id: reportId },
@@ -451,11 +602,14 @@ export class ReportsService {
       throw new ForbiddenError('You do not have access to this report');
     }
 
+    assertReportLanguageUnchanged(existingReport, language);
+
     return this.createCareerReportJob(
       {
         birthProfileId: existingReport.birthProfileId,
         forceRegenerate: true,
         orderId: existingReport.orderId || undefined,
+        language: normalizeReportLanguage(existingReport.language),
       },
       user
     );
@@ -486,32 +640,26 @@ export class ReportsService {
     }
 
     const r = report as any;
-    const isCompleted = r.status === 'COMPLETED';
-    const isFailed = r.status === 'FAILED';
-    const expectedDeliveryAt = r.expectedDeliveryAt || (r.order?.paidAt ? new Date(r.order.paidAt.getTime() + 24 * 60 * 60 * 1000) : null);
-    const now = new Date();
-    const isOverdue = Boolean(expectedDeliveryAt && !isCompleted && now > expectedDeliveryAt);
-    const isOnSchedule = !isCompleted && !isFailed && !isOverdue;
-    const isReady = isCompleted;
-    // A report waiting for a scheduled retry is QUEUED and simply still being prepared.
-    const isPreparing = !isCompleted && !isFailed;
-    const paymentStatus = r.order?.paymentStatus ?? (r.orderId ? 'CAPTURED' : 'UNPAID');
+    const state = this.reportStateFor(r, user);
 
     return {
       id: r.id,
-      status: r.status,
-      stage: r.stage || r.status,
-      progress: r.progress ?? 0,
-      progressDetail: reportProgressDetail(r),
-      errorCode: isFailed ? r.errorCode ?? null : null,
-      errorMessage: isFailed ? r.errorMessage ?? null : null,
-      expectedDeliveryAt,
-      paymentStatus,
-      isOnSchedule,
-      isOverdue,
-      isFailed,
-      isReady,
-      isPreparing,
+      status: state.status,
+      stage: state.stage,
+      progress: state.progress,
+      language: normalizeReportLanguage(r.language),
+      progressDetail: state.progressDetail,
+      errorCode: state.isFailed ? r.errorCode ?? null : null,
+      errorMessage: state.isFailed ? r.errorMessage ?? null : null,
+      expectedDeliveryAt: state.expectedDeliveryAt,
+      /** When the customer can open the report (completion + REPORT_SEND_DELAY_HOURS); null until it is completed. */
+      availableAt: state.availableAt,
+      paymentStatus: state.paymentStatus,
+      isOnSchedule: state.isOnSchedule,
+      isOverdue: state.isOverdue,
+      isFailed: state.isFailed,
+      isReady: state.isReady,
+      isPreparing: state.isPreparing,
     };
   }
 
@@ -541,16 +689,7 @@ export class ReportsService {
 
     const downloadUrl = `/api/v1/reports/${report.id}/download-file`;
     const r = report as any;
-    const isCompleted = r.status === 'COMPLETED';
-    const isFailed = r.status === 'FAILED';
-    const expectedDeliveryAt = r.expectedDeliveryAt || (r.order?.paidAt ? new Date(r.order.paidAt.getTime() + 24 * 60 * 60 * 1000) : null);
-    const now = new Date();
-    const isOverdue = Boolean(expectedDeliveryAt && !isCompleted && now > expectedDeliveryAt);
-    const isOnSchedule = !isCompleted && !isFailed && !isOverdue;
-    const isReady = isCompleted;
-    // A report waiting for a scheduled retry is QUEUED and simply still being prepared.
-    const isPreparing = !isCompleted && !isFailed;
-    const paymentStatus = r.order?.paymentStatus ?? (r.orderId ? 'CAPTURED' : 'UNPAID');
+    const state = this.reportStateFor(r, user);
 
     return {
       id: r.id,
@@ -558,25 +697,29 @@ export class ReportsService {
       orderId: r.orderId ?? null,
       birthProfileId: r.birthProfileId,
       reportType: r.reportType,
-      status: r.status,
-      stage: r.stage || r.status,
-      progress: r.progress ?? 0,
+      language: normalizeReportLanguage(r.language),
+      status: state.status,
+      stage: state.stage,
+      progress: state.progress,
+      progressDetail: state.progressDetail,
       reportVersion: r.reportVersion ?? '1.0.0',
       calculationVersion: r.calculationVersion ?? '1.0.0',
-      pageCount: r.pageCount ?? null,
-      fileSize: r.fileSize ?? null,
-      errorCode: isFailed ? r.errorCode ?? null : null,
-      errorMessage: isFailed ? r.errorMessage ?? null : null,
+      pageCount: state.held ? null : r.pageCount ?? null,
+      fileSize: state.held ? null : r.fileSize ?? null,
+      errorCode: state.isFailed ? r.errorCode ?? null : null,
+      errorMessage: state.isFailed ? r.errorMessage ?? null : null,
       createdAt: r.createdAt,
-      completedAt: r.completedAt ?? null,
-      expectedDeliveryAt,
-      paymentStatus,
-      isOnSchedule,
-      isOverdue,
-      isFailed,
-      isReady,
-      isPreparing,
-      downloadUrl: isReady ? downloadUrl : null,
+      completedAt: state.completedAt,
+      expectedDeliveryAt: state.expectedDeliveryAt,
+      /** When the customer can open the report (completion + REPORT_SEND_DELAY_HOURS); null until it is completed. */
+      availableAt: state.availableAt,
+      paymentStatus: state.paymentStatus,
+      isOnSchedule: state.isOnSchedule,
+      isOverdue: state.isOverdue,
+      isFailed: state.isFailed,
+      isReady: state.isReady,
+      isPreparing: state.isPreparing,
+      downloadUrl: state.isReady ? downloadUrl : null,
       birthProfile: r.birthProfile,
     };
   }
@@ -613,7 +756,15 @@ export class ReportsService {
       );
     }
 
-    const storageKey = report.storageKey || `reports/${report.userId}/${report.id}.pdf`;
+    // Completed but not yet released to the customer (REPORT_SEND_DELAY_HOURS): same refusal as a
+    // report still being generated, so no link to the file is ever issued early. Staff are not held.
+    const accessState = this.reportStateFor(report, user);
+    if (accessState.held) {
+      throw new AppError(accessState.progressDetail ?? 'Your report is being prepared.', 400, 'REPORT_NOT_READY');
+    }
+
+    // A migrated website report has no storageKey; its key comes from the allowlisted s3Url.
+    const storageKey = reportObjectKey(report) || `reports/${report.userId}/${report.id}.pdf`;
     const expiresInSeconds = 900; // 15 minutes
     const accessUrl = await storageService.getSignedDownloadUrl(storageKey, expiresInSeconds);
     const expiresAt = new Date(Date.now() + expiresInSeconds * 1000).toISOString();
@@ -677,28 +828,30 @@ export class ReportsService {
 
     const now = new Date();
     return reports.map((r: any) => {
-      const isCompleted = r.status === 'COMPLETED';
-      const isFailed = r.status === 'FAILED';
-      const expectedDeliveryAt = r.expectedDeliveryAt || (r.order?.paidAt ? new Date(r.order.paidAt.getTime() + 24 * 60 * 60 * 1000) : null);
-      const isOverdue = Boolean(expectedDeliveryAt && !isCompleted && now > expectedDeliveryAt);
-      const isOnSchedule = !isCompleted && !isFailed && !isOverdue;
-      const isReady = isCompleted;
-      const isPreparing = !isCompleted && !isFailed;
-      const paymentStatus = r.order?.paymentStatus ?? (r.orderId ? 'CAPTURED' : 'UNPAID');
+      const state = this.reportStateFor(r, user, now);
 
       const metadata = r.metadata && typeof r.metadata === 'object' ? { ...r.metadata, platformManifest: undefined } : r.metadata;
       return {
         ...r,
+        // A held report is listed as being prepared: no completion time and nothing that locates the file.
+        status: state.status,
+        stage: state.stage,
+        progress: state.progress,
+        progressDetail: state.progressDetail,
+        completedAt: state.completedAt,
+        ...(state.held ? { s3Url: null, storageKey: null, fileName: null, fileSize: null, pageCount: null } : {}),
+        availableAt: state.availableAt,
+        language: normalizeReportLanguage(r.language),
         metadata,
-        errorCode: isFailed ? r.errorCode ?? null : null,
-        errorMessage: isFailed ? r.errorMessage ?? null : null,
-        expectedDeliveryAt,
-        paymentStatus,
-        isOnSchedule,
-        isOverdue,
-        isFailed,
-        isReady,
-        isPreparing,
+        errorCode: state.isFailed ? r.errorCode ?? null : null,
+        errorMessage: state.isFailed ? r.errorMessage ?? null : null,
+        expectedDeliveryAt: state.expectedDeliveryAt,
+        paymentStatus: state.paymentStatus,
+        isOnSchedule: state.isOnSchedule,
+        isOverdue: state.isOverdue,
+        isFailed: state.isFailed,
+        isReady: state.isReady,
+        isPreparing: state.isPreparing,
         claimToken: undefined,
         claimExpiresAt: undefined,
         claimVersion: undefined,
@@ -723,27 +876,33 @@ export class ReportsService {
     const report = await this.getReportStatus(reportId, user);
 
     if (report.status !== 'COMPLETED') {
-      throw new AppError(`Report status is ${report.status}. Download is only available for COMPLETED reports.`, 400, 'REPORT_NOT_READY');
+      // `getReportStatus` already hides a completed report that is not yet released to this caller.
+      const message = report.availableAt && report.progressDetail
+        ? report.progressDetail
+        : `Report status is ${report.status}. Download is only available for COMPLETED reports.`;
+      throw new AppError(message, 400, 'REPORT_NOT_READY');
     }
 
     const rawReport = await prisma.report.findUnique({ where: { id: reportId } });
-    if (!rawReport?.storageKey) {
+    // storageKey, or for a migrated website report the key behind its allowlisted s3Url.
+    const storageKey = reportObjectKey(rawReport);
+    if (!storageKey) {
       logger.error(
-        { reportId, userId: user.id },
+        { reportId, userId: user.id, hasLegacyUrl: Boolean(rawReport?.s3Url) },
         '[PDF_DOWNLOAD_ALERT] Completed report record has missing storageKey in database'
       );
       throw new AppError('Report PDF file is not available in storage. Please contact support.', 404, 'REPORT_ASSET_NOT_FOUND');
     }
 
     try {
-      const buffer = await storageService.downloadBuffer(rawReport.storageKey);
+      const buffer = await storageService.downloadBuffer(storageKey);
       if (!buffer || buffer.length === 0) {
         throw new Error('Retrieved storage buffer is empty');
       }
       return { buffer, report };
     } catch (err: any) {
       logger.error(
-        { reportId, storageKey: rawReport.storageKey, err: err?.message },
+        { reportId, storageKey, err: err?.message },
         '[PDF_DOWNLOAD_ALERT] Failed to retrieve stored report artifact from object storage'
       );
       throw new AppError('Report PDF file is not available in storage. Please contact support.', 404, 'REPORT_ASSET_NOT_FOUND');
@@ -767,20 +926,26 @@ export class ReportsService {
       );
     }
 
+    // Before any order lookup: an unavailable language never claims a fulfilment unit.
+    const language = resolveReportLanguage(input.reportType, input.language);
+
     if (input.reportType === ((ReportType as any).CAREER || 'CAREER')) {
       return this.createCareerReportJob(
-        { birthProfileId: input.birthProfileId, forceRegenerate: input.forceRegenerate, orderId: input.orderId },
+        { birthProfileId: input.birthProfileId, forceRegenerate: input.forceRegenerate, orderId: input.orderId, language: input.language },
         user
       );
     }
 
     const concurrencyKey = `${user.id}:${input.birthProfileId}:${input.reportType}:${input.partnerProfileId || ''}`;
-    if (!input.forceRegenerate && ReportsService.inflightJobLocks.has(concurrencyKey)) {
+    // In-process de-duplication is per requested language; the distributed lock is not,
+    // so two languages for the same slot are still serialised.
+    const inflightKey = `${concurrencyKey}:${input.language ?? ''}`;
+    if (!input.forceRegenerate && ReportsService.inflightJobLocks.has(inflightKey)) {
       logger.info(
         { userId: user.id, birthProfileId: input.birthProfileId, reportType: input.reportType },
         '[REPORT_JOB_REQUEST] Concurrent in-flight job detected. Reusing in-flight promise.'
       );
-      return await ReportsService.inflightJobLocks.get(concurrencyKey)!;
+      return await ReportsService.inflightJobLocks.get(inflightKey)!;
     }
 
     const runTask = async () => {
@@ -805,18 +970,20 @@ export class ReportsService {
         status: 'QUEUED',
         stage: 'QUEUED',
         progress: 0,
+        // A re-queued existing report keeps its stored language; a new one has the requested language.
+        language: initResult.language ?? language,
         reused: false,
       };
     };
 
     const jobPromise = runTask();
     if (!input.forceRegenerate) {
-      ReportsService.inflightJobLocks.set(concurrencyKey, jobPromise);
+      ReportsService.inflightJobLocks.set(inflightKey, jobPromise);
     }
     try {
       return await jobPromise;
     } finally {
-      ReportsService.inflightJobLocks.delete(concurrencyKey);
+      ReportsService.inflightJobLocks.delete(inflightKey);
     }
   }
 
@@ -831,6 +998,8 @@ export class ReportsService {
     reused: boolean;
     result?: any;
     reportId: string;
+    /** Language stored on the report row this job runs for. */
+    language?: ReportLanguage;
     order?: any;
     profile: any;
     partnerProfile?: any;
@@ -869,13 +1038,19 @@ export class ReportsService {
     }
 
     // 3. Entitlement / Commerce verification
-    const { order, targetFulfillmentUnit, existingReport: boundReport } = await this.validateAndClaimOrder(
+    const { order, targetOrderItem, targetFulfillmentUnit, existingReport: boundReport } = await this.validateAndClaimOrder(
       input.orderId,
       user,
       input.reportType,
       input.birthProfileId,
       input.partnerProfileId
     );
+    // A purchased report is generated in the language chosen before payment; checked before anything is created.
+    const slotLanguage = reportLanguageForSlot(targetOrderItem, input.language);
+
+    // The report already bound to this paid slot keeps its language.
+    assertReportLanguageUnchanged(boundReport, input.language);
+    const languageFilter = input.language ? { language: input.language } : {};
 
     // 4. Deduplication Check 1: Active In-Progress Job Check
     const activeReport = boundReport && ['QUEUED', 'CALCULATING', 'ANALYZING', 'RENDERING', 'COMPILING', 'PROCESSING', 'PENDING'].includes(boundReport.status)
@@ -887,6 +1062,7 @@ export class ReportsService {
             ...(order ? { orderId: order.id } : {}),
             reportType: input.reportType as any,
             status: { in: ['QUEUED', 'CALCULATING', 'ANALYZING', 'RENDERING', 'COMPILING', 'PROCESSING', 'PENDING'] as any[] },
+            ...languageFilter,
             ...(input.partnerProfileId ? { metadata: { path: ['partnerProfileId'], equals: input.partnerProfileId } } : {}),
           },
           orderBy: { createdAt: 'desc' },
@@ -910,6 +1086,7 @@ export class ReportsService {
           status: active.status,
           stage: active.stage || active.status,
           progress: active.progress ?? 0,
+          language: normalizeReportLanguage(active.language),
           reused: true,
           active: true,
           message: 'Active report generation in progress.',
@@ -930,6 +1107,7 @@ export class ReportsService {
               status: 'COMPLETED',
               reportVersion: CURRENT_REPORT_VERSION,
               calculationVersion: CURRENT_CALCULATION_VERSION,
+              ...languageFilter,
               ...(input.partnerProfileId ? { metadata: { path: ['partnerProfileId'], equals: input.partnerProfileId } } : {}),
             },
             orderBy: { createdAt: 'desc' },
@@ -957,6 +1135,7 @@ export class ReportsService {
             userId: existing.userId,
             birthProfileId: existing.birthProfileId,
             reportType: existing.reportType,
+            language: normalizeReportLanguage(existing.language),
             status: existing.status,
             stage: 'COMPLETED',
             progress: 100,
@@ -964,6 +1143,8 @@ export class ReportsService {
             reused: true,
             completed: true,
             message: 'Existing completed report retrieved.',
+            // Completed but not yet released to the customer: answered as still being prepared.
+            ...(this.heldJobFields(existing, user) ?? {}),
           },
         };
       }
@@ -1002,6 +1183,8 @@ export class ReportsService {
       return {
         reused: false,
         reportId,
+        // Regeneration never changes the language stored on the report.
+        language: normalizeReportLanguage(boundReport.language),
         order,
         profile,
         partnerProfile,
@@ -1015,6 +1198,7 @@ export class ReportsService {
 
     const reportId = crypto.randomUUID();
     const now = new Date();
+    const language = slotLanguage;
     await prisma.report.create({
       data: {
         id: reportId,
@@ -1029,6 +1213,7 @@ export class ReportsService {
         expectedDeliveryAt,
         reportVersion: CURRENT_REPORT_VERSION,
         calculationVersion: CURRENT_CALCULATION_VERSION,
+        language,
         metadata: {
           enqueued: false,
           ...(input.partnerProfileId ? { partnerProfileId: input.partnerProfileId } : {}),
@@ -1060,6 +1245,7 @@ export class ReportsService {
     return {
       reused: false,
       reportId,
+      language,
       order,
       profile,
       partnerProfile,

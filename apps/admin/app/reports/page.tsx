@@ -5,6 +5,9 @@ import Link from 'next/link';
 import { apiFetch } from '../../lib/api-client';
 import { StatusBadge } from '../../components/StatusBadge';
 import { useAuth } from '../../lib/auth-context';
+import { ConfirmDialog } from '../../components/sales/ui';
+import { buildCsv, formatDateTime } from '../../components/sales/format';
+import { downloadFile, saveTextFile } from '../../lib/api/sales';
 
 interface ReportListItem {
   id: string;
@@ -25,6 +28,9 @@ interface ReportListItem {
   completedAt: string | null;
   failedAt: string | null;
   user: { id: string; email: string; fullName: string | null };
+  /** Report summary fields returned by `GET /admin/reports`. */
+  language?: string | null;
+  order?: { id: string; status: string; paymentStatus?: string | null } | null;
   birthProfile: { id: string; name: string };
 }
 
@@ -91,19 +97,83 @@ export default function ReportsPage() {
     }
   };
 
-  const handleClearCache = async () => {
-    if (!window.confirm('Clear report cache?\n\nThis removes cached report responses. Existing stored reports will not be deleted.')) {
-      return;
-    }
+  const [isExporting, setIsExporting] = useState(false);
+  const [downloadingId, setDownloadingId] = useState<string | null>(null);
 
+  // The API reads the PDF from the active store: local disk in development, S3 in production.
+  const handleDownloadPdf = async (id: string) => {
+    setDownloadingId(id);
+    setError(null);
+    try {
+      await downloadFile(`/admin/reports/${id}/download`, `astro-sushil-report-${id}.pdf`);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Download failed');
+    } finally {
+      setDownloadingId(null);
+    }
+  };
+
+  /** Website "Report Orders" export: every report matching the current filters, as CSV. */
+  const exportCsv = async () => {
+    setIsExporting(true);
+    setError(null);
+    try {
+      const all: ReportListItem[] = [];
+      for (let page = 1; page <= 200; page++) {
+        const queryParams = new URLSearchParams({ page: String(page), pageSize: '100', sortBy });
+        if (search.trim()) queryParams.set('search', search.trim());
+        if (statusFilter) queryParams.set('status', statusFilter);
+        if (reportTypeFilter) queryParams.set('reportType', reportTypeFilter);
+        if (startDate) queryParams.set('startDate', startDate);
+        if (endDate) queryParams.set('endDate', endDate);
+        const res = await apiFetch<ReportsResponse>(`/api/v1/admin/reports?${queryParams.toString()}`);
+        all.push(...res.items);
+        if (page >= res.pagination.totalPages || res.items.length === 0) break;
+      }
+      const csv = buildCsv(
+        ['Report ID', 'Report Type', 'Language', 'Status', 'Customer', 'Email', 'Birth Profile', 'Order ID', 'Payment Status', 'Created', 'Completed', 'Pages'],
+        all.map((r) => [
+          r.id,
+          r.reportType,
+          r.language || '',
+          r.status,
+          r.user?.fullName || '',
+          r.user?.email || '',
+          r.birthProfile?.name || '',
+          r.order?.id || '',
+          r.order?.paymentStatus || '',
+          formatDateTime(r.createdAt),
+          r.completedAt ? formatDateTime(r.completedAt) : '',
+          r.pageCount ?? '',
+        ])
+      );
+      saveTextFile(`report-orders-${new Date().toISOString().slice(0, 10)}.csv`, csv);
+      setActionMessage(`Exported ${all.length} report(s).`);
+    } catch (err: unknown) {
+      setError(err instanceof Error ? err.message : 'Export failed');
+    } finally {
+      setIsExporting(false);
+    }
+  };
+
+  const [clearCacheOpen, setClearCacheOpen] = useState(false);
+  const [clearingCache, setClearingCache] = useState(false);
+  const [clearCacheError, setClearCacheError] = useState<string | null>(null);
+
+  const handleClearCache = async () => {
+    setClearingCache(true);
+    setClearCacheError(null);
     try {
       const res = await apiFetch<{ message: string }>('/api/v1/admin/reports/cache/clear', {
         method: 'POST',
       });
+      setClearCacheOpen(false);
       setActionMessage(res.message);
       setTimeout(() => setActionMessage(null), 5000);
     } catch (err: any) {
-      setError(err?.message || 'Failed to clear server report cache');
+      setClearCacheError(err?.message || 'Failed to clear server report cache');
+    } finally {
+      setClearingCache(false);
     }
   };
 
@@ -111,17 +181,32 @@ export default function ReportsPage() {
     <div>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1.5rem' }}>
         <div>
-          <h1 className="page-title">Career & Astrology Reports</h1>
-          <p className="page-subtitle">Inspect report compilation pipelines, debug failures, and monitor operations</p>
+          <h1 className="page-title">Report Orders</h1>
+          <p className="page-subtitle">Every report bought on the website or in the app, with its generation status</p>
         </div>
         <div style={{ display: 'flex', gap: '0.75rem' }}>
+          {hasPermission('pdf_reports:read') && (
+            <Link href="/report-catalogue" className="btn btn-secondary" style={{ fontSize: '0.85rem' }}>
+              PDF Reports Catalogue
+            </Link>
+          )}
           {hasPermission('reports:clear_cache') && (
-            <button onClick={handleClearCache} className="btn btn-secondary" style={{ fontSize: '0.85rem' }}>
-              🗑️ Clear Server Report Cache
+            <button
+              onClick={() => {
+                setClearCacheError(null);
+                setClearCacheOpen(true);
+              }}
+              className="btn btn-secondary"
+              style={{ fontSize: '0.85rem' }}
+            >
+              Clear Server Report Cache
             </button>
           )}
+          <button onClick={exportCsv} disabled={isExporting} className="btn btn-secondary" style={{ fontSize: '0.85rem' }}>
+            {isExporting ? 'Exporting…' : 'Export CSV'}
+          </button>
           <button onClick={() => fetchReports(pagination.page)} className="btn btn-primary" style={{ fontSize: '0.85rem' }}>
-            🔄 Refresh List
+            Refresh
           </button>
         </div>
       </div>
@@ -160,8 +245,8 @@ export default function ReportsPage() {
             </label>
             <select className="input-control" value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)}>
               <option value="">All Statuses</option>
-              <option value="FAILED">🚨 FAILED (Errors Only)</option>
-              <option value="STUCK">⏳ STUCK (&gt;5m Pending)</option>
+              <option value="FAILED">FAILED (Errors Only)</option>
+              <option value="STUCK">STUCK (&gt;5m Pending)</option>
               <option value="COMPLETED">COMPLETED</option>
               <option value="QUEUED">QUEUED</option>
               <option value="CALCULATING">CALCULATING</option>
@@ -236,6 +321,8 @@ export default function ReportsPage() {
                 <th>Report ID</th>
                 <th>User / Profile</th>
                 <th>Type</th>
+                {items.some((i) => i.language !== undefined) && <th>Language</th>}
+                {items.some((i) => i.order !== undefined) && <th>Payment</th>}
                 <th>Status</th>
                 <th>Stage & Progress</th>
                 <th>Duration</th>
@@ -247,7 +334,7 @@ export default function ReportsPage() {
               {isLoading ? (
                 [1, 2, 3, 4, 5].map((i) => (
                   <tr key={i}>
-                    <td colSpan={8}>
+                    <td colSpan={10}>
                       <div className="skeleton" style={{ height: '24px', width: '100%' }} />
                     </td>
                   </tr>
@@ -260,14 +347,19 @@ export default function ReportsPage() {
                     </td>
                     <td>
                       <div style={{ fontWeight: 600, fontSize: '0.85rem' }}>{r.birthProfile?.name || 'Profile'}</div>
+                      {r.user?.fullName && <div style={{ fontSize: '0.75rem' }}>Customer: {r.user.fullName}</div>}
                       <div style={{ color: 'var(--text-secondary)', fontSize: '0.75rem' }}>{r.user?.email}</div>
                     </td>
                     <td>
                       <span className="badge badge-info">{r.reportType}</span>
                     </td>
+                    {items.some((i) => i.language !== undefined) && <td style={{ fontSize: '0.8rem' }}>{r.language === 'hi' ? 'Hindi' : r.language === 'en' ? 'English' : r.language || '-'}</td>}
+                    {items.some((i) => i.order !== undefined) && (
+                      <td>{r.order ? <Link href={`/payments/${r.order.id}`}><StatusBadge status={r.order.paymentStatus || r.order.status} /></Link> : <span style={{ fontSize: '0.75rem', color: 'var(--text-muted)' }}>No order</span>}</td>
+                    )}
                     <td>
                       {r.isStuck ? (
-                        <span className="badge badge-warning">⏳ STUCK</span>
+                        <span className="badge badge-warning">STUCK</span>
                       ) : (
                         <StatusBadge status={r.status} />
                       )}
@@ -288,15 +380,28 @@ export default function ReportsPage() {
                       {new Date(r.createdAt).toLocaleString()}
                     </td>
                     <td>
-                      <Link href={`/reports/${r.id}`} className="btn btn-secondary" style={{ padding: '0.25rem 0.5rem', fontSize: '0.75rem' }}>
-                        Debug Pipeline →
-                      </Link>
+                      <div style={{ display: 'flex', gap: '0.4rem', flexWrap: 'wrap' }}>
+                        <Link href={`/reports/${r.id}`} className="btn btn-secondary" style={{ padding: '0.25rem 0.5rem', fontSize: '0.75rem' }}>
+                          Debug Pipeline →
+                        </Link>
+                        {r.originalStatus === 'COMPLETED' && (
+                          <button
+                            type="button"
+                            onClick={() => handleDownloadPdf(r.id)}
+                            disabled={downloadingId === r.id}
+                            className="btn btn-secondary"
+                            style={{ padding: '0.25rem 0.5rem', fontSize: '0.75rem' }}
+                          >
+                            {downloadingId === r.id ? 'Downloading…' : 'Download PDF'}
+                          </button>
+                        )}
+                      </div>
                     </td>
                   </tr>
                 ))
               ) : (
                 <tr>
-                  <td colSpan={8} style={{ textAlign: 'center', padding: '2.5rem', color: 'var(--text-muted)' }}>
+                  <td colSpan={10} style={{ textAlign: 'center', padding: '2.5rem', color: 'var(--text-muted)' }}>
                     No Career Reports found matching your search criteria.
                   </td>
                 </tr>
@@ -331,6 +436,20 @@ export default function ReportsPage() {
           </div>
         </div>
       </div>
+
+      {clearCacheOpen && (
+        <ConfirmDialog
+          title="Clear report cache?"
+          confirmLabel="Clear Cache"
+          danger
+          busy={clearingCache}
+          error={clearCacheError}
+          onConfirm={handleClearCache}
+          onCancel={() => setClearCacheOpen(false)}
+        >
+          This removes cached report responses. Existing stored reports will not be deleted.
+        </ConfirmDialog>
+      )}
     </div>
   );
 }

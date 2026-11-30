@@ -11,6 +11,7 @@ import { fulfillmentService } from '../../src/modules/fulfillment/fulfillment.se
 
 describe('Phase 4: Consumer Reports Multi-Tier & Matchmaking Integration Suite', () => {
   let app: FastifyInstance;
+  let previousReportSendDelayHours: string | undefined;
 
   const user1 = {
     id: '11111111-1111-1111-1111-111111111111',
@@ -75,6 +76,8 @@ describe('Phase 4: Consumer Reports Multi-Tier & Matchmaking Integration Suite',
   const unitsStore = new Map<string, any>();
 
   beforeAll(async () => {
+    previousReportSendDelayHours = process.env.REPORT_SEND_DELAY_HOURS;
+    process.env.REPORT_SEND_DELAY_HOURS = '0';
 
     profilesStore.set(groomProfile.id, { ...groomProfile });
     profilesStore.set(brideProfile.id, { ...brideProfile });
@@ -195,6 +198,11 @@ describe('Phase 4: Consumer Reports Multi-Tier & Matchmaking Integration Suite',
   });
 
   afterAll(async () => {
+    if (previousReportSendDelayHours === undefined) {
+      delete process.env.REPORT_SEND_DELAY_HOURS;
+    } else {
+      process.env.REPORT_SEND_DELAY_HOURS = previousReportSendDelayHours;
+    }
     await app.close();
     vi.restoreAllMocks();
   });

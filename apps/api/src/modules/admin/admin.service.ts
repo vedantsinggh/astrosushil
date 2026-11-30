@@ -1,11 +1,12 @@
-import * as fs from 'fs';
-import * as path from 'path';
 import { prisma } from '../../services/prisma.service';
+import { invalidateAccountStatusCache } from '../auth/account-status';
 import { hashPassword, verifyPassword } from '../../utils/hash';
 import { TokenService } from '../../services/token.service';
 import { config } from '../../config';
 import { AuthenticationError, AuthorizationError, NotFoundError, AppError, ValidationError } from '../../errors/app-error';
 import { getPermissionsForRole, hasPermission } from './admin.permissions';
+import { resolveStaffAccess } from './rbac/rbac.resolver';
+import { assertStaffAccountUsable, linkUserToSystemRole, recordStaffLogin } from './rbac/staff-link';
 import { ChartCalculator, normalizeAstroChart, AstrologyConfig } from '@astro/astrology-engine';
 import { mapBirthProfileToBirthDetails } from '../astrology/birth-details.mapper';
 
@@ -23,6 +24,11 @@ import { careerReportWorker } from '../../services/report-worker.service';
 import { isPlatformReportType } from '../../services/platform-report.runner';
 import { featureAccessService } from '../../services/feature-access.service';
 import { parseDateBound } from '../../utils/business-time';
+import { staffAuthAttemptService } from '../auth/staff-auth-attempt.service';
+import { storageService } from '../../services/storage.service';
+import { reportObjectKey } from '../../services/storage/report-object';
+import { logger } from '../../utils/logger';
+import { buildReportDiagnostics, STUCK_TIMEOUT_MS } from './report-diagnostics';
 import {
   SubscriptionsQueryInput,
   PaymentsQueryInput,
@@ -35,7 +41,6 @@ import {
 } from './admin.schemas';
 
 const ADMIN_ROLES = ['SUPER_ADMIN', 'ADMIN', 'SUPPORT'];
-const STUCK_TIMEOUT_MS = 5 * 60 * 1000; // 5 minutes in non-terminal state = STUCK
 
 export class AdminService {
   private readonly calculator: ChartCalculator;
@@ -87,13 +92,37 @@ export class AdminService {
       throw new AuthenticationError('Invalid administrative credentials');
     }
 
+    const isStaffIdentity = ADMIN_ROLES.includes(user.role) || !!(await prisma.staffProfile.findUnique({
+      where: { userId: user.id },
+      select: { id: true },
+    }));
+    if (isStaffIdentity && (await staffAuthAttemptService.isLocked('ADMIN_LOGIN', email))) {
+      throw new AuthenticationError('Invalid administrative credentials');
+    }
+
     if (!user.passwordHash) {
+      if (isStaffIdentity) await staffAuthAttemptService.recordFailure('ADMIN_LOGIN', email);
       throw new AuthenticationError('Invalid administrative credentials');
     }
 
     const isValidPassword = await verifyPassword(input.password, user.passwordHash);
     if (!isValidPassword) {
+      if (isStaffIdentity) await staffAuthAttemptService.recordFailure('ADMIN_LOGIN', email);
       throw new AuthenticationError('Invalid administrative credentials');
+    }
+
+    if (isStaffIdentity) await staffAuthAttemptService.clear('ADMIN_LOGIN', email);
+
+    // Role and permissions come from the database (staff profile -> role), never from the token.
+    const access = await resolveStaffAccess(user.id, { fresh: true });
+    if (access.denyReason === 'ACCOUNT_REMOVED') {
+      throw new AuthorizationError('This account has been removed');
+    }
+    if (access.denyReason === 'ACCOUNT_SUSPENDED') {
+      throw new AuthorizationError('Your account is suspended. Contact a Super Admin.');
+    }
+    if (access.denyReason === 'ROLE_INACTIVE' || access.denyReason === 'NO_ROLE') {
+      throw new AuthorizationError('Your role is inactive or missing. Contact a Super Admin.');
     }
 
     if (!ADMIN_ROLES.includes(user.role)) {
@@ -108,6 +137,7 @@ export class AdminService {
     const accessToken = signJwt({ sub: user.id, role: user.role });
     const refreshToken = TokenService.generateRawRefreshToken();
     await TokenService.saveRefreshToken(user.id, refreshToken, config.JWT_REFRESH_EXPIRES_IN);
+    await recordStaffLogin(user.id);
 
     await this.logAction({
       adminId: user.id,
@@ -126,8 +156,10 @@ export class AdminService {
         fullName: user.fullName,
         role: user.role,
         createdAt: user.createdAt.toISOString(),
+        staffRole: access.role,
+        isSuperAdmin: access.isSuperAdmin,
       },
-      permissions: getPermissionsForRole(user.role),
+      permissions: access.permissions,
       tokens: {
         accessToken,
         refreshToken,
@@ -156,12 +188,16 @@ export class AdminService {
       throw new NotFoundError('Admin user profile not found');
     }
 
+    const access = await resolveStaffAccess(user.id);
+
     return {
       id: user.id,
       email: user.email || '',
       fullName: user.fullName,
       role: user.role,
-      permissions: getPermissionsForRole(user.role),
+      staffRole: access.role,
+      isSuperAdmin: access.isSuperAdmin,
+      permissions: access.permissions,
       createdAt: user.createdAt.toISOString(),
       updatedAt: user.updatedAt.toISOString(),
     };
@@ -203,6 +239,9 @@ export class AdminService {
       userAgent: reqMeta?.userAgent,
     });
 
+    // The change must reach authenticated requests at once, not after the status cache expires.
+    invalidateAccountStatusCache(targetUserId);
+
     return {
       message: `User ${targetUser.email} suspended successfully`,
       userId: targetUserId,
@@ -231,6 +270,9 @@ export class AdminService {
       ipAddress: reqMeta?.ipAddress,
       userAgent: reqMeta?.userAgent,
     });
+
+    // The change must reach authenticated requests at once, not after the status cache expires.
+    invalidateAccountStatusCache(targetUserId);
 
     return {
       message: `User ${targetUser.email} activated successfully`,
@@ -263,6 +305,8 @@ export class AdminService {
         emailVerifiedAt: new Date(),
       },
     });
+    // Staff profile on the matching system role, so the account shows up in staff management.
+    await linkUserToSystemRole(newAdmin.id, input.role, adminUser.id);
 
     await this.logAction({
       adminId: adminUser.id,
@@ -470,7 +514,7 @@ export class AdminService {
       recentOrders,
     ] = await Promise.all([
       prisma.user.count(),
-      prisma.user.count({ where: { emailVerifiedAt: { not: null } } }),
+      prisma.user.count({ where: { OR: [{ emailVerifiedAt: { not: null } }, { phoneVerifiedAt: { not: null } }] } }),
       prisma.birthProfile.count(),
       prisma.report.count(),
       prisma.report.count({ where: { status: 'FAILED' } }),
@@ -573,6 +617,73 @@ export class AdminService {
         userEmail: o.user.email,
         createdAt: o.createdAt.toISOString(),
       })),
+    };
+  }
+
+  /**
+   * Get Operations Dashboard Summary with 12-Month Revenue Series
+   */
+  public async getDashboardSummary() {
+    const now = new Date();
+    const startOf12MonthsAgo = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - 11, 1));
+
+    const [
+      dashboardData,
+      monthlyOrders,
+    ] = await Promise.all([
+      this.getDashboard(),
+      prisma.order.findMany({
+        where: {
+          status: 'PAID',
+          paidAt: { gte: startOf12MonthsAgo },
+        },
+        select: {
+          amount: true,
+          paidAt: true,
+        },
+      }),
+    ]);
+
+    const monthBuckets: Record<string, { revenue: number; orders: number }> = {};
+    for (let i = 0; i < 12; i++) {
+      const d = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - 11 + i, 1));
+      const key = `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, '0')}`;
+      monthBuckets[key] = { revenue: 0, orders: 0 };
+    }
+
+    for (const order of monthlyOrders) {
+      if (order.paidAt) {
+        const d = new Date(order.paidAt);
+        const key = `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, '0')}`;
+        if (monthBuckets[key]) {
+          monthBuckets[key].revenue += Math.round(order.amount / 100);
+          monthBuckets[key].orders += 1;
+        }
+      }
+    }
+
+    const monthlyRevenue = Object.entries(monthBuckets).map(([month, data]) => ({
+      month,
+      revenue: data.revenue,
+      orders: data.orders,
+    }));
+
+    const currentMonth = monthlyRevenue[monthlyRevenue.length - 1];
+    const prevMonth = monthlyRevenue[monthlyRevenue.length - 2];
+    let revenueGrowth: number | null = null;
+    if (prevMonth && prevMonth.revenue > 0) {
+      revenueGrowth = Math.round(((currentMonth.revenue - prevMonth.revenue) / prevMonth.revenue) * 1000) / 10;
+    }
+
+    return {
+      ...dashboardData,
+      monthlyRevenue,
+      revenueGrowth,
+      totalSales: dashboardData.metrics.financials.grossRevenue,
+      totalOrders: dashboardData.metrics.financials.paidOrders,
+      avgOrderValue: dashboardData.metrics.financials.paidOrders > 0
+        ? Math.round((dashboardData.metrics.financials.grossRevenue / dashboardData.metrics.financials.paidOrders) * 100) / 100
+        : 0,
     };
   }
 
@@ -739,60 +850,6 @@ export class AdminService {
 
   /**
    * Get Plans Catalog
-   */
-  public async getPlans() {
-    return {
-      plans: [
-        {
-          id: 'PLAN_CAREER',
-          name: 'Career Report Pass',
-          code: 'CAREER',
-          description: '50-75 Page Comprehensive Astrological Career & Vocation Blueprint',
-          price: 499,
-          currency: 'INR',
-          duration: 'LIFETIME_REPORT',
-          status: 'ACTIVE',
-          entitlements: ['CAREER_REPORT', 'BIRTH_CHART', 'PLANET_POSITIONS', 'JYOTI_AI'],
-        },
-        {
-          id: 'PLAN_KUNDLI',
-          name: 'Full Kundli Analysis',
-          code: 'KUNDLI',
-          description: 'Detailed Vedic Birth Chart, Planetary Strengths & Dasha Analysis',
-          price: 199,
-          currency: 'INR',
-          duration: 'LIFETIME_REPORT',
-          status: 'ACTIVE',
-          entitlements: ['KUNDLI_REPORT', 'BIRTH_CHART', 'PLANET_POSITIONS'],
-        },
-        {
-          id: 'PLAN_PLANETARY',
-          name: 'Planetary Summary',
-          code: 'PLANETARY_SUMMARY',
-          description: 'Essential Graha positions and Nakshatra placements breakdown',
-          price: 99,
-          currency: 'INR',
-          duration: 'LIFETIME_REPORT',
-          status: 'ACTIVE',
-          entitlements: ['PLANETARY_SUMMARY_REPORT', 'BIRTH_CHART'],
-        },
-        {
-          id: 'PLAN_GUPTA_NADI',
-          name: 'Gupta Nadi BNN Dossier',
-          code: 'GUPTA_NADI_DOSSIER',
-          description: 'Rule-based BNN combinations & predictive planetary alignments',
-          price: 999,
-          currency: 'INR',
-          duration: 'LIFETIME_REPORT',
-          status: 'ACTIVE',
-          entitlements: ['GUPTA_NADI_DOSSIER', 'CAREER_REPORT', 'BIRTH_CHART'],
-        },
-      ],
-    };
-  }
-
-  /**
-   * Get Safe Payments List with Search & Filters
    */
   public async getPayments(query: PaymentsQueryInput, adminUserRole: string) {
     const page = Math.max(1, Number(query.page) || 1);
@@ -1115,11 +1172,16 @@ export class AdminService {
       }
     }
 
+    // A staff account removed or suspended through the staff endpoints is not revived from here.
+    await assertStaffAccountUsable(targetUserId);
+
     const previousRole = targetUser.role;
     const updatedUser = await prisma.user.update({
       where: { id: targetUserId },
       data: { role: newRole as any },
     });
+    // Move (or create) the staff profile onto the matching system role.
+    await linkUserToSystemRole(targetUserId, newRole, adminUser.id);
 
     await this.logAction({
       adminId: adminUser.id,
@@ -1510,15 +1572,21 @@ export class AdminService {
   /**
    * Get Reports List with Filters & Sorting
    */
-  public async getReports(query: { status?: string; reportType?: string; startDate?: string; endDate?: string; sortBy?: string; page?: number; pageSize?: number; search?: string }) {
+  public async getReports(query: { status?: string; reportType?: string; language?: string; startDate?: string; endDate?: string; sortBy?: string; page?: number; pageSize?: number; search?: string }) {
     const page = Math.max(1, Number(query.page) || 1);
     const pageSize = Math.min(100, Math.max(1, Number(query.pageSize) || 25));
     const skip = (page - 1) * pageSize;
 
     const where: any = {};
 
-    if (query.status) where.status = query.status;
+    if (query.status === 'STUCK') {
+      where.status = { notIn: ['COMPLETED', 'FAILED'] };
+      where.createdAt = { lt: new Date(Date.now() - STUCK_TIMEOUT_MS) };
+    } else if (query.status) {
+      where.status = query.status;
+    }
     if (query.reportType) where.reportType = query.reportType;
+    if (query.language) where.language = query.language;
 
     if (query.search?.trim()) {
       const searchTerm = query.search.trim();
@@ -1526,6 +1594,8 @@ export class AdminService {
         { id: { contains: searchTerm } },
         { user: { email: { contains: searchTerm, mode: 'insensitive' } } },
         { user: { fullName: { contains: searchTerm, mode: 'insensitive' } } },
+        { user: { phoneNumber: { contains: searchTerm } } },
+        { birthProfile: { name: { contains: searchTerm, mode: 'insensitive' } } },
       ];
     }
 
@@ -1552,6 +1622,7 @@ export class AdminService {
               id: true,
               email: true,
               fullName: true,
+              phoneNumber: true,
             },
           },
           birthProfile: {
@@ -1560,17 +1631,38 @@ export class AdminService {
               name: true,
             },
           },
+          order: {
+            select: {
+              id: true,
+              status: true,
+              paymentStatus: true,
+              amount: true,
+              currency: true,
+            },
+          },
         },
       }),
       prisma.report.count({ where }),
     ]);
 
-    const items = reports.map((r) => {
+    const orderIds = reports.map((r) => r.orderId).filter((id): id is string => Boolean(id));
+    const invoices = orderIds.length
+      ? await prisma.invoice.findMany({
+          where: { orderId: { in: orderIds } },
+          select: { orderId: true, number: true },
+        })
+      : [];
+    const invoiceByOrderId = new Map(invoices.map((inv) => [inv.orderId as string, inv.number]));
+
+    let items = reports.map((r) => {
       let durationSeconds: number | null = null;
+      let generationDurationMs: number | null = null;
       if (r.completedAt) {
-        durationSeconds = Math.round((new Date(r.completedAt).getTime() - new Date(r.createdAt).getTime()) / 1000);
+        generationDurationMs = new Date(r.completedAt).getTime() - new Date(r.createdAt).getTime();
+        durationSeconds = Math.round(generationDurationMs / 1000);
       } else if (r.failedAt) {
-        durationSeconds = Math.round((new Date(r.failedAt).getTime() - new Date(r.createdAt).getTime()) / 1000);
+        generationDurationMs = new Date(r.failedAt).getTime() - new Date(r.createdAt).getTime();
+        durationSeconds = Math.round(generationDurationMs / 1000);
       }
 
       const isStuck = !['COMPLETED', 'FAILED'].includes(r.status) && Date.now() - new Date(r.createdAt).getTime() > STUCK_TIMEOUT_MS;
@@ -1579,15 +1671,40 @@ export class AdminService {
         id: r.id,
         reportType: r.reportType,
         status: isStuck ? 'STUCK' : r.status,
-        user: r.user,
-        birthProfile: r.birthProfile,
-        durationSeconds,
+        originalStatus: r.status,
+        stage: r.stage,
+        progress: r.progress,
+        reportVersion: r.reportVersion,
+        fileName: r.fileName,
+        fileSize: r.fileSize,
+        pageCount: r.pageCount,
         errorCode: r.errorCode,
         errorMessage: r.errorMessage,
+        isStuck,
+        durationSeconds,
+        generationDurationMs,
+        language: r.language,
         createdAt: r.createdAt.toISOString(),
         completedAt: r.completedAt ? r.completedAt.toISOString() : null,
+        failedAt: r.failedAt ? r.failedAt.toISOString() : null,
+        user: r.user,
+        birthProfile: r.birthProfile,
+        order: r.order
+          ? {
+              id: r.order.id,
+              status: r.order.status,
+              paymentStatus: r.order.paymentStatus,
+              totalPaise: r.order.amount,
+              currency: r.order.currency,
+              invoiceNumber: r.order.id ? (invoiceByOrderId.get(r.order.id) ?? null) : null,
+            }
+          : null,
       };
     });
+
+    if (query.sortBy === 'duration') {
+      items = items.sort((a, b) => ((b.generationDurationMs ?? 0) - (a.generationDurationMs ?? 0)));
+    }
 
     return {
       items,
@@ -1628,22 +1745,8 @@ export class AdminService {
       userAgent: reqMeta?.userAgent,
     });
 
-    const hasProfile = Boolean(report.birthProfile);
-    let profileDetails: any = null;
     let chartCalculated = false;
-
     if (report.birthProfile) {
-      profileDetails = {
-        id: report.birthProfile.id,
-        name: report.birthProfile.name,
-        dateOfBirth: report.birthProfile.dateOfBirth,
-        timeOfBirth: report.birthProfile.timeOfBirth,
-        latitude: report.birthProfile.latitude,
-        longitude: report.birthProfile.longitude,
-        timezone: report.birthProfile.timezone,
-        placeName: report.birthProfile.placeName,
-      };
-
       try {
         const birthDetails = mapBirthProfileToBirthDetails({
           id: report.birthProfile.id,
@@ -1661,73 +1764,85 @@ export class AdminService {
       }
     }
 
-    const isCompleted = report.status === 'COMPLETED';
-    const isFailed = report.status === 'FAILED';
-    const pdfPath = report.s3Url || null;
-    const pdfExists = Boolean(pdfPath && fs.existsSync(pdfPath));
+    // The PDF lives in the active store: local disk in development, S3 / R2 in production.
+    // A migrated website report has only s3Url; reportObjectKey maps it (allowlisted buckets only).
+    let pdfAvailable = false;
+    const pdfKey = reportObjectKey(report);
+    if (pdfKey) {
+      try {
+        pdfAvailable = await storageService.exists(pdfKey);
+      } catch (_e) {
+        pdfAvailable = false;
+      }
+    }
 
-    const pipelineStages = [
-      {
-        stage: 1,
-        name: 'Birth Profile Validation',
-        status: hasProfile ? 'COMPLETED' : 'FAILED',
-        details: hasProfile ? `Valid profile '${profileDetails?.name}'` : 'Missing Birth Profile entity',
-      },
-      {
-        stage: 2,
-        name: 'Astrology Chart Calculation',
-        status: chartCalculated ? 'COMPLETED' : 'FAILED',
-        details: chartCalculated ? 'Engine chart generated successfully' : 'Chart calculation failed',
-      },
-      {
-        stage: 3,
-        name: 'Career Synthesis Engine',
-        status: isCompleted ? 'COMPLETED' : isFailed ? 'FAILED' : 'IN_PROGRESS',
-        details: isCompleted ? 'Synthesized career insights' : isFailed ? report.errorMessage || 'Synthesis error' : 'Processing...',
-      },
-      {
-        stage: 4,
-        name: 'Report Data Assembly',
-        status: isCompleted ? 'COMPLETED' : isFailed ? 'FAILED' : 'PENDING',
-        details: isCompleted ? 'Report payload verified' : isFailed ? report.errorCode || 'Assembly error' : 'Waiting...',
-      },
-      {
-        stage: 5,
-        name: 'LaTeX Template Binding',
-        status: isCompleted ? 'COMPLETED' : isFailed ? 'FAILED' : 'PENDING',
-        details: isCompleted ? 'Bound main.tex template' : isFailed ? 'Binding failed' : 'Waiting...',
-      },
-      {
-        stage: 6,
-        name: 'PDF Compilation (XeLaTeX)',
-        status: isCompleted ? 'COMPLETED' : isFailed ? 'FAILED' : 'PENDING',
-        details: isCompleted ? 'Compiled binary PDF' : isFailed ? report.errorMessage || 'XeLaTeX failure' : 'Waiting...',
-      },
-      {
-        stage: 7,
-        name: 'Storage & Delivery',
-        status: pdfExists ? 'COMPLETED' : isFailed ? 'FAILED' : 'PENDING',
-        details: pdfExists ? `Saved to ${pdfPath}` : 'PDF artifact not found on disk',
-      },
-    ];
-
-    return {
-      report: {
-        id: report.id,
+    const activeJobs = await prisma.report.findMany({
+      where: {
+        userId: report.userId,
+        birthProfileId: report.birthProfileId,
         reportType: report.reportType,
-        status: report.status,
-        pdfUrl: report.s3Url,
-        pdfExists,
-        errorCode: report.errorCode,
-        errorMessage: report.errorMessage,
-        user: report.user,
-        birthProfile: profileDetails,
-        createdAt: report.createdAt.toISOString(),
-        completedAt: report.completedAt ? report.completedAt.toISOString() : null,
-        failedAt: report.failedAt ? report.failedAt.toISOString() : null,
+        status: { notIn: ['COMPLETED', 'FAILED'] },
       },
-      pipelineStages,
-    };
+      select: { id: true, status: true, stage: true, createdAt: true },
+      orderBy: { createdAt: 'asc' },
+    });
+
+    return buildReportDiagnostics({
+      report,
+      user: report.user,
+      birthProfile: report.birthProfile,
+      chartCalculated,
+      pdfAvailable,
+      storageProvider: storageService.providerName,
+      activeJobs,
+      now: new Date(),
+    });
+  }
+
+  /**
+   * Streams a report PDF to an admin from the active store (local disk in development, S3 / R2 in
+   * production). Unlike the customer route there is no ownership or release-time check; the
+   * download is audited.
+   */
+  public async downloadReportPdf(id: string, adminUser: { id: string; email: string }, reqMeta?: { ipAddress?: string; userAgent?: string }) {
+    const report = await prisma.report.findUnique({
+      where: { id },
+      select: { id: true, reportType: true, status: true, storageKey: true, s3Url: true, fileName: true },
+    });
+    if (!report) {
+      throw new NotFoundError(`Report with ID '${id}' not found`);
+    }
+    if (report.status !== 'COMPLETED') {
+      throw new AppError(`Report status is ${report.status}. Download is only available for COMPLETED reports.`, 400, 'REPORT_NOT_READY');
+    }
+    const storageKey = reportObjectKey(report);
+    if (!storageKey) {
+      throw new AppError('Report PDF file is not available in storage.', 404, 'REPORT_ASSET_NOT_FOUND');
+    }
+
+    let buffer: Buffer;
+    try {
+      buffer = await storageService.downloadBuffer(storageKey);
+    } catch (err: any) {
+      logger.error({ reportId: id, storageKey, err: err?.message }, '[ADMIN_PDF_DOWNLOAD] Failed to read report PDF from storage');
+      throw new AppError('Report PDF file is not available in storage.', 404, 'REPORT_ASSET_NOT_FOUND');
+    }
+    if (!buffer || buffer.length === 0) {
+      throw new AppError('Report PDF file is not available in storage.', 404, 'REPORT_ASSET_NOT_FOUND');
+    }
+
+    await this.logAction({
+      adminId: adminUser.id,
+      adminEmail: adminUser.email,
+      action: 'ADMIN_DOWNLOADED_REPORT',
+      resource: `Report:${id}`,
+      details: `Downloaded ${report.reportType} report PDF (${id}) from ${storageService.providerName} storage`,
+      ipAddress: reqMeta?.ipAddress,
+      userAgent: reqMeta?.userAgent,
+    });
+
+    const fileName = (report.fileName || `astro-sushil-report-${id}.pdf`).replace(/[^a-zA-Z0-9._-]/g, '_');
+    return { buffer, fileName };
   }
 
   /**
@@ -1772,6 +1887,8 @@ export class AdminService {
         userId: sourceReport.userId,
         birthProfileId: sourceReport.birthProfileId,
         reportType: sourceReport.reportType,
+        // A regenerated report keeps the language the customer chose.
+        language: sourceReport.language,
         status: 'QUEUED',
         stage: 'QUEUED',
         progress: 0,

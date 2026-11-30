@@ -6,7 +6,6 @@ import 'package:astro_mobile/home/screens/consult_screen.dart';
 import 'package:astro_mobile/home/screens/profile_screen.dart';
 import 'package:astro_mobile/home/screens/reports_screen.dart';
 import 'package:astro_mobile/features/auth/providers/auth_provider.dart';
-import 'package:astro_mobile/features/auth/data/auth_repository.dart';
 import 'package:astro_mobile/features/auth/models/user_model.dart';
 import 'package:astro_mobile/features/birth_profile/providers/birth_profile_provider.dart';
 import 'package:astro_mobile/features/birth_profile/models/birth_profile_model.dart';
@@ -21,6 +20,8 @@ import 'package:astro_mobile/features/consultations/models/consultation_models.d
 import 'package:astro_mobile/shared/theme/app_theme.dart';
 import 'package:astro_mobile/l10n/app_localizations.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
+import '../helpers/consultation_fakes.dart';
+import 'package:astro_mobile/features/home_content/providers/home_content_providers.dart';
 
 void main() {
   final testUser = UserModel(
@@ -47,6 +48,7 @@ void main() {
   Widget buildTestWidget({
     required AuthState authState,
     List<BirthProfileModel> profiles = const [],
+    List<Override> extraOverrides = const [],
   }) {
     return ProviderScope(
       overrides: [
@@ -57,6 +59,7 @@ void main() {
         ),
         userReportsProvider.overrideWith((ref) => Future.value([])),
         consultationServiceProvider.overrideWithValue(_MockHomeScreenConsultationService()),
+        ...extraOverrides,
       ],
       child: MaterialApp(
         theme: AppTheme.lightTheme,
@@ -73,6 +76,34 @@ void main() {
   }
 
   group('HomeScreen Widget Tests', () {
+    testWidgets('Order: horoscope, panchang, free tools, then featured content; content failure keeps the top', (WidgetTester tester) async {
+      tester.view.physicalSize = const Size(1170, 12000);
+      tester.view.devicePixelRatio = 3;
+      addTearDown(tester.view.reset);
+      await tester.pumpWidget(buildTestWidget(
+        authState: AuthState.authenticated(testUser),
+        profiles: [testBirthProfile],
+        extraOverrides: [
+          appHomeContentProvider.overrideWith((ref) => Future.error(Exception('offline'))),
+          homeShopProductsProvider.overrideWith((ref) => Future.value(const [])),
+          homeFeaturedConsultationsProvider.overrideWithValue([
+            ConsultationOfferingModel.fromJson(const {'sku': 'c1', 'title': 'Career Call', 'mode': 'CALL', 'durationMinutes': 30, 'pricePaise': 210000}),
+          ]),
+        ],
+      ));
+      await tester.pumpAndSettle();
+
+      double top(Finder f) => tester.getTopLeft(f.first).dy;
+      final horoscope = top(find.byType(HomeHoroscopeCard));
+      final panchang = top(find.byType(HomePanchangCard));
+      final tools = top(find.byKey(const ValueKey('home-service-all-tools')));
+      final consult = top(find.byKey(const ValueKey('home-section-consult')));
+      final services = top(find.text('Services'));
+      expect([horoscope, panchang, tools, consult, services], [horoscope, panchang, tools, consult, services]..sort());
+      expect(horoscope < panchang && panchang < tools && tools < consult && consult < services, isTrue);
+      expect(find.byKey(const ValueKey('home-section-blog')), findsNothing);
+    });
+
     testWidgets('Renders brand bar and a short greeting for authenticated user', (WidgetTester tester) async {
       await tester.pumpWidget(buildTestWidget(authState: AuthState.authenticated(testUser)));
       await tester.pumpAndSettle();
@@ -268,23 +299,10 @@ class TestAuthNotifier extends StateNotifier<AuthState> implements AuthNotifier 
   Future<void> checkSession() async {}
 
   @override
-  Future<AuthRegistrationResult?> login(String email, String password) async => null;
-
-  @override
-  Future<AuthRegistrationResult?> register(String email, String password,
-      {Map<String, dynamic>? birthProfile, String? fullName, String? phoneNumber}) async => null;
-
-  @override
-  Future<bool> verifyEmail(String email, String otp) async => true;
-
-  @override
   Future<String?> forgotPassword(String email) async => 'OTP sent';
 
   @override
   Future<bool> resetPassword(String email, String otp, String newPassword) async => true;
-
-  @override
-  Future<String?> resendVerification(String email) async => 'OTP sent';
 
   @override
   Future<void> handleSessionExpired() async {}
@@ -301,13 +319,16 @@ class TestAuthNotifier extends StateNotifier<AuthState> implements AuthNotifier 
   Future<bool> verifyPhoneOtp(String phoneNumber, String otp, [Map<String, dynamic>? birthProfile]) async => true;
 
   @override
-  Future<bool> signInWithGoogle(String idToken, [Map<String, dynamic>? birthProfile]) async => true;
+  Future<bool> sendEmailOtp(String email) async => true;
+
+  @override
+  Future<bool> verifyEmailOtp(String email, String otp, {String? fullName, Map<String, dynamic>? birthProfile}) async => true;
 
   @override
   Future<bool> linkPhone(String phoneNumber, String otp) async => true;
 
   @override
-  Future<bool> linkGoogle(String idToken) async => true;
+  Future<bool> linkEmail(String email, String otp) async => true;
 
   @override
   Future<void> continueAsGuest() async {
@@ -357,27 +378,32 @@ class _MockHomeScreenConsultationService implements ConsultationService {
       ];
 
   @override
-  Future<List<AppointmentSlotModel>> fetchSlots({
-    required String date,
-    required String mode,
-    String? practitionerId,
-  }) async =>
+  Future<List<AppointmentSlotModel>> fetchSlots({required String consultationId, required String date}) async =>
       const [];
 
   @override
-  Future<Map<String, dynamic>> bookAppointment({
-    required String slotId,
-    required String consultationSku,
-    required String consultationMode,
+  Future<ConsultationReservation> bookAppointment({
+    required String consultationId,
+    required String mode,
+    String? date,
+    String? startTime,
+    String? endTime,
     String? birthProfileId,
-    String? query,
+    String? notes,
   }) async =>
-      {};
+      fakeConsultationReservation(
+        consultationId: consultationId,
+        mode: mode,
+        date: date ?? '',
+        startTime: startTime ?? '',
+        endTime: endTime ?? '',
+        catalog: await fetchCatalog(),
+      );
 
   @override
   Future<ConsultationBookingModel> verifyPayment({
     required String bookingId,
-    required String orderId,
+    required String razorpayOrderId,
     required String razorpayPaymentId,
     required String razorpaySignature,
   }) async =>
@@ -387,13 +413,21 @@ class _MockHomeScreenConsultationService implements ConsultationService {
   Future<List<ConsultationBookingModel>> getMyBookings() async => const [];
 
   @override
+  Future<List<String>> fetchBlockedDates({required int month, required int year}) async => const [];
+
+  @override
+  Future<ConsultationInvoiceModel> getBookingInvoice(String bookingId) async => throw UnimplementedError();
+
+  @override
   Future<ConsultationBookingModel> getBookingDetails(String bookingId) async =>
       throw UnimplementedError();
 
   @override
   Future<ConsultationBookingModel> rescheduleBooking({
     required String bookingId,
-    required String newSlotId,
+    required String newDate,
+    required String newStartTime,
+    required String newEndTime,
     String? reason,
   }) async =>
       throw UnimplementedError();

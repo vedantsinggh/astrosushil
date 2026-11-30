@@ -1,5 +1,7 @@
 import { OrderItemType, FulfillmentType, ReportType } from '@prisma/client';
 import { ValidationError } from '../../errors/app-error';
+import { consultationCatalogSource } from '../consultations/consultation-catalog.adapter';
+import { applyOverride, reportCatalogOverrides } from './report-catalog.overrides';
 
 export interface CatalogItem {
   id: string;
@@ -7,6 +9,8 @@ export interface CatalogItem {
   title: string;
   description: string;
   pricePaise: number; // Stored in integer paise (e.g. 49900 = ₹499.00)
+  /** Price before the offer (shown struck through), in paise before GST; display only. */
+  originalPricePaise?: number;
   currency: string;
   taxRateBasisPoints: number; // 1800 = 18.00% GST, 300 = 3.00% GST
   taxIncluded: boolean;
@@ -15,7 +19,7 @@ export interface CatalogItem {
   minQuantity: number;
   maxQuantity: number;
   legacyReportType?: ReportType;
-  consultationMode?: 'AUDIO' | 'VIDEO' | 'IN_PERSON';
+  consultationMode?: 'AUDIO' | 'VIDEO' | 'IN_PERSON' | 'MESSAGE';
   durationMinutes?: number;
   responseDays?: number;
   metadataSchema?: {
@@ -30,9 +34,11 @@ export const COMMERCE_CATALOG: Record<string, CatalogItem> = {
   'report-kundli': {
     id: 'report-kundli',
     itemType: OrderItemType.REPORT,
-    title: 'Janma Kundli & Birth Chart Report',
+    title: 'Premium Personalised Kundli Report',
     description: 'Comprehensive astrological life blueprint with planetary placements, Bhavas, and Nakshatra.',
-    pricePaise: 29900, // ₹299
+    // Owner decision 2026-11-24 (open-questions M1): ₹999 + 18% GST, charged on top. Stored here as the
+    // GST-inclusive amount the customer pays, which gives the same net (₹999) and the same GST (₹179.82).
+    pricePaise: 117882, // ₹1,178.82 = ₹999 + GST
     currency: 'INR',
     taxRateBasisPoints: 1800,
     taxIncluded: true,
@@ -43,12 +49,34 @@ export const COMMERCE_CATALOG: Record<string, CatalogItem> = {
     legacyReportType: ReportType.KUNDLI,
     metadataSchema: { requiredFields: ['birthProfileId'] },
   },
+  'report-kundli-basic': {
+    id: 'report-kundli-basic',
+    itemType: OrderItemType.REPORT,
+    title: 'Basic Kundli',
+    description: 'The essentials of your Kundli: birth particulars, the Lagna and Navamsa charts, planetary positions, your Vimshottari periods, a reading of each of the nine planets and practical guidance.',
+    // Website price (astrosushil.com, read 2026-11-24): ₹299 + 18% GST, charged on top. Stored here as the
+    // GST-inclusive amount the customer pays, which gives the same net (₹299) and the same GST.
+    pricePaise: 35282, // ₹352.82 = ₹299 + GST (website "Basic Horoscope")
+    originalPricePaise: 79900,
+    currency: 'INR',
+    taxRateBasisPoints: 1800,
+    taxIncluded: true,
+    fulfillmentType: FulfillmentType.DIGITAL,
+    isActive: true,
+    minQuantity: 1,
+    maxQuantity: 1,
+    legacyReportType: ReportType.KUNDLI_BASIC,
+    metadataSchema: { requiredFields: ['birthProfileId'] },
+  },
   'report-planetary-summary': {
     id: 'report-planetary-summary',
     itemType: OrderItemType.REPORT,
     title: 'Planetary Dynamics & Dignity Summary',
     description: 'Your birth chart (D1) and planet table with a short personal reading of each of the nine planets: sign, house, nakshatra, dignity, and retrograde or combust state.',
-    pricePaise: 19900, // ₹199
+    // Website price (astrosushil.com, read 2026-11-24): ₹199 + 18% GST, charged on top. Stored here as the
+    // GST-inclusive amount the customer pays, which gives the same net (₹199) and the same GST.
+    pricePaise: 23482, // ₹234.82 = ₹199 + GST (website "Mini Horoscope")
+    originalPricePaise: 49900,
     currency: 'INR',
     taxRateBasisPoints: 1800,
     taxIncluded: true,
@@ -62,7 +90,7 @@ export const COMMERCE_CATALOG: Record<string, CatalogItem> = {
   'report-career': {
     id: 'report-career',
     itemType: OrderItemType.REPORT,
-    title: 'Career & Professional Life Report',
+    title: 'Career Report',
     description: '10th House vocational analysis, career inflection windows, and professional aptitude breakdown.',
     pricePaise: 49900, // ₹499
     currency: 'INR',
@@ -78,9 +106,11 @@ export const COMMERCE_CATALOG: Record<string, CatalogItem> = {
   'report-marriage': {
     id: 'report-marriage',
     itemType: OrderItemType.REPORT,
-    title: 'Marriage & Relationship Compatibility Report',
+    title: 'Couple Kundli Matching Report',
     description: 'Ashtakoota 36-Guna Kundli Milan, 7th house partner dynamics, and planetary harmony evaluation.',
-    pricePaise: 49900, // ₹499
+    // Owner decision 2026-11-25 (M2): ₹999 + 18% GST, stored as GST-inclusive amount (matching report-kundli).
+    pricePaise: 117882, // ₹1,178.82 = ₹999 + GST
+    originalPricePaise: 199900,
     currency: 'INR',
     taxRateBasisPoints: 1800,
     taxIncluded: true,
@@ -94,7 +124,7 @@ export const COMMERCE_CATALOG: Record<string, CatalogItem> = {
   'report-career-pro': {
     id: 'report-career-pro',
     itemType: OrderItemType.REPORT,
-    title: 'Executive Career & Wealth Prosperity Dossier',
+    title: 'Career Report',
     description: 'Multi-divisional D10/D9 analysis with 5-year Dasha roadmap and executive career strategic planning.',
     pricePaise: 69900, // ₹699
     currency: 'INR',
@@ -110,7 +140,7 @@ export const COMMERCE_CATALOG: Record<string, CatalogItem> = {
   'report-horoscope': {
     id: 'report-horoscope',
     itemType: OrderItemType.REPORT,
-    title: 'Personalised Horoscope & Yearly Transit Dossier 2026',
+    title: 'Personalised Horoscope Report',
     description: 'Comprehensive annual Chandra Lagna Moon-sign forecast, quarterly trajectories, 12-month matrix, and Vedic remedial guidance.',
     pricePaise: 49900, // ₹499
     currency: 'INR',
@@ -126,7 +156,7 @@ export const COMMERCE_CATALOG: Record<string, CatalogItem> = {
   'report-finance': {
     id: 'report-finance',
     itemType: OrderItemType.REPORT,
-    title: 'Personalised Finance & Wealth Dossier',
+    title: 'Finance Report',
     description: 'Comprehensive wealth blueprint analyzing 2nd and 11th houses, Dhana Yogas, SAV cashflow dynamics, 3-year financial horizon, and consecrated Vedic remedies.',
     pricePaise: 49900, // ₹499
     currency: 'INR',
@@ -142,7 +172,7 @@ export const COMMERCE_CATALOG: Record<string, CatalogItem> = {
   'report-love': {
     id: 'report-love',
     itemType: OrderItemType.REPORT,
-    title: 'Personalised Love & Relationship Report',
+    title: 'Love Report',
     description: 'Comprehensive romantic and relationship blueprint analyzing 5th and 7th houses, Venus dynamics, Darakaraka spouse portrait, Mulank numerology, marriage timing, and consecrated Vedic remedies.',
     pricePaise: 49900, // ₹499
     currency: 'INR',
@@ -174,14 +204,17 @@ export const COMMERCE_CATALOG: Record<string, CatalogItem> = {
   'report-fortune-plus': {
     id: 'report-fortune-plus',
     itemType: OrderItemType.REPORT,
-    title: 'Personalised Fortune Report Plus (Comprehensive Edition)',
+    title: 'Personalised Fortune Report Plus',
     description: 'Comprehensive 25-chapter Vedic numerology and astrological life dossier including Success/Connection/Maturity numbers, 4 Life Pinnacles, 4 birth charts (D1, D9, Chandra, Lal Kitab), 9-planet house attributes, Manglik dosh, Sade Sati timeline, classical yogas, marriage timing, and consecrated remedies.',
-    pricePaise: 0, // Pending commercial sign-off
+    // Website price (astrosushil.com, read 2026-11-24): ₹699 + 18% GST, charged on top. Stored here as the
+    // GST-inclusive amount the customer pays, which gives the same net (₹699) and the same GST.
+    pricePaise: 82482, // ₹824.82 = ₹699 + GST (website "Pro Horoscope")
+    originalPricePaise: 149900,
     currency: 'INR',
     taxRateBasisPoints: 1800,
     taxIncluded: true,
     fulfillmentType: FulfillmentType.DIGITAL,
-    isActive: false,
+    isActive: true,
     minQuantity: 1,
     maxQuantity: 1,
     legacyReportType: ReportType.FORTUNE_PLUS,
@@ -190,7 +223,7 @@ export const COMMERCE_CATALOG: Record<string, CatalogItem> = {
   'report-saturn': {
     id: 'report-saturn',
     itemType: OrderItemType.REPORT,
-    title: 'Saturn in Your Birth Chart Report',
+    title: 'Saturn In Your Birth Chart Report',
     description: 'Comprehensive Vedic guide to Lord Shani analysing your natal Saturn, its 3rd/7th/10th aspects and nakshatra, Saturn\'s Bhinnashtakavarga, your lifetime Sade Sati and Kantak Shani periods, upcoming Saturn transits, and gentle remedies.',
     pricePaise: 49900, // ₹499
     currency: 'INR',
@@ -222,7 +255,7 @@ export const COMMERCE_CATALOG: Record<string, CatalogItem> = {
   'report-rahu-ketu-transit': {
     id: 'report-rahu-ketu-transit',
     itemType: OrderItemType.REPORT,
-    title: 'Rahu-Ketu Transit Report',
+    title: 'Rahu Ketu Transit Report',
     description: 'Comprehensive Vedic guide to the lunar nodes analysing your natal Rahu-Ketu axis and nakshatras, and your personal Rahu and Ketu transit periods.',
     pricePaise: 0, // Pending commercial sign-off
     currency: 'INR',
@@ -238,7 +271,7 @@ export const COMMERCE_CATALOG: Record<string, CatalogItem> = {
   'report-varshphal': {
     id: 'report-varshphal',
     itemType: OrderItemType.REPORT,
-    title: 'Varshphal (Annual Solar Return) Report',
+    title: 'Varshphal Report',
     description: 'Comprehensive classical Tajika annual solar return horoscope analyzing Muntha progression, Varshesh (Year Lord) selection, Tajika Yogas, Harsha Bala, Mudda Dasha, and 12-month predictive roadmap.',
     pricePaise: 0, // Pending commercial sign-off
     currency: 'INR',
@@ -270,7 +303,7 @@ export const COMMERCE_CATALOG: Record<string, CatalogItem> = {
   'report-personalised-horoscope': {
     id: 'report-personalised-horoscope',
     itemType: OrderItemType.REPORT,
-    title: 'Personalised Horoscope & Yearly Transit Dossier 2026',
+    title: 'Personalised Horoscope Report',
     description: 'Comprehensive annual Chandra Lagna Moon-sign forecast, quarterly trajectories, 12-month matrix, and Vedic remedial guidance.',
     pricePaise: 49900, // ₹499
     currency: 'INR',
@@ -317,316 +350,12 @@ export const COMMERCE_CATALOG: Record<string, CatalogItem> = {
   },
 
   // ---------------------------------------------------------------------------
-  // 2. CONSULTATION BOOKINGS (SERVICE) - AUTHORITATIVE 10 SERVICE TIERS
+  // 2. CONSULTATION BOOKINGS (SERVICE)
   // ---------------------------------------------------------------------------
-  'consult-budget-friendly': {
-    id: 'consult-budget-friendly',
-    itemType: OrderItemType.CONSULTATION,
-    title: 'Budget Friendly Consultation',
-    description: '15-minute focused phone consultation with Astro Sushil answering up to 3 specific questions with remedial guidance.',
-    pricePaise: 500000, // ₹5,000
-    currency: 'INR',
-    taxRateBasisPoints: 1800,
-    taxIncluded: true,
-    fulfillmentType: FulfillmentType.SERVICE,
-    consultationMode: 'AUDIO',
-    durationMinutes: 15,
-    responseDays: 15,
-    isActive: true,
-    minQuantity: 1,
-    maxQuantity: 1,
-  },
-  'consult-general-audio': {
-    id: 'consult-general-audio',
-    itemType: OrderItemType.CONSULTATION,
-    title: 'General Consultation (Audio)',
-    description: '30-minute direct one-on-one voice call with Astro Sushil covering comprehensive life issues and remedies.',
-    pricePaise: 1000000, // ₹10,000
-    currency: 'INR',
-    taxRateBasisPoints: 1800,
-    taxIncluded: true,
-    fulfillmentType: FulfillmentType.SERVICE,
-    consultationMode: 'AUDIO',
-    durationMinutes: 30,
-    responseDays: 15,
-    isActive: true,
-    minQuantity: 1,
-    maxQuantity: 1,
-  },
-  'consult-general-video': {
-    id: 'consult-general-video',
-    itemType: OrderItemType.CONSULTATION,
-    title: 'General Consultation (Video)',
-    description: '30-minute interactive video call with Astro Sushil with thorough chart analysis and solutions.',
-    pricePaise: 1500000, // ₹15,000
-    currency: 'INR',
-    taxRateBasisPoints: 1800,
-    taxIncluded: true,
-    fulfillmentType: FulfillmentType.SERVICE,
-    consultationMode: 'VIDEO',
-    durationMinutes: 30,
-    responseDays: 15,
-    isActive: true,
-    minQuantity: 1,
-    maxQuantity: 1,
-  },
-  'consult-standard-audio': {
-    id: 'consult-standard-audio',
-    itemType: OrderItemType.CONSULTATION,
-    title: 'Standard Consultation (Audio)',
-    description: '30-minute priority scheduling voice consultation with Astro Sushil for reliable clarity.',
-    pricePaise: 1500000, // ₹15,000
-    currency: 'INR',
-    taxRateBasisPoints: 1800,
-    taxIncluded: true,
-    fulfillmentType: FulfillmentType.SERVICE,
-    consultationMode: 'AUDIO',
-    durationMinutes: 30,
-    responseDays: 7,
-    isActive: true,
-    minQuantity: 1,
-    maxQuantity: 1,
-  },
-  'consult-standard-video': {
-    id: 'consult-standard-video',
-    itemType: OrderItemType.CONSULTATION,
-    title: 'Standard Consultation (Video)',
-    description: '30-minute priority video consultation with Astro Sushil with comprehensive planetary remedy roadmap.',
-    pricePaise: 2000000, // ₹20,000
-    currency: 'INR',
-    taxRateBasisPoints: 1800,
-    taxIncluded: true,
-    fulfillmentType: FulfillmentType.SERVICE,
-    consultationMode: 'VIDEO',
-    durationMinutes: 30,
-    responseDays: 7,
-    isActive: true,
-    minQuantity: 1,
-    maxQuantity: 1,
-  },
-  'consult-urgent-audio': {
-    id: 'consult-urgent-audio',
-    itemType: OrderItemType.CONSULTATION,
-    title: 'Urgent Consultation (Audio)',
-    description: '30-minute expedited phone session guaranteed within 4 days (or 48-72h) for critical inflection points.',
-    pricePaise: 2500000, // ₹25,000
-    currency: 'INR',
-    taxRateBasisPoints: 1800,
-    taxIncluded: true,
-    fulfillmentType: FulfillmentType.SERVICE,
-    consultationMode: 'AUDIO',
-    durationMinutes: 30,
-    responseDays: 4,
-    isActive: true,
-    minQuantity: 1,
-    maxQuantity: 1,
-  },
-  'consult-urgent-video': {
-    id: 'consult-urgent-video',
-    itemType: OrderItemType.CONSULTATION,
-    title: 'Urgent Consultation (Video)',
-    description: '30-minute expedited video call guaranteed within 4 days for fast astrological clarity.',
-    pricePaise: 3500000, // ₹35,000
-    currency: 'INR',
-    taxRateBasisPoints: 1800,
-    taxIncluded: true,
-    fulfillmentType: FulfillmentType.SERVICE,
-    consultationMode: 'VIDEO',
-    durationMinutes: 30,
-    responseDays: 4,
-    isActive: true,
-    minQuantity: 1,
-    maxQuantity: 1,
-  },
-  'consult-signature-analysis': {
-    id: 'consult-signature-analysis',
-    itemType: OrderItemType.CONSULTATION,
-    title: 'Signature Analysis Consultation',
-    description: '30-minute specialized graphology and astrological session optimizing your signature for wealth, status, and success.',
-    pricePaise: 2500000, // ₹25,000
-    currency: 'INR',
-    taxRateBasisPoints: 1800,
-    taxIncluded: true,
-    fulfillmentType: FulfillmentType.SERVICE,
-    consultationMode: 'VIDEO',
-    durationMinutes: 30,
-    responseDays: 7,
-    isActive: true,
-    minQuantity: 1,
-    maxQuantity: 1,
-  },
-  'consult-wrist-watch-therapy': {
-    id: 'consult-wrist-watch-therapy',
-    itemType: OrderItemType.CONSULTATION,
-    title: 'Wrist Watch Therapy Consultation',
-    description: '30-minute astrological wrist watch selection, dial element alignment, and metal recommendation session.',
-    pricePaise: 5000000, // ₹50,000
-    currency: 'INR',
-    taxRateBasisPoints: 1800,
-    taxIncluded: true,
-    fulfillmentType: FulfillmentType.SERVICE,
-    consultationMode: 'VIDEO',
-    durationMinutes: 30,
-    responseDays: 7,
-    isActive: true,
-    minQuantity: 1,
-    maxQuantity: 1,
-  },
-  'consult-longevity': {
-    id: 'consult-longevity',
-    itemType: OrderItemType.CONSULTATION,
-    title: 'Age & Longevity Consultation',
-    description: '30-minute in-depth lifespan, Maraka/Badhaka evaluation, and critical health milestone consultation.',
-    pricePaise: 6000000, // ₹60,000
-    currency: 'INR',
-    taxRateBasisPoints: 1800,
-    taxIncluded: true,
-    fulfillmentType: FulfillmentType.SERVICE,
-    consultationMode: 'VIDEO',
-    durationMinutes: 30,
-    responseDays: 7,
-    isActive: true,
-    minQuantity: 1,
-    maxQuantity: 1,
-  },
-  'consult-instant-audio': {
-    id: 'consult-instant-audio',
-    itemType: OrderItemType.CONSULTATION,
-    title: 'Instant Consultation (Audio - 24h)',
-    description: '30-minute emergency voice call booked within 24 hours directly with Astro Sushil.',
-    pricePaise: 9000000, // ₹90,000
-    currency: 'INR',
-    taxRateBasisPoints: 1800,
-    taxIncluded: true,
-    fulfillmentType: FulfillmentType.SERVICE,
-    consultationMode: 'AUDIO',
-    durationMinutes: 30,
-    responseDays: 1,
-    isActive: true,
-    minQuantity: 1,
-    maxQuantity: 1,
-  },
-  'consult-instant-video': {
-    id: 'consult-instant-video',
-    itemType: OrderItemType.CONSULTATION,
-    title: 'Instant Consultation (Video - 24h)',
-    description: '30-minute emergency video consultation booked within 24 hours directly with Astro Sushil.',
-    pricePaise: 10000000, // ₹1,00,000
-    currency: 'INR',
-    taxRateBasisPoints: 1800,
-    taxIncluded: true,
-    fulfillmentType: FulfillmentType.SERVICE,
-    consultationMode: 'VIDEO',
-    durationMinutes: 30,
-    responseDays: 1,
-    isActive: true,
-    minQuantity: 1,
-    maxQuantity: 1,
-  },
-  'consult-in-person-delhi': {
-    id: 'consult-in-person-delhi',
-    itemType: OrderItemType.CONSULTATION,
-    title: 'Face-to-Face Consultation (Delhi / NCR)',
-    description: '30-minute private in-person consultation at Astro Sushil’s Delhi NCR office.',
-    pricePaise: 10000000, // ₹1,00,000
-    currency: 'INR',
-    taxRateBasisPoints: 1800,
-    taxIncluded: true,
-    fulfillmentType: FulfillmentType.SERVICE,
-    consultationMode: 'IN_PERSON',
-    durationMinutes: 30,
-    responseDays: 7,
-    isActive: true,
-    minQuantity: 1,
-    maxQuantity: 1,
-  },
-  'consult-in-person-other': {
-    id: 'consult-in-person-other',
-    itemType: OrderItemType.CONSULTATION,
-    title: 'Face-to-Face Consultation (Other Cities)',
-    description: 'Exclusive in-person consultation in client’s home city with personalized remedies.',
-    pricePaise: 15000000, // ₹1,50,000
-    currency: 'INR',
-    taxRateBasisPoints: 1800,
-    taxIncluded: true,
-    fulfillmentType: FulfillmentType.SERVICE,
-    consultationMode: 'IN_PERSON',
-    durationMinutes: 30,
-    responseDays: 7,
-    isActive: true,
-    minQuantity: 1,
-    maxQuantity: 1,
-  },
-
-  // Backward compatibility alias keys
-  'consult-voice-20': {
-    id: 'consult-voice-20',
-    itemType: OrderItemType.CONSULTATION,
-    title: '20-Minute Focused Voice Consultation',
-    description: 'One-on-one direct phone consultation with Astro Sushil focusing on one primary life question.',
-    pricePaise: 150000, // ₹1,500
-    currency: 'INR',
-    taxRateBasisPoints: 1800,
-    taxIncluded: true,
-    fulfillmentType: FulfillmentType.SERVICE,
-    consultationMode: 'AUDIO',
-    durationMinutes: 20,
-    responseDays: 7,
-    isActive: true,
-    minQuantity: 1,
-    maxQuantity: 1,
-  },
-  'consult-video-45': {
-    id: 'consult-video-45',
-    itemType: OrderItemType.CONSULTATION,
-    title: '45-Minute In-Depth Video Consultation',
-    description: 'Interactive video session covering complete Janma Kundli, current Dasha, and life questions.',
-    pricePaise: 310000, // ₹3,100
-    currency: 'INR',
-    taxRateBasisPoints: 1800,
-    taxIncluded: true,
-    fulfillmentType: FulfillmentType.SERVICE,
-    consultationMode: 'VIDEO',
-    durationMinutes: 45,
-    responseDays: 7,
-    isActive: true,
-    minQuantity: 1,
-    maxQuantity: 1,
-  },
-  'consult-in-person-60': {
-    id: 'consult-in-person-60',
-    itemType: OrderItemType.CONSULTATION,
-    title: '60-Minute Office In-Person Consultation',
-    description: 'Private 1-on-1 consultation in Astro Sushil’s office with comprehensive astrological remedies.',
-    pricePaise: 510000, // ₹5,100
-    currency: 'INR',
-    taxRateBasisPoints: 1800,
-    taxIncluded: true,
-    fulfillmentType: FulfillmentType.SERVICE,
-    consultationMode: 'IN_PERSON',
-    durationMinutes: 60,
-    responseDays: 7,
-    isActive: true,
-    minQuantity: 1,
-    maxQuantity: 1,
-  },
-  'consult-urgent-24h': {
-    id: 'consult-urgent-24h',
-    itemType: OrderItemType.CONSULTATION,
-    title: 'Urgent 24-Hour Expedited Video Consultation',
-    description: 'Priority emergency booking guaranteed within 24 hours for critical decisions.',
-    pricePaise: 1100000, // ₹11,000
-    currency: 'INR',
-    taxRateBasisPoints: 1800,
-    taxIncluded: true,
-    fulfillmentType: FulfillmentType.SERVICE,
-    consultationMode: 'VIDEO',
-    durationMinutes: 30,
-    responseDays: 1,
-    isActive: true,
-    minQuantity: 1,
-    maxQuantity: 1,
-  },
+  // Not constants any more: consultation types are rows in `consultation_types`, edited in the
+  // admin. `CommerceCatalogService` reads every `consult-*` item from
+  // `consultationCatalogSource` (consultations/consultation-catalog.adapter.ts). The former
+  // constants are the seed in consultations/consultation-types.defaults.ts.
 
   // ---------------------------------------------------------------------------
   // 3. COURSES & MASTERCLASSES (DIGITAL) - AUTHORITATIVE WEBSITE OFFERINGS
@@ -957,24 +686,72 @@ export interface CalculatedOrder {
 }
 
 export class CommerceCatalogService {
+  /**
+   * Brings the consultation items up to date with the database. `getItem`, `listItems` and
+   * `calculateOrder` are synchronous and read an in-memory snapshot, so every asynchronous caller
+   * awaits this first:
+   *   - before money is involved, with `force: true`: the types are re-read now and the call fails
+   *     if the database cannot be read, so nothing is priced from a stale or default snapshot
+   *     (this is also what makes the first request after start-up correct);
+   *   - for a listing, without `force`: re-read at most every 30 seconds, and a failed read keeps
+   *     the previous snapshot.
+   */
+  public async refresh(options: { force?: boolean } = {}): Promise<void> {
+    await Promise.all([consultationCatalogSource.refresh(options), reportCatalogOverrides.refresh(options)]);
+  }
+
+  /**
+   * True when the item's price can change without a release, so it must be re-read before money is
+   * involved: a consultation type (database row) or a report (admin-editable since 2026-11-26).
+   */
+  public needsFreshRead(id: string): boolean {
+    if (this.isDatabaseItem(id)) return true;
+    return COMMERCE_CATALOG[id]?.itemType === OrderItemType.REPORT;
+  }
+
+  /**
+   * Before pricing: re-read now (failing if the database cannot be read) only the sources the
+   * requested items come from: consultation types and/or report edits.
+   */
+  public async refreshFor(ids: readonly string[]): Promise<void> {
+    const consultations = ids.some((id) => this.isDatabaseItem(id));
+    const reports = ids.some((id) => !this.isDatabaseItem(id) && COMMERCE_CATALOG[id]?.itemType === OrderItemType.REPORT);
+    await Promise.all([
+      consultations ? consultationCatalogSource.refresh({ force: true }) : Promise.resolve(),
+      reports ? reportCatalogOverrides.refresh({ force: true }) : Promise.resolve(),
+    ]);
+  }
+
+  /** True when `id` is not one of the code constants, i.e. it can only be a consultation row. */
+  public isDatabaseItem(id: string): boolean {
+    return !Object.prototype.hasOwnProperty.call(COMMERCE_CATALOG, id);
+  }
+
   public getItem(id: string): CatalogItem | null {
-    return COMMERCE_CATALOG[id] || null;
+    if (Object.prototype.hasOwnProperty.call(COMMERCE_CATALOG, id)) {
+      return applyOverride(COMMERCE_CATALOG[id], reportCatalogOverrides.get(id));
+    }
+    // Consultation types are database rows (admin-editable); see consultation-catalog.adapter.ts.
+    return consultationCatalogSource.getItem(id);
   }
 
   public getItemByLegacyReportType(reportType: ReportType): CatalogItem | null {
     const item = Object.values(COMMERCE_CATALOG).find(
       (entry) => entry.legacyReportType === reportType
     );
-    return item || null;
+    return item ? applyOverride(item, reportCatalogOverrides.get(item.id)) : null;
   }
 
   public listItems(filter?: { itemType?: OrderItemType; activeOnly?: boolean }): CatalogItem[] {
-    let items = Object.values(COMMERCE_CATALOG);
+    let items = Object.values(COMMERCE_CATALOG).map((item) => applyOverride(item, reportCatalogOverrides.get(item.id)));
     if (filter?.itemType) {
       items = items.filter((i) => i.itemType === filter.itemType);
     }
     if (filter?.activeOnly !== false) {
       items = items.filter((i) => i.isActive);
+    }
+    if (!filter?.itemType || filter.itemType === OrderItemType.CONSULTATION) {
+      items = items.concat(consultationCatalogSource.listItems({ activeOnly: filter?.activeOnly !== false }));
     }
     return items;
   }
@@ -1020,10 +797,21 @@ export class CommerceCatalogService {
       const unitPrice = item.pricePaise;
       const lineGross = unitPrice * qty;
 
-      // Calculate decimal-safe integer tax allocation (inclusive pricing)
-      // Base = round(lineGross * 10000 / (10000 + taxRate))
-      const lineNet = Math.round((lineGross * 10000) / (10000 + item.taxRateBasisPoints));
-      const lineTax = lineGross - lineNet;
+      // Decimal-safe integer tax allocation.
+      // GST inside the price (every code constant): Base = round(lineGross * 10000 / (10000 + taxRate)).
+      // GST on top of the price (`taxIncluded: false`, possible for a consultation type edited in
+      // the admin): Tax = round(lineGross * taxRate / 10000), halves up, and it is added to the total.
+      // Both agree with `calculateSale` (./money/tax.ts), which is what an order is charged from.
+      let lineNet: number;
+      let lineTax: number;
+      if (item.taxIncluded) {
+        lineNet = Math.round((lineGross * 10000) / (10000 + item.taxRateBasisPoints));
+        lineTax = lineGross - lineNet;
+      } else {
+        lineNet = lineGross;
+        lineTax = Math.floor((lineGross * item.taxRateBasisPoints + 5000) / 10000);
+      }
+      const lineTotal = lineNet + lineTax;
 
       calculatedItems.push({
         catalogItem: item,
@@ -1032,13 +820,13 @@ export class CommerceCatalogService {
         taxRate: item.taxRateBasisPoints,
         subtotal: lineNet,
         taxAmount: lineTax,
-        totalAmount: lineGross,
+        totalAmount: lineTotal,
         metadata: req.metadata,
       });
 
       orderSubtotal += lineNet;
       orderTax += lineTax;
-      orderTotal += lineGross;
+      orderTotal += lineTotal;
     }
 
     return {

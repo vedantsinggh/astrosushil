@@ -20,6 +20,7 @@ import { stubPlatformGeneration } from '../helpers/platform-report-stub';
 
 describe('Phase 10C: End-to-End Release Readiness Audit', () => {
   let app: FastifyInstance;
+  let previousReportSendDelayHours: string | undefined;
 
   const testKeySecret = 'test_webhook_and_checkout_secret_phase10c';
   let customerA: any;
@@ -30,6 +31,8 @@ describe('Phase 10C: End-to-End Release Readiness Audit', () => {
   let partnerProfile: any;
 
   beforeAll(async () => {
+    previousReportSendDelayHours = process.env.REPORT_SEND_DELAY_HOURS;
+    process.env.REPORT_SEND_DELAY_HOURS = '0';
     process.env.RAZORPAY_KEY_SECRET = testKeySecret;
     process.env.RAZORPAY_WEBHOOK_SECRET = testKeySecret;
     process.env.LLM_PROVIDER = 'mock';
@@ -115,6 +118,11 @@ describe('Phase 10C: End-to-End Release Readiness Audit', () => {
     await prisma.order.deleteMany({ where: { user: { email: { in: testEmails } } } });
     await prisma.birthProfile.deleteMany({ where: { user: { email: { in: testEmails } } } });
     await prisma.user.deleteMany({ where: { email: { in: testEmails } } });
+    if (previousReportSendDelayHours === undefined) {
+      delete process.env.REPORT_SEND_DELAY_HOURS;
+    } else {
+      process.env.REPORT_SEND_DELAY_HOURS = previousReportSendDelayHours;
+    }
     await app.close();
   });
 
@@ -191,10 +199,10 @@ describe('Phase 10C: End-to-End Release Readiness Audit', () => {
       const refundResult = await commerceService.requestRefund(
         {
           orderId,
-          amountPaise: 29900,
+          amountPaise: 117882,
           reason: 'Customer requested full cancellation during generation',
         },
-        { id: customerA.id, role: Role.USER }
+        { id: customerA.id, role: Role.USER }, { staffAuthorised: true }
       );
       expect(refundResult.refund.status).toBe('PROCESSED');
       expect(refundResult.order.status).toBe('REFUNDED');
@@ -343,11 +351,11 @@ describe('Phase 10C: End-to-End Release Readiness Audit', () => {
       const claimedKundli = claim1!.id === kundliReportId ? claim1! : claim2!;
       const claimedHoro = claim1!.id === horoReportId ? claim1! : claim2!;
 
-      // Partial refund: Refund Kundli item (29900 paise) only
+      // Partial refund: Refund Kundli item (117882 paise) only
       const refundRecord = await prisma.refund.create({
         data: {
           orderId,
-          amount: 29900,
+          amount: 117882,
           currency: 'INR',
           reason: 'Partial refund of Kundli report',
           status: 'PROCESSED',
@@ -358,7 +366,7 @@ describe('Phase 10C: End-to-End Release Readiness Audit', () => {
         orderId,
         refundId: refundRecord.id,
         orderItemId: kundliUnit.orderItemId,
-        amountPaise: 29900,
+        amountPaise: 117882,
       });
 
       // Verify Kundli fulfillment unit is CANCELLED
@@ -410,15 +418,15 @@ describe('Phase 10C: End-to-End Release Readiness Audit', () => {
   // =========================================================================
   describe('2. End-to-End Customer Journey For All 9 Released SKUs', () => {
     const RELEASED_SKUS = [
-      { sku: 'report-kundli', price: 29900, reportType: ReportType.KUNDLI, isCareer: false },
-      { sku: 'report-planetary-summary', price: 19900, reportType: ReportType.PLANETARY_SUMMARY, isCareer: false },
+      { sku: 'report-kundli', price: 117882, reportType: ReportType.KUNDLI, isCareer: false },
+      { sku: 'report-planetary-summary', price: 23482, reportType: ReportType.PLANETARY_SUMMARY, isCareer: false },
       { sku: 'report-horoscope', price: 49900, reportType: ReportType.HOROSCOPE, isCareer: false },
       { sku: 'report-career', price: 49900, reportType: ReportType.CAREER, isCareer: true },
       // report-career-pro (CAREER_PROSITY) is retired from sale; see section 3.
       { sku: 'report-finance', price: 49900, reportType: ReportType.FINANCE, isCareer: false },
       { sku: 'report-love', price: 49900, reportType: ReportType.LOVE, isCareer: false },
       { sku: 'report-fortune', price: 49900, reportType: ReportType.FORTUNE, isCareer: false },
-      { sku: 'report-marriage', price: 49900, reportType: ReportType.MARRIAGE_COMPATIBILITY, isCareer: false, needsPartner: true },
+      { sku: 'report-marriage', price: 117882, reportType: ReportType.MARRIAGE_COMPATIBILITY, isCareer: false, needsPartner: true },
       { sku: 'report-saturn', price: 49900, reportType: ReportType.SATURN, isCareer: false },
     ];
 
@@ -571,11 +579,12 @@ describe('Phase 10C: End-to-End Release Readiness Audit', () => {
   // 3. CHECKOUT BLOCKED FOR ALL 4 UNRELEASED SKUS
   // =========================================================================
   describe('3. Checkout Blocked for All 4 Unreleased SKUs', () => {
+    // Fortune Plus was released on 2026-11-24; Baby Name takes its place as the fourth unreleased report.
     const UNRELEASED_SKUS = [
       'report-jupiter-transit',
       'report-rahu-ketu-transit',
       'report-varshphal',
-      'report-fortune-plus',
+      'report-baby-name',
     ];
 
     for (const sku of UNRELEASED_SKUS) {

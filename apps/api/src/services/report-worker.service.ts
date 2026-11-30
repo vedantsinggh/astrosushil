@@ -7,10 +7,11 @@ import { logger } from '../utils/logger';
 import { postgresQueueService, ClaimedReportJob } from './postgres-queue.service';
 import { fulfillmentService } from '../modules/fulfillment/fulfillment.service';
 import { distributedLockService } from './distributed-lock.service';
-import { isPlatformReportType, platformReportTypes, runPlatformReport, PlatformInputError, PlatformRunInput } from './platform-report.runner';
+import { isPlatformReportType, platformReportTypes, runPlatformReport, PlatformInputError, PlatformRunInput, normalizeReportLanguage, DEFAULT_REPORT_LANGUAGE } from './platform-report.runner';
 import { ATTEMPT_TIMEOUT_MS, decideRetry, deliveryDeadline, finalFailureMessage } from './report-retry.policy';
 import { verifyDatabaseSessionTimeZone } from './prisma.service';
 import { progressFromEvent, ThrottledProgressWriter } from './report-progress';
+import { announceReportCompleted } from '../modules/reports/report-release.sweep';
 
 /**
  * Whether a report is generated inside the API process as soon as it is enqueued
@@ -24,6 +25,35 @@ export function isInstantExecutionEnabled(): boolean {
       process.env.AUTO_DELIVER_WHEN_READY === 'true') &&
     process.env.REPORT_INSTANT_EXECUTION !== 'false'
   );
+}
+
+/**
+ * Download file name of a delivered report. The storage key is per report row
+ * (`reports/<userId>/<reportId>.pdf`) and a row has exactly one language, so two
+ * language versions never share a key; the file name carries the language (non-default
+ * only, so English names are unchanged) so the two downloads are told apart on a device.
+ */
+export function reportFileName(reportType: string, personName: string, reportId: string, language: string = DEFAULT_REPORT_LANGUAGE): string {
+  const prefix = reportType.toLowerCase().replace(/_/g, '-');
+  const person = personName.toLowerCase().replace(/[^a-z0-9]+/g, '-');
+  const suffix = language === DEFAULT_REPORT_LANGUAGE ? '' : `-${language}`;
+  return `${prefix}-${person}-${reportId.substring(0, 8)}${suffix}.pdf`;
+}
+
+/**
+ * REPORT_STALE_RECOVERY_SCHEDULER_ENABLED=false switches off the recurring stale-job recovery
+ * loop (the start-up recovery still runs). Unset or any other value: on, as before.
+ */
+export function isStaleRecoveryLoopEnabled(env: NodeJS.ProcessEnv = process.env): boolean {
+  return env.REPORT_STALE_RECOVERY_SCHEDULER_ENABLED?.trim().toLowerCase() !== 'false';
+}
+
+/**
+ * REPORT_SLA_SCHEDULER_ENABLED=false skips the delivery-deadline monitor inside stale recovery
+ * (REPORT_DELAYED customer notification, overdue re-queue). Unset or any other value: on, as before.
+ */
+export function isReportSlaMonitorEnabled(env: NodeJS.ProcessEnv = process.env): boolean {
+  return env.REPORT_SLA_SCHEDULER_ENABLED?.trim().toLowerCase() !== 'false';
 }
 
 /** How long shutdown waits for in-flight reports before releasing their claims. */
@@ -236,6 +266,11 @@ export class CareerReportWorker {
       return;
     }
 
+    if (!isStaleRecoveryLoopEnabled()) {
+      logger.info('[CareerReportWorker] Recurring stale-job recovery disabled by REPORT_STALE_RECOVERY_SCHEDULER_ENABLED=false');
+      return;
+    }
+
     const interval = intervalMs ?? parseInt(process.env.STALE_JOB_RECOVERY_INTERVAL_MS || '60000', 10);
     logger.info({ intervalMs: interval }, '⏱️ [CareerReportWorker] Starting recurring stale-job recovery loop');
 
@@ -380,7 +415,11 @@ export class CareerReportWorker {
         await this.finalizeFailedReport(failedReportId);
       }
       const orphanedReconciled = await fulfillmentService.reconcileOrphanedCompletedReports();
-      const slaResult = await this.monitorReportDeadlines();
+      // REPORT_SLA_SCHEDULER_ENABLED=false (testing deployments) skips the SLA monitor: no
+      // REPORT_DELAYED notification and no overdue re-queue. Unset: runs as before.
+      const slaResult = isReportSlaMonitorEnabled()
+        ? await this.monitorReportDeadlines()
+        : { approachingCount: 0, overdueCount: 0, alertsTriggered: 0 };
 
       if (result.recoveredCount > 0 || result.failedCount > 0 || orphanedReconciled > 0 || slaResult.alertsTriggered > 0) {
         logger.info(
@@ -660,6 +699,7 @@ export class CareerReportWorker {
       startHeartbeat();
 
       const platformMeta = ((report as any).metadata || {}) as Record<string, any>;
+      const reportLanguage = normalizeReportLanguage(report.language);
       if (!(await setStage('CALCULATING', 15, 'CALCULATING'))) return;
 
       // Per-topic progress during the long LLM phase (15% → 80%, stage ANALYZING), then
@@ -689,6 +729,8 @@ export class CareerReportWorker {
         profile: report.birthProfile,
         partnerProfileId: platformMeta.partnerProfileId,
         regenerateTopics: Array.isArray(platformMeta.regenerateTopics) ? platformMeta.regenerateTopics : undefined,
+        // The language chosen when the report was created; retries and regeneration reuse it.
+        language: reportLanguage,
         candidateNames: platformMeta.candidateNames,
         // The business (IST) calendar date the order was placed, not its UTC date.
         asOf: report.createdAt ? reportPlatform.businessAsOfDate(new Date(report.createdAt)) : undefined,
@@ -734,15 +776,14 @@ export class CareerReportWorker {
 
       if (!(await setStage('UPLOADING', 95, 'UPLOADING'))) return;
       const storageKey = `reports/${report.userId}/${reportId}.pdf`;
-      const prefix = report.reportType.toLowerCase().replace(/_/g, '-');
-      const fileName = `${prefix}-${report.birthProfile.name.toLowerCase().replace(/[^a-z0-9]+/g, '-')}-${reportId.substring(0, 8)}.pdf`;
+      const fileName = reportFileName(report.reportType, report.birthProfile.name, reportId, reportLanguage);
       let uploadResult;
       try {
         uploadResult = await storageService.upload({
           key: storageKey,
           body: result.pdf,
           contentType: 'application/pdf',
-          metadata: { userId: report.userId, reportId, birthProfileId: report.birthProfileId, reportType: report.reportType },
+          metadata: { userId: report.userId, reportId, birthProfileId: report.birthProfileId, reportType: report.reportType, language: reportLanguage },
         });
       } catch (uploadErr: any) {
         await this.handleAttemptFailure(attempt, 'OBJECT_STORAGE_UPLOAD_FAILED', uploadErr?.message || 'Object storage upload failed.');
@@ -777,14 +818,9 @@ export class CareerReportWorker {
         '[ReportPlatform] Report completed'
       );
       try {
-        await notificationService.sendNotification({
-          userId: report.userId,
-          type: 'REPORT_READY',
-          entityId: report.id,
-          idempotencyKey: `report_ready:${report.id}`,
-          route: 'OPEN_REPORT',
-          templateData: { reportName: report.reportType, reportId: report.id },
-        });
+        // Sent now only when REPORT_SEND_DELAY_HOURS is 0. Otherwise the report is released to the
+        // customer, and announced on every channel, by the release sweep (report-release.sweep.ts).
+        await announceReportCompleted({ id: report.id, userId: report.userId, reportType: report.reportType });
       } catch (notifErr) {
         logger.error({ reportId, notifErr }, '[ReportPlatform] Failed to dispatch report completion notification');
       }

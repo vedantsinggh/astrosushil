@@ -610,7 +610,8 @@ void main() {
         child: const CoursesHubScreen(),
         customService: failService,
       ));
-      await tester.pumpAndSettle();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
 
       expect(find.text('Retry'), findsOneWidget);
       expect(find.textContaining('Network connection failed'), findsOneWidget);

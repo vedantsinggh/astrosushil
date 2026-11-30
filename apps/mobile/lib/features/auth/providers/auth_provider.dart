@@ -1,5 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../../core/push/push_service.dart';
 import '../../../core/network/api_client.dart';
+import '../../../core/network/network_state_manager.dart';
 import '../../../core/network/api_exception.dart';
 import '../../../core/storage/secure_storage_service.dart';
 import '../data/auth_repository.dart';
@@ -75,7 +77,12 @@ final secureStorageProvider = Provider<SecureStorageService>((ref) {
 /// API Client provider
 final apiClientProvider = Provider<ApiClient>((ref) {
   final storageService = ref.watch(secureStorageProvider);
-  return ApiClient(storageService: storageService);
+  return ApiClient(
+    storageService: storageService,
+    onRequestSuccess: () => ref.read(networkStateProvider.notifier).reportSuccess(),
+    onRequestError: (handled, raw) =>
+        ref.read(networkStateProvider.notifier).reportError(handled, raw),
+  );
 });
 
 /// Auth Repository provider
@@ -89,14 +96,22 @@ final authRepositoryProvider = Provider<AuthRepository>((ref) {
 final authStateProvider = StateNotifierProvider<AuthNotifier, AuthState>((ref) {
   final repository = ref.watch(authRepositoryProvider);
   final storage = ref.watch(secureStorageProvider);
-  return AuthNotifier(repository, storage);
+  return AuthNotifier(
+    repository,
+    storage,
+    // Stop push to this phone while the session can still prove who it is.
+    beforeLogout: () => ref.read(pushServiceProvider).unregister(ref.read(apiClientProvider)),
+  );
 });
 
 class AuthNotifier extends StateNotifier<AuthState> {
   final AuthRepository _repository;
   final SecureStorageService _storage;
+  final Future<void> Function()? _beforeLogout;
 
-  AuthNotifier(this._repository, this._storage) : super(AuthState.initial()) {
+  AuthNotifier(this._repository, this._storage, {Future<void> Function()? beforeLogout})
+      : _beforeLogout = beforeLogout,
+        super(AuthState.initial()) {
     _repository.setOnUnauthenticatedCallback(handleSessionExpired);
     checkSession();
   }
@@ -226,12 +241,35 @@ class AuthNotifier extends StateNotifier<AuthState> {
     }
   }
 
-  /// Authenticate with Google Sign-In idToken
-  Future<bool> signInWithGoogle(String idToken, [Map<String, dynamic>? birthProfile]) async {
+  /// Request OTP for Email authentication
+  Future<bool> sendEmailOtp(String email) async {
     state = state.copyWith(isLoading: true, errorMessage: null);
     try {
-      final authResult = await _repository.signInWithGoogle(
-        idToken,
+      await _repository.sendEmailOtp(email);
+      state = state.copyWith(
+        isLoading: false,
+        pendingVerificationEmail: email,
+      );
+      return true;
+    } catch (e) {
+      state = state.copyWith(isLoading: false, errorMessage: _mapUserFriendlyError(e));
+      return false;
+    }
+  }
+
+  /// Verify Email OTP and authenticate session
+  Future<bool> verifyEmailOtp(
+    String email,
+    String otp, {
+    String? fullName,
+    Map<String, dynamic>? birthProfile,
+  }) async {
+    state = state.copyWith(isLoading: true, errorMessage: null);
+    try {
+      final authResult = await _repository.verifyEmailOtp(
+        email: email,
+        otp: otp,
+        fullName: fullName,
         birthProfile: birthProfile,
       );
       await _storage.delete(key: StorageKeys.isGuestMode);
@@ -256,105 +294,16 @@ class AuthNotifier extends StateNotifier<AuthState> {
     }
   }
 
-  /// Link Google account to existing account
-  Future<bool> linkGoogle(String idToken) async {
+  /// Link Email address to existing account
+  Future<bool> linkEmail(String email, String otp) async {
     state = state.copyWith(isLoading: true, errorMessage: null);
     try {
-      final updatedUser = await _repository.linkGoogle(idToken);
+      final updatedUser = await _repository.linkEmail(email: email, otp: otp);
       state = AuthState.authenticated(updatedUser);
       return true;
     } catch (e) {
       state = state.copyWith(isLoading: false, errorMessage: _mapUserFriendlyError(e));
       return false;
-    }
-  }
-
-  /// Register user with email/password (legacy fallback)
-  Future<AuthRegistrationResult?> register(
-    String email,
-    String password, {
-    String? fullName,
-    String? phoneNumber,
-    Map<String, dynamic>? birthProfile,
-  }) async {
-    state = state.copyWith(isLoading: true, errorMessage: null);
-    try {
-      final result = await _repository.register(
-        email: email,
-        password: password,
-        fullName: fullName,
-        phoneNumber: phoneNumber,
-        birthProfile: birthProfile,
-      );
-
-      if (result.requiresEmailVerification) {
-        state = state.copyWith(
-          isLoading: false,
-          pendingVerificationEmail: email,
-        );
-        return result;
-      }
-
-      if (result.authData != null) {
-        await _storage.delete(key: StorageKeys.isGuestMode);
-        state = AuthState.authenticated(result.authData!.user);
-      }
-      return result;
-    } catch (e) {
-      state = state.copyWith(isLoading: false, errorMessage: _mapUserFriendlyError(e));
-      return null;
-    }
-  }
-
-  /// Verify email OTP (legacy fallback)
-  Future<bool> verifyEmail(String email, String otp) async {
-    state = state.copyWith(isLoading: true, errorMessage: null);
-    try {
-      final authResult = await _repository.verifyEmail(email: email, otp: otp);
-      await _storage.delete(key: StorageKeys.isGuestMode);
-      state = AuthState.authenticated(authResult.user);
-      return true;
-    } catch (e) {
-      state = state.copyWith(isLoading: false, errorMessage: _mapUserFriendlyError(e));
-      return false;
-    }
-  }
-
-  /// Login user with email/password (legacy fallback)
-  Future<AuthRegistrationResult?> login(String email, String password) async {
-    state = state.copyWith(isLoading: true, errorMessage: null);
-    try {
-      final result = await _repository.login(email: email, password: password);
-
-      if (result.requiresEmailVerification) {
-        state = state.copyWith(
-          isLoading: false,
-          pendingVerificationEmail: email,
-        );
-        return result;
-      }
-
-      if (result.authData != null) {
-        await _storage.delete(key: StorageKeys.isGuestMode);
-        state = AuthState.authenticated(result.authData!.user);
-      }
-      return result;
-    } catch (e) {
-      state = state.copyWith(isLoading: false, errorMessage: _mapUserFriendlyError(e));
-      return null;
-    }
-  }
-
-  /// Resend verification OTP code
-  Future<String?> resendVerification(String email) async {
-    state = state.copyWith(isLoading: true, errorMessage: null);
-    try {
-      final msg = await _repository.resendVerification(email: email);
-      state = state.copyWith(isLoading: false);
-      return msg;
-    } catch (e) {
-      state = state.copyWith(isLoading: false, errorMessage: _mapUserFriendlyError(e));
-      return null;
     }
   }
 
@@ -387,6 +336,9 @@ class AuthNotifier extends StateNotifier<AuthState> {
   /// Logout user
   Future<void> logout() async {
     state = state.copyWith(isLoading: true);
+    try {
+      await _beforeLogout?.call();
+    } catch (_) {}
     await _repository.logout();
     await _storage.delete(key: StorageKeys.isGuestMode);
     // Any guest details were already offered at sign-in; never carry them over

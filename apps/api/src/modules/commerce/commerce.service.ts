@@ -5,13 +5,36 @@ import { notificationService } from '../notifications/notification.service';
 import { AppError, NotFoundError, ValidationError, ForbiddenError } from '../../errors/app-error';
 import { logger } from '../../utils/logger';
 import { Prisma, OrderStatus, PaymentStatus, RefundStatus, ReportType, OrderItemType, FulfillmentType, EntitlementStatus, FulfillmentUnitStatus } from '@prisma/client';
+import { customerReportRow, reportReleaseDelayMs } from '../reports/report-release';
 import { fulfillmentService } from '../fulfillment/fulfillment.service';
+import { normalizeReportLanguage, platformReportLanguages, REPORT_LANGUAGES } from '../../services/platform-report.runner';
+import { calculateSale } from './money/tax';
+import { quoteCheckout } from './money/checkout';
+import { settleOrderPaid } from './money/settlement';
+import { transactionsService } from '../transactions/transactions.service';
+import { shopOrdersService } from '../shop-orders/shop-orders.service';
+import { couponsService } from '../coupons/coupons.service';
+import { CouponSaleType } from '../coupons/coupon-rules';
 
 export interface CreateOrderParams {
   items?: Array<{ catalogId: string; quantity?: number; metadata?: Record<string, any> }>;
   reportType?: ReportType; // Legacy support
+  /** Report language for the legacy single-report input (unified input: `items[].metadata.language`). */
+  language?: string;
   idempotencyKey?: string;
   notes?: string;
+  /**
+   * Currency to charge at the gateway (INR when omitted). Prices stay INR; the amount is converted
+   * with the server-side exchange rate. See ./money/currency.ts for the accepted list.
+   */
+  currency?: string;
+  /**
+   * Hook for coupons (another module): order-level discount in INR paise, already validated and
+   * capped by that module. It is spread over the items pro rata before each item's GST is worked
+   * out (./money/tax.ts). Never taken from the request body.
+   */
+  discountPaise?: number;
+  couponCode?: string;
 }
 
 export interface VerifyPaymentParams {
@@ -33,6 +56,11 @@ export interface RequestRefundParams {
   reason?: string;
   idempotencyKey?: string;
   itemAllocations?: ItemAllocationInput[];
+}
+
+/** Set only by the staff refund route, after its permission check (`payments:refund`). */
+export interface RefundAuthorisation {
+  staffAuthorised?: boolean;
 }
 
 export class CommerceService {
@@ -59,7 +87,13 @@ export class CommerceService {
           orderId: existing.id,
           razorpayOrderId: existing.razorpayOrderId,
           amount: existing.amount,
+          subtotal: existing.subtotal,
+          taxAmount: existing.taxAmount,
+          discountAmount: existing.discountAmount,
           currency: existing.currency,
+          paidCurrency: existing.paidCurrency,
+          paidAmountMinor: existing.paidAmountMinor ?? existing.amount,
+          exchangeRate: existing.exchangeRate ? existing.exchangeRate.toString() : '1',
           status: existing.status,
           paymentStatus: existing.paymentStatus,
           items: existing.items,
@@ -78,25 +112,102 @@ export class CommerceService {
       if (!catalogItem) {
         throw new ValidationError(`Unsupported report type for pricing: ${input.reportType}`);
       }
-      requestedItems = [{ catalogId: catalogItem.id, quantity: 1 }];
+      requestedItems = [{ catalogId: catalogItem.id, quantity: 1, ...(input.language ? { metadata: { language: input.language } } : {}) }];
     }
 
     if (!requestedItems || requestedItems.length === 0) {
       throw new ValidationError('At least one item or valid reportType must be provided');
     }
 
+    // 2b. Consultation types are database rows edited in the admin; the catalogue reads them from
+    // an in-memory snapshot. Money is about to be charged, so the snapshot is re-read now (and the
+    // request fails if the database cannot be read) whenever an item is not a code constant: a
+    // type created or re-priced a moment ago, or the first request after start-up, is priced right.
+    // Report prices are admin-editable too (2026-11-26) and are re-read the same way.
+    if (requestedItems.some((item) => commerceCatalog.needsFreshRead(item.catalogId))) {
+      await commerceCatalog.refreshFor(requestedItems.map((item) => item.catalogId));
+    }
+
     // 3. Authoritative server calculation
     const calculated: CalculatedOrder = commerceCatalog.calculateOrder(requestedItems);
+
+    // The language of a report is chosen before payment and fixed for that purchase (as on the website).
+    // It is stored on the order item; a language the report has no edition for is refused before any charge.
+    for (const ci of calculated.items) {
+      const reportType = ci.catalogItem.legacyReportType;
+      if (ci.catalogItem.itemType !== OrderItemType.REPORT || !reportType) continue;
+      const requested = ci.metadata?.language;
+      if (requested !== undefined && !REPORT_LANGUAGES.includes(requested)) {
+        throw new ValidationError(`Unsupported report language "${String(requested)}". Use one of: ${REPORT_LANGUAGES.join(', ')}.`);
+      }
+      const language = normalizeReportLanguage(requested);
+      const available = platformReportLanguages(reportType);
+      if (!available.includes(language)) {
+        throw new AppError(
+          `The ${reportType} report is not available in language "${language}". Available: ${available.join(', ') || 'none'}.`,
+          400,
+          'REPORT_LANGUAGE_NOT_AVAILABLE'
+        );
+      }
+      ci.metadata = { ...(ci.metadata ?? {}), language };
+    }
 
     // If all items belong to a single report type, preserve legacy reportType on order for backward compatibility
     if (!legacyReportType && calculated.items.length === 1 && calculated.items[0].catalogItem.legacyReportType) {
       legacyReportType = calculated.items[0].catalogItem.legacyReportType;
     }
 
+    // Determine sale type for coupon validation (owner decision 2026-11-24: products, reports, consultations)
+    let saleType: CouponSaleType = 'products';
+    if (calculated.items.every((ci) => ci.catalogItem.itemType === OrderItemType.REPORT) || legacyReportType) {
+      saleType = 'reports';
+    } else if (calculated.items.every((ci) => ci.catalogItem.itemType === OrderItemType.CONSULTATION)) {
+      saleType = 'consultations';
+    }
+
+    let couponDiscountPaise = input.discountPaise ?? 0;
+    if (input.couponCode) {
+      const { coupon, result: evalResult } = await couponsService.evaluate(prisma, {
+        code: input.couponCode,
+        userId: user.id,
+        itemsTotalPaise: calculated.subtotal,
+        saleType,
+      });
+      if (!coupon || !evalResult.ok) {
+        const reason = !evalResult.ok ? evalResult.reason : 'COUPON_INACTIVE';
+        const message = !evalResult.ok ? evalResult.message : 'This coupon is no longer valid';
+        throw new AppError(message, 400, reason);
+      }
+      couponDiscountPaise = evalResult.discountPaise;
+    }
+
+    // 3b. GST and totals from the money engine (./money/tax.ts): each item's own GST config
+    // (inclusive backs the tax out of the price, exclusive adds it on top), with any order-level
+    // discount spread over the items first. For the tax-inclusive catalogue without a discount this
+    // gives the same figures as commerceCatalog.calculateOrder.
+    const sale = calculateSale({
+      lines: calculated.items.map((ci, index) => ({
+        key: String(index),
+        unitPricePaise: ci.unitPrice,
+        quantity: ci.quantity,
+        gst: {
+          enabled: ci.taxRate > 0,
+          rateBp: ci.taxRate,
+          type: ci.catalogItem.taxIncluded ? 'inclusive' : 'exclusive',
+        },
+      })),
+      discountPaise: couponDiscountPaise,
+    });
+    const netSubtotal = sale.lines.reduce((sum, line) => sum + line.basePaise, 0);
+
+    // 3c. What the gateway charges: the INR total converted at the server-side rate when the
+    // customer pays in another currency. An unsupported currency is refused here.
+    const quote = await quoteCheckout(sale.totalPaise, input.currency);
+
     // 4. Create Gateway Order with trusted server amount
     const rzOrder = await paymentService.createRazorpayOrder(
-      calculated.totalAmount,
-      calculated.currency,
+      quote.amountMinor,
+      quote.currency,
       `rcpt_${Date.now()}`
     );
 
@@ -106,18 +217,21 @@ export class CommerceService {
         data: {
           userId: user.id,
           razorpayOrderId: rzOrder.id,
-          amount: calculated.totalAmount,
-          subtotal: calculated.subtotal,
-          taxAmount: calculated.taxAmount,
-          discountAmount: calculated.discountAmount,
+          amount: sale.totalPaise, // INR base amount
+          subtotal: netSubtotal,
+          taxAmount: sale.totalTaxPaise,
+          discountAmount: sale.discountPaise,
           currency: calculated.currency,
+          paidCurrency: quote.currency,
+          paidAmountMinor: quote.amountMinor,
+          exchangeRate: quote.exchangeRate,
           status: OrderStatus.PENDING,
           paymentStatus: PaymentStatus.PENDING,
           idempotencyKey: input.idempotencyKey || null,
           reportType: legacyReportType || null,
           notes: input.notes || null,
           items: {
-            create: calculated.items.map((ci) => ({
+            create: calculated.items.map((ci, index) => ({
               itemType: ci.catalogItem.itemType,
               catalogId: ci.catalogItem.id,
               title: ci.catalogItem.title,
@@ -125,8 +239,9 @@ export class CommerceService {
               quantity: ci.quantity,
               unitPrice: ci.unitPrice,
               taxRate: ci.taxRate,
-              taxAmount: ci.taxAmount,
-              totalAmount: ci.totalAmount,
+              taxAmount: sale.lines[index].taxPaise,
+              taxInclusive: sale.lines[index].type === 'inclusive',
+              totalAmount: sale.lines[index].totalPaise,
               currency: calculated.currency,
               fulfillmentType: ci.catalogItem.fulfillmentType,
               metadata: ci.metadata ? (ci.metadata as any) : undefined,
@@ -137,6 +252,31 @@ export class CommerceService {
           items: true,
         },
       });
+
+      // Ledger: one PENDING transaction per payment attempt, written with the order.
+      await transactionsService.recordAttempt(tx, createdOrder);
+
+      if (input.couponCode && couponDiscountPaise > 0) {
+        const superseded = await couponsService.reserveForOrder(tx, {
+          code: input.couponCode,
+          userId: user.id,
+          itemsTotalPaise: calculated.subtotal,
+          orderId: createdOrder.id,
+          expectedDiscountPaise: couponDiscountPaise,
+          saleType,
+        });
+
+        if (superseded.length > 0) {
+          await tx.order.updateMany({
+            where: {
+              id: { in: superseded },
+              userId: user.id,
+              status: OrderStatus.PENDING,
+            },
+            data: { status: OrderStatus.CANCELLED },
+          });
+        }
+      }
 
       return createdOrder;
     });
@@ -152,7 +292,11 @@ export class CommerceService {
       amount: order.amount,
       subtotal: order.subtotal,
       taxAmount: order.taxAmount,
+      discountAmount: order.discountAmount,
       currency: order.currency,
+      paidCurrency: order.paidCurrency,
+      paidAmountMinor: order.paidAmountMinor ?? order.amount,
+      exchangeRate: order.exchangeRate ? order.exchangeRate.toString() : '1',
       status: order.status,
       paymentStatus: order.paymentStatus,
       reportType: order.reportType,
@@ -196,6 +340,11 @@ export class CommerceService {
       throw new ValidationError('Cannot verify payment for a cancelled order');
     }
 
+    // A shop order normally comes through the shop's own verification; if it is verified here
+    // instead, it must get exactly the same paid effects (stock, downloads, coupon, cart, status).
+    const hasProductItems = order.items.some((item) => item.itemType === OrderItemType.PRODUCT);
+    const onlyProductItems = hasProductItems && order.items.every((item) => item.itemType === OrderItemType.PRODUCT);
+
     // Verify signature
     const isValid = paymentService.verifyCheckoutSignature(
       input.razorpayOrderId,
@@ -211,12 +360,53 @@ export class CommerceService {
           paymentStatus: PaymentStatus.FAILED,
         },
       });
+      // Product order: the website status follows and the coupon hold is freed (as the shop's own verification does).
+      if (hasProductItems) {
+        await shopOrdersService.markPaymentFailed(order.id);
+      }
+      await transactionsService.markOrderFailed(order.id);
       logger.warn(
         { orderId: order.id, userId: user.id, razorpayOrderId: input.razorpayOrderId },
         'Payment signature verification failed'
       );
       throw new ValidationError('Invalid payment signature');
     }
+
+    // The signature only proves that the gateway issued this payment id for this gateway order id.
+    // Read the payment back and compare what was actually paid with the stored order: gateway
+    // order id, amount and currency. Nothing is marked paid (or failed) on a mismatch.
+    const expectedAmount = order.paidAmountMinor ?? order.amount;
+    const expectedCurrency = order.paidCurrency || order.currency;
+    const gatewayPayment = await paymentService.fetchRazorpayPayment(input.razorpayPaymentId);
+    if (gatewayPayment) {
+      const settled = gatewayPayment.status === 'captured' || gatewayPayment.status === 'authorized';
+      if (
+        gatewayPayment.id !== input.razorpayPaymentId ||
+        gatewayPayment.orderId !== order.razorpayOrderId ||
+        gatewayPayment.amount !== expectedAmount ||
+        gatewayPayment.currency.toUpperCase() !== expectedCurrency.toUpperCase() ||
+        !settled
+      ) {
+        logger.error(
+          {
+            orderId: order.id,
+            razorpayPaymentId: input.razorpayPaymentId,
+            expectedAmount,
+            expectedCurrency,
+            actualAmount: gatewayPayment.amount,
+            actualCurrency: gatewayPayment.currency,
+            orderIdMatches: gatewayPayment.orderId === order.razorpayOrderId,
+            paymentStatus: gatewayPayment.status,
+          },
+          'Payment does not match the order; verification refused'
+        );
+        throw new AppError('Payment does not match this order', 400, 'PAYMENT_MISMATCH');
+      }
+    }
+
+    // Set inside the transaction when this call (not the webhook, not a parallel verify) is the one
+    // that applied the shop's paid effects; only then is the customer told about the order.
+    let shopEffectsApplied = false;
 
     // Atomic transaction for Order state transition, fulfillment units creation, and audit trail
     const updatedOrder = await prisma.$transaction(async (tx) => {
@@ -248,6 +438,11 @@ export class CommerceService {
         });
         return currentPaid!;
       }
+      // Cancelled while this request was checking the payment (for a shop order: superseded by a
+      // new checkout, its coupon hold already freed). Never marked paid from here.
+      if (lockedOrder.status === OrderStatus.CANCELLED) {
+        throw new ValidationError('Cannot verify payment for a cancelled order');
+      }
 
       // 2. Lock OrderItems SECOND in ASC Order
       await tx.$queryRaw`
@@ -274,8 +469,26 @@ export class CommerceService {
       // 4. Create fulfillment units atomically for all purchased items
       await fulfillmentService.createFulfillmentUnitsForOrder(order.id, tx);
 
+      // 4b. Product lines: stock, download entitlements, coupon use, saved cart and website status,
+      // through the one function every paying path uses. It runs once per order: this transaction
+      // holds the order row lock and returned above if the order was already paid, and the function
+      // itself records that it ran (`ShopOrder.paidEffectsApplied`), so the shop verification, this
+      // verification and the webhook can never apply the effects twice between them.
+      if (hasProductItems) {
+        const effects = await shopOrdersService.applyPaidEffects(tx, order.id);
+        shopEffectsApplied = effects.applied;
+      }
+
       // 5. Reconcile order fulfillment status (keeps commercial status = PAID)
       await fulfillmentService.reconcileOrderFulfillment(order.id, tx);
+
+      // 6. Money: ledger transaction -> SUCCESS and the invoice number, in this same transaction
+      // (the order row is locked above, so verify and the webhook cannot both claim the payment).
+      await settleOrderPaid(tx, order.id, {
+        gatewayPaymentId: input.razorpayPaymentId,
+        gatewayOrderId: input.razorpayOrderId,
+        raw: gatewayPayment?.raw,
+      });
 
       const paidOrder = await tx.order.findUnique({
         where: { id: order.id },
@@ -303,6 +516,12 @@ export class CommerceService {
       'Payment verified and order status transitioned to PAID atomically'
     );
 
+    // Shop order: the website channels' "order confirmed" (never throws). The app's push and in-app
+    // notice below then go out with websiteChannels off, so the customer is not messaged twice.
+    if (shopEffectsApplied) {
+      await shopOrdersService.notifyOrderStatus(updatedOrder.id);
+    }
+
     // Non-blocking notification dispatch
     try {
       await notificationService.sendNotification({
@@ -311,6 +530,7 @@ export class CommerceService {
         entityId: updatedOrder.id,
         idempotencyKey: `payment_success:${updatedOrder.id}`,
         route: 'OPEN_PAYMENTS',
+        ...(onlyProductItems ? { websiteChannels: false } : {}),
         templateData: {
           amountRupees: (updatedOrder.amount / 100).toFixed(2),
           orderId: updatedOrder.id,
@@ -537,20 +757,22 @@ export class CommerceService {
    */
   public async requestRefund(
     input: RequestRefundParams,
-    requester: { id: string; role?: string }
+    requester: { id: string; role?: string; email?: string | null },
+    authorisation: RefundAuthorisation = {}
   ) {
+    // Owner decision 2026-11-24 (open-questions M4): refunds are issued by staff only. The caller
+    // (the admin route, after `checkPermission('payments:refund')`) states that the permission
+    // check has passed; the order's owner can no longer refund their own order.
+    if (authorisation.staffAuthorised !== true) {
+      throw new AppError('Refunds are issued by our staff. Please contact support.', 403, 'REFUND_STAFF_ONLY');
+    }
+
     const order = await prisma.order.findUnique({
       where: { id: input.orderId },
       include: { refunds: true, items: true },
     });
 
     if (!order) {
-      throw new NotFoundError('Order not found');
-    }
-
-    // Enforce ownership or admin privilege
-    const isAdmin = requester.role === 'ADMIN' || requester.role === 'SUPER_ADMIN';
-    if (order.userId !== requester.id && !isAdmin) {
       throw new NotFoundError('Order not found');
     }
 
@@ -561,6 +783,12 @@ export class CommerceService {
 
     if (!order.razorpayPaymentId) {
       throw new ValidationError('Cannot refund an order without a captured payment ID');
+    }
+
+    // Refund amounts here are INR paise. An order charged in another currency cannot be refunded
+    // through this path: the gateway would read the figure in the paid currency's units.
+    if ((order.paidCurrency || 'INR') !== 'INR') {
+      throw new AppError('Refunds are not available for orders paid in a foreign currency', 400, 'REFUND_UNSUPPORTED_CURRENCY');
     }
 
     // Calculate existing processed/pending refunds (excluding FAILED)
@@ -601,7 +829,7 @@ export class CommerceService {
       rzRefund = await paymentService.createRazorpayRefund(
         order.razorpayPaymentId,
         refundAmount,
-        { reason: input.reason || 'Client requested refund' }
+        { reason: input.reason || 'Refund issued by staff' }
       );
     } catch (gatewayErr: any) {
       // Record failed refund attempt without altering order payment status
@@ -729,7 +957,7 @@ export class CommerceService {
         await (tx as any).auditLog.create({
           data: {
             adminId: requester.id,
-            adminEmail: 'SYSTEM_REFUND_ENGINE',
+            adminEmail: requester.email || 'SYSTEM_REFUND_ENGINE',
             action: 'ORDER_REFUNDED',
             resource: `Order:${order.id}`,
             details: `Refund of ${refundAmount} paise processed. Full refund: ${isFullRefund}`,
@@ -771,6 +999,13 @@ export class CommerceService {
       throw new NotFoundError('Order not found'); // 404 hides resource existence
     }
 
+    // A completed report is shown to the customer only after REPORT_SEND_DELAY_HOURS (report-release.ts).
+    if (!isAdmin) {
+      const now = new Date();
+      const delayMs = reportReleaseDelayMs();
+      return { ...order, reports: order.reports.map((report) => customerReportRow(report, now, delayMs)) };
+    }
+
     return order;
   }
 
@@ -778,7 +1013,7 @@ export class CommerceService {
    * Get authenticated user's order history.
    */
   public async getUserOrders(user: { id: string }) {
-    return prisma.order.findMany({
+    const orders = await prisma.order.findMany({
       where: { userId: user.id },
       include: {
         items: true,
@@ -787,6 +1022,10 @@ export class CommerceService {
       },
       orderBy: { createdAt: 'desc' },
     });
+    // A completed report is shown to the customer only after REPORT_SEND_DELAY_HOURS (report-release.ts).
+    const now = new Date();
+    const delayMs = reportReleaseDelayMs();
+    return orders.map((order) => ({ ...order, reports: order.reports.map((report) => customerReportRow(report, now, delayMs)) }));
   }
 }
 

@@ -334,7 +334,8 @@ void main() {
           errorMessage: 'Backend calculation timeout error',
         ),
       );
-      await tester.pumpAndSettle();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
 
       expect(find.textContaining('Backend calculation timeout error'), findsOneWidget);
       expect(find.text('Try Again'), findsOneWidget);
