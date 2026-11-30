@@ -356,7 +356,8 @@ void main() {
       );
 
       await tester.pumpWidget(errorWidget);
-      await tester.pumpAndSettle();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
 
       expect(find.text('Failed to calculate transit snapshot'), findsOneWidget);
       expect(find.text('Try Again'), findsOneWidget);
@@ -438,7 +439,8 @@ void main() {
       );
 
       await tester.pumpWidget(errorWidget);
-      await tester.pumpAndSettle();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
 
       expect(find.text('Failed to calculate Ashtakavarga'), findsOneWidget);
       expect(find.text('Try Again'), findsOneWidget);
@@ -519,7 +521,8 @@ void main() {
       );
 
       await tester.pumpWidget(errorWidget);
-      await tester.pumpAndSettle();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
 
       expect(find.text('Failed to calculate Shadbala'), findsOneWidget);
       expect(find.text('Try Again'), findsOneWidget);
@@ -605,7 +608,8 @@ void main() {
       );
 
       await tester.pumpWidget(errorWidget);
-      await tester.pumpAndSettle();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
 
       expect(find.text('Failed to calculate Bhava Bala'), findsOneWidget);
       expect(find.text('Try Again'), findsOneWidget);
