@@ -24,6 +24,11 @@ export function fileKey(value: unknown): string | null {
   return text(record(value)?.key);
 }
 
+/** Storage URL or key from either a string or `{ url, key }` object, ready for `storageService.resolveKey`. */
+export function fileRef(value: unknown): string | null {
+  return fileUrl(value) ?? fileKey(value);
+}
+
 /** Name of a person stored as `{ name }` or as text; null when missing. */
 export function personName(value: unknown): string | null {
   return text(value) ?? text(record(value)?.name);

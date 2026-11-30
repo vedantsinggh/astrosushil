@@ -1,0 +1,274 @@
+# Astro Sushil - PRODUCTION stack (Docker Compose v2).
+#
+# Designed to coexist safely on the same VPS as the testing stack (project: astro_testing)
+# and the host Caddy reverse proxy (ports 80/443). Only loopback ports (127.0.0.1:28080-28082)
+# are published for Caddy to proxy; PostgreSQL and Redis are reachable only on prod_backend.
+#
+# Run via ./scripts/deploy-production.sh (never run `docker compose down -v`).
+#
+#   PROD_ROOT=/opt/astro-sushil/production docker compose --project-name astro_production \
+#     --env-file $PROD_ROOT/env/build.env -f docker-compose.production.yml <cmd>
+
+name: astro_production
+
+x-logging: &default-logging
+  driver: json-file
+  options:
+    max-size: "20m"
+    max-file: "5"
+
+# Forced runtime invariants on API, worker, and migration containers.
+x-api-forced-env: &api-forced-env
+  NODE_ENV: production
+  HOST: 0.0.0.0
+  PORT: "3000"
+  REPORT_INSTANT_EXECUTION: "false"
+  REDIS_URL: redis://prod-redis:6379/0
+  # Trust X-Forwarded-* from Caddy arriving over the prod_edge Docker gateway.
+  TRUST_PROXY: ${PROD_EDGE_SUBNET:-172.30.119.0/24}
+  CHECKPOINT_DISABLE: "1"
+
+services:
+  prod-postgres:
+    image: ${PROD_POSTGRES_IMAGE:-postgres:16-alpine}
+    restart: unless-stopped
+    command:
+      - postgres
+      - -c
+      - timezone=UTC
+      - -c
+      - log_timezone=UTC
+    env_file:
+      - ${PROD_ROOT:?set PROD_ROOT}/env/postgres.env
+    volumes:
+      - prod_pgdata:/var/lib/postgresql/data
+      - ${PROD_ROOT:?set PROD_ROOT}/backups/postgres:/backups
+    networks:
+      - prod_backend
+    shm_size: 256mb
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $$POSTGRES_USER -d $$POSTGRES_DB"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+      start_period: 30s
+    deploy:
+      resources:
+        limits:
+          memory: ${PROD_POSTGRES_MEM_LIMIT:-2048m}
+          cpus: "${PROD_POSTGRES_CPUS:-1.5}"
+    logging: *default-logging
+
+  prod-redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    command:
+      - redis-server
+      - --save
+      - "300"
+      - "10"
+      - --appendonly
+      - "no"
+      - --maxmemory
+      - ${PROD_REDIS_MAXMEMORY:-256mb}
+      - --maxmemory-policy
+      - allkeys-lru
+    volumes:
+      - prod_redisdata:/data
+    networks:
+      - prod_backend
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 3s
+      retries: 6
+      start_period: 5s
+    deploy:
+      resources:
+        limits:
+          memory: ${PROD_REDIS_MEM_LIMIT:-384m}
+          cpus: "${PROD_REDIS_CPUS:-0.5}"
+    logging: *default-logging
+
+  # One-shot migration/maintenance runner (profile "tools").
+  # Reuses the API image; attached to both prod_backend (Postgres/Redis) and
+  # prod_edge (MongoDB Atlas read-only dump & AWS S3 object checks).
+  prod-migrate:
+    image: astro-prod-api:${PROD_IMAGE_TAG:-latest}
+    pull_policy: never
+    profiles: ["tools"]
+    restart: "no"
+    working_dir: /app/apps/api
+    command: ["npx", "prisma", "migrate", "deploy", "--schema", "prisma/schema.prisma"]
+    env_file:
+      - ${PROD_ROOT:?set PROD_ROOT}/env/api.env
+    environment:
+      <<: *api-forced-env
+    volumes:
+      - ${PROD_ROOT:?set PROD_ROOT}/backups/mongo:/backups/mongo
+      - ${PROD_ROOT:?set PROD_ROOT}/data:/migration-state
+    networks:
+      - prod_backend
+      - prod_edge
+    depends_on:
+      prod-postgres:
+        condition: service_healthy
+    deploy:
+      resources:
+        limits:
+          memory: ${PROD_MIGRATE_MEM_LIMIT:-1024m}
+          cpus: "${PROD_MIGRATE_CPUS:-1.0}"
+    logging: *default-logging
+
+  prod-api:
+    image: astro-prod-api:${PROD_IMAGE_TAG:-latest}
+    build:
+      context: .
+      dockerfile: apps/api/Dockerfile
+    restart: unless-stopped
+    init: true
+    working_dir: /app/apps/api
+    command: ["node", "dist/server.js"]
+    env_file:
+      - ${PROD_ROOT:?set PROD_ROOT}/env/api.env
+    environment:
+      <<: *api-forced-env
+      NODE_OPTIONS: --max-old-space-size=${PROD_API_NODE_HEAP_MB:-1024}
+    ports:
+      - "127.0.0.1:${PROD_API_PORT:-28082}:3000"
+    networks:
+      - prod_backend
+      - prod_edge
+    depends_on:
+      prod-postgres:
+        condition: service_healthy
+      prod-redis:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 40s
+    deploy:
+      resources:
+        limits:
+          memory: ${PROD_API_MEM_LIMIT:-1536m}
+          cpus: "${PROD_API_CPUS:-1.5}"
+    logging: *default-logging
+
+  prod-worker:
+    image: astro-prod-api:${PROD_IMAGE_TAG:-latest}
+    pull_policy: never
+    restart: unless-stopped
+    init: true
+    working_dir: /app
+    command: ["node", "apps/api/dist/worker.js"]
+    stop_grace_period: 45s
+    env_file:
+      - ${PROD_ROOT:?set PROD_ROOT}/env/api.env
+    environment:
+      <<: *api-forced-env
+      NODE_OPTIONS: --max-old-space-size=${PROD_WORKER_NODE_HEAP_MB:-1536}
+    networks:
+      - prod_backend
+      - prod_edge
+    depends_on:
+      prod-postgres:
+        condition: service_healthy
+      prod-redis:
+        condition: service_healthy
+    healthcheck:
+      test:
+        - CMD
+        - node
+        - -e
+        - >-
+          const fs=require('fs');const net=require('net');
+          const alive=fs.readdirSync('/proc').filter(p=>/^[0-9]+$$/.test(p)).some(p=>{try{return fs.readFileSync('/proc/'+p+'/cmdline','utf8').includes('dist/worker.js')}catch(e){return false}});
+          if(!alive)process.exit(1);
+          const s=net.connect(5432,'prod-postgres');s.setTimeout(3000);
+          s.on('connect',()=>{s.end();process.exit(0)});s.on('error',()=>process.exit(1));s.on('timeout',()=>process.exit(1));
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 40s
+    deploy:
+      resources:
+        limits:
+          memory: ${PROD_WORKER_MEM_LIMIT:-3072m}
+          cpus: "${PROD_WORKER_CPUS:-2.0}"
+    logging: *default-logging
+
+  prod-admin:
+    image: astro-prod-admin:${PROD_IMAGE_TAG:-latest}
+    build:
+      context: .
+      dockerfile: apps/admin/Dockerfile
+      args:
+        # Base URL WITHOUT /api/v1 (e.g. https://api.astrosushil.com or https://backend.astrosushil.com)
+        NEXT_PUBLIC_API_URL: ${PROD_ADMIN_API_URL:?set PROD_ADMIN_API_URL in build.env}
+        NEXT_PUBLIC_APP_ENV: production
+    restart: unless-stopped
+    init: true
+    environment:
+      NODE_ENV: production
+      PORT: "3000"
+      NEXT_TELEMETRY_DISABLED: "1"
+      NODE_OPTIONS: --max-old-space-size=${PROD_ADMIN_NODE_HEAP_MB:-384}
+    ports:
+      - "127.0.0.1:${PROD_ADMIN_PORT:-28081}:3000"
+    networks:
+      - prod_edge
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/',{redirect:'manual'}).then(r=>process.exit(r.status<500?0:1)).catch(()=>process.exit(1))"]
+      interval: 20s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+    deploy:
+      resources:
+        limits:
+          memory: ${PROD_ADMIN_MEM_LIMIT:-512m}
+          cpus: "${PROD_ADMIN_CPUS:-1.0}"
+    logging: *default-logging
+
+  prod-website:
+    image: astro-prod-website:${PROD_IMAGE_TAG:-latest}
+    build:
+      context: apps/website
+      dockerfile: Dockerfile
+      args:
+        # Full API URL WITH /api/v1 (e.g. https://api.astrosushil.com/api/v1 or https://backend.astrosushil.com/api/v1)
+        VITE_API_URL: ${PROD_WEBSITE_API_URL:?set PROD_WEBSITE_API_URL in build.env}
+        VITE_DEPLOY_ENV: ""
+        VITE_NOINDEX: ""
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:${PROD_WEBSITE_PORT:-28080}:80"
+    networks:
+      - prod_edge
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1/"]
+      interval: 20s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+    deploy:
+      resources:
+        limits:
+          memory: ${PROD_WEBSITE_MEM_LIMIT:-128m}
+          cpus: "${PROD_WEBSITE_CPUS:-0.5}"
+    logging: *default-logging
+
+networks:
+  prod_backend:
+    internal: true
+  prod_edge:
+    ipam:
+      config:
+        - subnet: ${PROD_EDGE_SUBNET:-172.30.119.0/24}
+
+volumes:
+  prod_pgdata:
+  prod_redisdata:

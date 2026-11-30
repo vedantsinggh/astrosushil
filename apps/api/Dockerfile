@@ -27,11 +27,14 @@ WORKDIR /app
 # Install XeLaTeX and LaTeX packages for PDF report compilation
 RUN apt-get update && apt-get install -y --no-install-recommends \
     texlive-xetex \
+    texlive-latex-recommended \
     texlive-latex-extra \
+    texlive-pictures \
     texlive-fonts-recommended \
     fonts-open-sans \
     fonts-texgyre \
     fonts-noto-core \
+    fonts-lmodern \
     poppler-utils \
     fontconfig \
     ghostscript \

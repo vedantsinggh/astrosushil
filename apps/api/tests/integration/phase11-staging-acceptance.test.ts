@@ -26,6 +26,7 @@ import {
 
 describe('Phase 11: Staging Deployment and Acceptance Verification Suite', () => {
   let app: FastifyInstance;
+  let previousReportSendDelayHours: string | undefined;
 
   // Staging environment parameters
   const stagingKeySecret = 'test_staging_secret_key_abcdef123456';
@@ -40,6 +41,8 @@ describe('Phase 11: Staging Deployment and Acceptance Verification Suite', () =>
   let birthProfilePartner: any;
 
   beforeAll(async () => {
+    previousReportSendDelayHours = process.env.REPORT_SEND_DELAY_HOURS;
+    process.env.REPORT_SEND_DELAY_HOURS = '0';
     // 1. Configure staging environment variables
     process.env.NODE_ENV = 'test';
     process.env.RAZORPAY_KEY_ID = 'rzp_test_staging_001';
@@ -135,6 +138,11 @@ describe('Phase 11: Staging Deployment and Acceptance Verification Suite', () =>
     await prisma.order.deleteMany({ where: { user: { email: { in: testEmails } } } });
     await prisma.birthProfile.deleteMany({ where: { user: { email: { in: testEmails } } } });
     await prisma.user.deleteMany({ where: { email: { in: testEmails } } });
+    if (previousReportSendDelayHours === undefined) {
+      delete process.env.REPORT_SEND_DELAY_HOURS;
+    } else {
+      process.env.REPORT_SEND_DELAY_HOURS = previousReportSendDelayHours;
+    }
     await app.close();
   });
 

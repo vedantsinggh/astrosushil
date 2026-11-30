@@ -32,7 +32,7 @@ import { normalizePhoneNumber } from '../utils/phone';
 import { WEBSITE_REPORT_PRODUCTS } from '../modules/web-astrology/web-reports.service';
 import { COMMERCE_CATALOG } from '../modules/commerce/commerce.catalog';
 import { backfillAccountNamesAndSelf } from '../modules/birth-profiles/account-identity';
-import { fileKey, fileUrl, personName } from './migration-values';
+import { fileKey, fileRef, fileUrl, personName } from './migration-values';
 
 /**
  * Idempotent MongoDB -> PostgreSQL migration script.
@@ -337,6 +337,17 @@ async function main() {
     }
   }
 
+  // Digital asset resolution pre-check (AWS_STORAGE_BUCKET_NAME + AWS_S3_REGION_NAME + STORAGE_LEGACY_AWS_BUCKETS)
+  const awsBucketSet = Boolean(process.env.AWS_STORAGE_BUCKET_NAME && process.env.AWS_S3_REGION_NAME);
+  let downloadsTotal = 0;
+  let downloadsResolved = 0;
+  for (const d of downloads) {
+    const raw = fileRef(d.file);
+    if (!raw) continue;
+    downloadsTotal++;
+    if (storageService.resolveKey(raw)) downloadsResolved++;
+  }
+
   console.log('Pre-flight summary:');
   console.log(`  Roles: ${roles.length}, Admins: ${admins.length}, Customers: ${users.length}`);
   console.log(`  S3 email overlaps (merged into staff account): ${mergedCustomerIds.size}`);
@@ -345,8 +356,18 @@ async function main() {
   console.log(`  Orders: ${orders.length}, ReportOrders: ${reportOrders.length}, Bookings: ${bookings.length}`);
   console.log(`  Transactions: ${transactions.length}, InvoiceCounters: ${invoiceCounters.length}`);
   console.log(`  Consultations: ${consultations.length}, Schedules: ${schedules.length}, Availabilities: ${availabilities.length}`);
+  console.log(`  Downloads: ${downloads.length} (${downloadsResolved}/${downloadsTotal} resolved to S3 keys; AWS bucket env configured: ${awsBucketSet ? 'yes' : 'NO'})`);
+
+  if (downloadsTotal > 0 && downloadsResolved === 0) {
+    anomalies.push(`downloads: 0/${downloadsTotal} digital asset URLs resolved to storage keys (check AWS_STORAGE_BUCKET_NAME, AWS_S3_REGION_NAME, STORAGE_LEGACY_AWS_BUCKETS)`);
+  }
 
   if (dryRun) {
+    if (anomalies.length > 0) {
+      console.log(`\nPre-flight anomalies (${anomalies.length}):`);
+      for (const a of anomalies.slice(0, 25)) console.log(`  - ${a}`);
+      if (anomalies.length > 25) console.log(`  ... and ${anomalies.length - 25} more`);
+    }
     console.log('\nDry run complete. Re-run with --apply to write to PostgreSQL.');
     return;
   }
@@ -838,11 +859,24 @@ async function main() {
       const pricePaise = toPaise(prod.priceWithGst ?? prod.price ?? prod.mrp);
       const slug = String(prod.slug ?? legacyId);
       const catalogId = `shop-${slug}`;
+      const productDownloadKey = storageService.resolveKey(fileRef(prod.downloadableFile));
       const existingProd = await prisma.product.findFirst({
         where: { OR: [{ legacyId }, { slug }, { catalogId }] },
       });
+      const existingMeta =
+        existingProd?.metadata && typeof existingProd.metadata === 'object' && !Array.isArray(existingProd.metadata)
+          ? (existingProd.metadata as Record<string, unknown>)
+          : {};
       const row = existingProd
-        ? await prisma.product.update({ where: { id: existingProd.id }, data: { legacyId } })
+        ? await prisma.product.update({
+            where: { id: existingProd.id },
+            data: {
+              legacyId,
+              ...(productDownloadKey && !existingMeta.digitalAssetKey
+                ? { metadata: { ...existingMeta, digitalAssetKey: productDownloadKey } as Prisma.InputJsonValue }
+                : {}),
+            },
+          })
         : await prisma.product.create({
             data: {
               legacyId,
@@ -862,6 +896,7 @@ async function main() {
               thumbnailUrl: prod.thumbnail ? String(prod.thumbnail) : null,
               imageUrl: prod.thumbnail ? String(prod.thumbnail) : null,
               galleryImages: prod.images ?? [],
+              ...(productDownloadKey ? { metadata: { digitalAssetKey: productDownloadKey } } : {}),
               stock: clampInt4(prod.stock, 0),
               sku: prod.sku ? String(prod.sku) : null,
               hasVariants: Boolean(prod.hasVariants),
@@ -884,6 +919,7 @@ async function main() {
         for (const v of prod.variants) {
           const vLegacyId = String(v._id ?? `${legacyId}:${v.sku ?? v.name}`);
           const code = v.sku ? String(v.sku) : null;
+          const variantDownloadKey = storageService.resolveKey(fileRef(v.downloadableFile));
           const existingVar = await prisma.productVariant.findFirst({
             where: code
               ? { OR: [{ legacyId: vLegacyId }, { productId: row.id, code }] }
@@ -900,10 +936,17 @@ async function main() {
                 mrp: v.mrp != null ? toPaise(v.mrp) : toPaise(v.price ?? prod.price),
                 price: toPaise(v.priceWithGst ?? v.price ?? prod.price),
                 stock: clampInt4(v.stock, 0),
+                downloadKey: variantDownloadKey,
               },
             });
             mongoVariantToPgId.set(vLegacyId, createdVariant.id);
           } else {
+            if (variantDownloadKey && !existingVar.downloadKey) {
+              await prisma.productVariant.update({
+                where: { id: existingVar.id },
+                data: { downloadKey: variantDownloadKey },
+              });
+            }
             mongoVariantToPgId.set(vLegacyId, existingVar.id);
           }
         }
@@ -1211,6 +1254,10 @@ async function main() {
       const sourceOrder = orders.find((o) => String(o._id) === String(d.order));
       const itemIndex = (Array.isArray(sourceOrder?.items) ? sourceOrder.items : []).findIndex((item: AnyDoc) =>
         String(item.product) === String(d.product) && (!d.variantId || String(item.variantId) === String(d.variantId)));
+      const resolvedAssetKey = storageService.resolveKey(fileRef(d.file));
+      if (d.file && !resolvedAssetKey) {
+        anomalies.push(`download ${legacyId}: digital asset URL/key could not be resolved into storage key`);
+      }
       await prisma.digitalProductEntitlement.upsert({
         where: { legacyId },
         create: {
@@ -1222,14 +1269,14 @@ async function main() {
           downloadCount: Number(d.totalDownloads ?? 0),
           variantId: d.variantId ? mongoVariantToPgId.get(String(d.variantId)) ?? null : null,
           orderItemId: itemIndex >= 0 ? deterministicUuid(`order-item:${String(d.order)}:${itemIndex}`) : null,
-          assetKey: storageService.resolveKey(d.file),
+          assetKey: resolvedAssetKey,
           assetName: d.variantName ? String(d.variantName) : d.productName ? String(d.productName) : null,
           grantedAt: toDate(d.createdAt),
           createdAt: toDate(d.createdAt),
         },
         update: {
           variantId: d.variantId ? mongoVariantToPgId.get(String(d.variantId)) ?? null : null,
-          assetKey: storageService.resolveKey(d.file),
+          ...(resolvedAssetKey ? { assetKey: resolvedAssetKey } : {}),
           assetName: d.variantName ? String(d.variantName) : d.productName ? String(d.productName) : null,
           downloadCount: Number(d.totalDownloads ?? 0), grantedAt: toDate(d.createdAt),
         },

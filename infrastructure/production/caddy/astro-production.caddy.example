@@ -1,0 +1,86 @@
+# =============================================================================
+# Astro Sushil PRODUCTION site blocks for Docker Caddy (astrosushil-staging-caddy).
+#
+# Merged safely into the active mounted Caddyfile (e.g. /opt/astrosushil/staging/Caddyfile)
+# by deploy-production.sh using scripts/lib/caddyfile_manager.py.
+#
+# Placeholders replaced by deploy-production.sh:
+#   __PROD_DOMAIN__            e.g. astrosushil.com
+#   __PROD_ADMIN_DOMAIN__      e.g. admin.astrosushil.com
+#   __PROD_API_DOMAIN__        e.g. api.astrosushil.com or backend.astrosushil.com
+#   __PROD_WEBSITE_UPSTREAM__  e.g. prod-website:80 (bridge) or 127.0.0.1:28080 (host)
+#   __PROD_ADMIN_UPSTREAM__    e.g. prod-admin:3000 (bridge) or 127.0.0.1:28081 (host)
+#   __PROD_API_UPSTREAM__      e.g. prod-api:3000 (bridge) or 127.0.0.1:28082 (host)
+# =============================================================================
+
+(astro_prod_security_headers) {
+	encode gzip zstd
+	header {
+		X-Content-Type-Options "nosniff"
+		Referrer-Policy "strict-origin-when-cross-origin"
+		Strict-Transport-Security "max-age=63072000; includeSubDomains; preload"
+		-Server
+	}
+}
+
+(astro_prod_api_proxy) {
+	request_body {
+		# API multipart upload ceiling is 50 MiB; allow 55 MB headroom.
+		max_size 55MB
+	}
+	reverse_proxy __PROD_API_UPSTREAM__ {
+		header_up X-Forwarded-Proto https
+		transport http {
+			dial_timeout 10s
+			# Invoice ZIP exports, GST CSVs, and on-demand PDF streaming can run up to 300s.
+			response_header_timeout 300s
+		}
+	}
+}
+
+# 1. Public Customer Website (React + Vite SPA)
+__PROD_DOMAIN__, www.__PROD_DOMAIN__ {
+	import astro_prod_security_headers
+	header X-Frame-Options "SAMEORIGIN"
+
+	handle /api/* {
+		import astro_prod_api_proxy
+	}
+
+	handle {
+		reverse_proxy __PROD_WEBSITE_UPSTREAM__ {
+			header_up X-Forwarded-Proto https
+			transport http {
+				dial_timeout 10s
+				response_header_timeout 60s
+			}
+		}
+	}
+}
+
+# 2. Staff Admin Portal (Next.js App Router)
+__PROD_ADMIN_DOMAIN__ {
+	import astro_prod_security_headers
+	header X-Frame-Options "SAMEORIGIN"
+
+	handle /api/* {
+		import astro_prod_api_proxy
+	}
+
+	handle {
+		reverse_proxy __PROD_ADMIN_UPSTREAM__ {
+			header_up X-Forwarded-Proto https
+			transport http {
+				dial_timeout 10s
+				response_header_timeout 60s
+			}
+		}
+	}
+}
+
+# 3. Dedicated API Origin (Website CORS, Admin CORS, Mobile App, Razorpay & WhatsApp Webhooks)
+__PROD_API_DOMAIN__ {
+	import astro_prod_security_headers
+	header X-Frame-Options "DENY"
+	import astro_prod_api_proxy
+}

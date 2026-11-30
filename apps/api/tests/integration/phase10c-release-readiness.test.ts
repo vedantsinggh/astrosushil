@@ -20,6 +20,7 @@ import { stubPlatformGeneration } from '../helpers/platform-report-stub';
 
 describe('Phase 10C: End-to-End Release Readiness Audit', () => {
   let app: FastifyInstance;
+  let previousReportSendDelayHours: string | undefined;
 
   const testKeySecret = 'test_webhook_and_checkout_secret_phase10c';
   let customerA: any;
@@ -30,6 +31,8 @@ describe('Phase 10C: End-to-End Release Readiness Audit', () => {
   let partnerProfile: any;
 
   beforeAll(async () => {
+    previousReportSendDelayHours = process.env.REPORT_SEND_DELAY_HOURS;
+    process.env.REPORT_SEND_DELAY_HOURS = '0';
     process.env.RAZORPAY_KEY_SECRET = testKeySecret;
     process.env.RAZORPAY_WEBHOOK_SECRET = testKeySecret;
     process.env.LLM_PROVIDER = 'mock';
@@ -115,6 +118,11 @@ describe('Phase 10C: End-to-End Release Readiness Audit', () => {
     await prisma.order.deleteMany({ where: { user: { email: { in: testEmails } } } });
     await prisma.birthProfile.deleteMany({ where: { user: { email: { in: testEmails } } } });
     await prisma.user.deleteMany({ where: { email: { in: testEmails } } });
+    if (previousReportSendDelayHours === undefined) {
+      delete process.env.REPORT_SEND_DELAY_HOURS;
+    } else {
+      process.env.REPORT_SEND_DELAY_HOURS = previousReportSendDelayHours;
+    }
     await app.close();
   });
 

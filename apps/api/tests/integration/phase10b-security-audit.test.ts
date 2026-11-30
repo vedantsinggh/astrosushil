@@ -20,6 +20,7 @@ import {
 
 describe('Phase 10B: Payment, Fulfillment and Customer Access Security Audit', () => {
   let app: FastifyInstance;
+  let previousReportSendDelayHours: string | undefined;
 
   const testKeySecret = 'test_webhook_and_checkout_secret_phase10b';
   let customerA: any;
@@ -30,6 +31,8 @@ describe('Phase 10B: Payment, Fulfillment and Customer Access Security Audit', (
   let birthProfileB: any;
 
   beforeAll(async () => {
+    previousReportSendDelayHours = process.env.REPORT_SEND_DELAY_HOURS;
+    process.env.REPORT_SEND_DELAY_HOURS = '0';
     process.env.RAZORPAY_KEY_SECRET = testKeySecret;
     process.env.RAZORPAY_WEBHOOK_SECRET = testKeySecret;
 
@@ -112,6 +115,11 @@ describe('Phase 10B: Payment, Fulfillment and Customer Access Security Audit', (
     await prisma.order.deleteMany({ where: { user: { email: { in: testEmails } } } });
     await prisma.birthProfile.deleteMany({ where: { userId: { in: [customerA.id, customerB.id] } } });
     await prisma.user.deleteMany({ where: { email: { in: testEmails } } });
+    if (previousReportSendDelayHours === undefined) {
+      delete process.env.REPORT_SEND_DELAY_HOURS;
+    } else {
+      process.env.REPORT_SEND_DELAY_HOURS = previousReportSendDelayHours;
+    }
     await app.close();
   });
 
