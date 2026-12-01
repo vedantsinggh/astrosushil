@@ -8,7 +8,7 @@
 # Never prints secret values.
 #
 # Usage:
-#   sudo ./scripts/production-preflight.sh [--min-ram-gib 4] [--min-disk-gib 20]
+#   sudo ./scripts/production-preflight.sh [--min-ram-gib 4] [--min-disk-gib 20] [--skip-writer-inspect]
 #
 # Exit codes: 0 = PASS, 1 = FAIL, 2 = WARN only.
 # =============================================================================
@@ -22,6 +22,7 @@ MIN_RAM_GIB=4
 REC_RAM_GIB=8
 MIN_DISK_GIB=20
 REC_DISK_GIB=40
+SKIP_WRITER_INSPECT=0
 
 while (($#)); do
   case "$1" in
@@ -29,6 +30,7 @@ while (($#)); do
     --rec-ram-gib) REC_RAM_GIB="${2:?}"; shift 2 ;;
     --min-disk-gib) MIN_DISK_GIB="${2:?}"; shift 2 ;;
     --rec-disk-gib) REC_DISK_GIB="${2:?}"; shift 2 ;;
+    --skip-writer-inspect) SKIP_WRITER_INSPECT=1; shift ;;
     -h|--help) print_script_help "$0"; exit 0 ;;
     *) die "Unknown option: $1 (see --help)" ;;
   esac
@@ -122,17 +124,21 @@ if command -v docker >/dev/null 2>&1 && docker info >/dev/null 2>&1; then
     fail "Docker Caddy container '$CADDY_CONTAINER' not found (override with CADDY_CONTAINER=...)"
   fi
 
-  info "Classified Docker container inventory:"
-  python3 "$SCRIPT_DIR/lib/vps_inspect.py" | sed 's/^/  /'
-  if WRITERS="$(python3 "$SCRIPT_DIR/lib/vps_inspect.py" --mongo-writers)"; then
-    if [[ -n "$WRITERS" ]]; then
-      warn "Active containers capable of MongoDB/BullMQ writes (must be frozen before final Mongo dump):"
-      printf '%s\n' "$WRITERS" | sed 's/^/  /'
-    else
-      pass "No active legacy MongoDB-writer containers running"
-    fi
+  if (( SKIP_WRITER_INSPECT == 1 )); then
+    info "Skipping legacy MongoDB-writer inspection (--skip-writer-inspect)"
   else
-    fail "Failed to inspect active MongoDB/BullMQ writer containers"
+    info "Classified Docker container inventory:"
+    python3 "$SCRIPT_DIR/lib/vps_inspect.py" | sed 's/^/  /'
+    if WRITERS="$(python3 "$SCRIPT_DIR/lib/vps_inspect.py" --mongo-writers)"; then
+      if [[ -n "$WRITERS" ]]; then
+        warn "Active containers capable of MongoDB/BullMQ writes (must be frozen before final Mongo dump):"
+        printf '%s\n' "$WRITERS" | sed 's/^/  /'
+      else
+        pass "No active legacy MongoDB-writer containers running"
+      fi
+    else
+      fail "Failed to inspect active MongoDB/BullMQ writer containers"
+    fi
   fi
 else
   fail "Docker daemon not reachable"

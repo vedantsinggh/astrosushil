@@ -59,6 +59,40 @@ validate_production_env
 
 install -d -m 700 "$PROD_DATA_DIR" "$PROD_PG_BACKUP_DIR" "$PROD_MONGO_BACKUP_DIR" "$PROD_LOG_DIR" "$PROD_ROLLBACK_DIR"
 
+MIGRATION_STATE_ACTIVE=0
+MIGRATION_STARTED_TS=""
+MIGRATION_BACKUP_PATH=""
+
+_on_migration_exit() {
+  local rc=$?
+  if (( rc != 0 && MIGRATION_STATE_ACTIVE == 1 )); then
+    local fail_ts
+    fail_ts="$(date -u +%Y%m%dT%H%M%SZ)"
+    umask 077
+    cat >"$MIGRATION_STATE_FILE" <<EOF
+MIGRATION_STATUS=FAILED
+STARTED_AT=${MIGRATION_STARTED_TS:-unknown}
+FAILED_AT=$fail_ts
+EXIT_CODE=$rc
+MONGO_BACKUP_DIR=${MIGRATION_BACKUP_PATH:-unknown}
+EOF
+    chmod 600 "$MIGRATION_STATE_FILE" || true
+    log_error "Migration failed (exit=$rc); marked $MIGRATION_STATE_FILE as MIGRATION_STATUS=FAILED (never COMPLETED)."
+  fi
+}
+trap _on_migration_exit EXIT
+
+verify_no_active_mongo_writers() {
+  local context="$1" remaining
+  remaining="$(python3 "$SCRIPT_DIR/lib/vps_inspect.py" --mongo-writers)" \
+    || die "Writer verification failed during: $context"
+  if [[ -n "$remaining" ]]; then
+    log_error "One or more MongoDB-writer containers are running ($context):"
+    printf '%s\n' "$remaining" >&2
+    die "Refusing to proceed while active MongoDB writers remain running."
+  fi
+}
+
 # 1. Check migration-state marker
 if [[ -f "$MIGRATION_STATE_FILE" ]]; then
   CUR_STATUS="$(env_file_get "$MIGRATION_STATE_FILE" MIGRATION_STATUS || true)"
@@ -70,8 +104,8 @@ if [[ -f "$MIGRATION_STATE_FILE" ]]; then
       log_warn "Migration marker is already COMPLETED. Running in explicit --recovery-mode."
       confirm_phrase "RECOVER MIGRATED PRODUCTION DB"
     fi
-  elif [[ "$CUR_STATUS" == "IN_PROGRESS" && "$RESUME_MODE" == "0" && "$DRY_RUN" == "0" && "$BACKUP_ONLY" == "0" ]]; then
-    log_warn "Previous migration state is IN_PROGRESS. Re-run with --resume to continue safely."
+  elif [[ ( "$CUR_STATUS" == "IN_PROGRESS" || "$CUR_STATUS" == "FAILED" ) && "$RESUME_MODE" == "0" && "$DRY_RUN" == "0" && "$BACKUP_ONLY" == "0" ]]; then
+    log_warn "Previous migration state is $CUR_STATUS. Re-run with --resume to continue safely."
     confirm_yes "Continue resuming incomplete migration?" || exit 1
   fi
 fi
@@ -105,24 +139,37 @@ else
       touch "$FROZEN_LEGACY_LIST" "$PROD_ROLLBACK_DIR/frozen-legacy-containers.log"
       chmod 600 "$FROZEN_LEGACY_LIST" "$PROD_ROLLBACK_DIR/frozen-legacy-containers.log"
       FREEZE_TS="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+      FREEZE_FAILS=0
+      FROZEN_TARGETS=()
       while IFS=$'\t' read -r cname rest; do
         [[ -n "$cname" ]] || continue
-        log_info "Stopping legacy MongoDB-capable container (preserved for rollback): $cname"
-        docker stop "$cname" >/dev/null
+        # Record container BEFORE stopping so partial failures or interruption cannot lose rollback info.
         if ! grep -Fxq "$cname" "$FROZEN_LEGACY_LIST"; then
           printf '%s\n' "$cname" >>"$FROZEN_LEGACY_LIST"
         fi
-        printf '%s\t%s\t%s\n' "$FREEZE_TS" "$cname" "$rest" >>"$PROD_ROLLBACK_DIR/frozen-legacy-containers.log"
+        printf '%s\tATTEMPT_STOP\t%s\t%s\n' "$FREEZE_TS" "$cname" "$rest" >>"$PROD_ROLLBACK_DIR/frozen-legacy-containers.log"
+        FROZEN_TARGETS+=("$cname")
+
+        log_info "Stopping legacy MongoDB-capable container (preserved for rollback): $cname"
+        if docker stop "$cname" >/dev/null; then
+          printf '%s\tSTOPPED\t%s\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$cname" >>"$PROD_ROLLBACK_DIR/frozen-legacy-containers.log"
+        else
+          log_error "Failed to stop legacy MongoDB writer container: $cname"
+          printf '%s\tSTOP_FAILED\t%s\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$cname" >>"$PROD_ROLLBACK_DIR/frozen-legacy-containers.log"
+          FREEZE_FAILS=$((FREEZE_FAILS + 1))
+        fi
       done <<<"$ACTIVE_WRITERS"
 
-      REMAINING_WRITERS="$(python3 "$SCRIPT_DIR/lib/vps_inspect.py" --mongo-writers)" \
-        || die "Post-freeze writer verification failed."
-      if [[ -n "$REMAINING_WRITERS" ]]; then
-        log_error "One or more MongoDB-writer containers are STILL running after freeze (check restart policy):"
-        printf '%s\n' "$REMAINING_WRITERS" >&2
-        die "Refusing final MongoDB export while active writers remain running."
-      fi
-      log_ok "All active MongoDB-writer containers stopped and recorded in $FROZEN_LEGACY_LIST"
+      (( FREEZE_FAILS == 0 )) || die "$FREEZE_FAILS legacy writer container(s) failed to stop cleanly. Stopped names remain recorded in $FROZEN_LEGACY_LIST for rollback."
+
+      for cname in "${FROZEN_TARGETS[@]}"; do
+        cstate="$(docker inspect --format '{{.State.Running}}:{{.State.Status}}' "$cname" 2>/dev/null || echo 'true:unknown')"
+        [[ "$cstate" == false:* && "$cstate" != *:restarting ]] \
+          || die "Container '$cname' is still active ($cstate) after docker stop; refusing final MongoDB dump."
+      done
+
+      verify_no_active_mongo_writers "post-freeze check"
+      log_ok "All active MongoDB-writer containers stopped, verified, and recorded in $FROZEN_LEGACY_LIST"
     else
       die "Cannot run final MongoDB export while active writers remain running."
     fi
@@ -141,10 +188,10 @@ if [[ -z "$(docker images -q "astro-prod-api:$(env_file_get "$PROD_ENV_DIR/build
   prod_compose build prod-api
 fi
 
-# 5. Pre-migration PostgreSQL backup
+# 5. Pre-migration PostgreSQL backup (never prunes existing backups)
 if (( DRY_RUN == 0 )); then
   log_step "Taking pre-migration PostgreSQL backup"
-  "$SCRIPT_DIR/backup-postgres.sh" --label pre-migration
+  "$SCRIPT_DIR/backup-postgres.sh" --label pre-migration --keep 0
 fi
 
 # 6. Apply Prisma migrations
@@ -158,6 +205,9 @@ if (( SKIP_DUMP == 1 )); then
   [[ "$BACKUP_DIR" == "$PROD_MONGO_BACKUP_DIR"* ]] || die "--backup-dir must live inside $PROD_MONGO_BACKUP_DIR"
   HOST_JSON_DIR="$BACKUP_DIR"
 else
+  if (( DRY_RUN == 0 && BACKUP_ONLY == 0 )); then
+    verify_no_active_mongo_writers "pre-final-dump check"
+  fi
   EXPORT_BASE="$PROD_MONGO_BACKUP_DIR/$TS"
   HOST_JSON_DIR="$EXPORT_BASE/json"
   HOST_EJSON_DIR="$EXPORT_BASE/ejson"
@@ -212,6 +262,9 @@ fi
 log_warn "Next step imports data from $HOST_JSON_DIR into production PostgreSQL (idempotent upserts; MongoDB & S3 are NOT modified)."
 confirm_phrase "MIGRATE PRODUCTION FROM MONGO"
 
+MIGRATION_STARTED_TS="$TS"
+MIGRATION_BACKUP_PATH="$HOST_JSON_DIR"
+MIGRATION_STATE_ACTIVE=1
 umask 077
 cat >"$MIGRATION_STATE_FILE" <<EOF
 MIGRATION_STATUS=IN_PROGRESS
@@ -278,7 +331,8 @@ prod_compose exec -T prod-postgres psql -U "$PG_USER" -d "$PG_DB" -c "
   ORDER BY 1, 2;
 "
 
-# 15. Persist completion state marker
+# 15. Persist completion state marker (unreachable on any failure above)
+MIGRATION_STATE_ACTIVE=0
 DONE_TS="$(date -u +%Y%m%dT%H%M%SZ)"
 cat >"$MIGRATION_STATE_FILE" <<EOF
 MIGRATION_STATUS=COMPLETED

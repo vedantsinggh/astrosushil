@@ -59,40 +59,66 @@ Fill every `__SET_ME__` placeholder in those three files (see [PRODUCTION_ENV_CH
 
 ---
 
-## 4. First-Launch Procedure
+## 4. Staged First-Launch Procedure
 
-1. **Read-Only Preflight & Dry-Run (inspects `astrosushil-staging-caddy`, `/opt/astrosushil/staging/Caddyfile`, `.Config.Env`, mounted env files, and all potential legacy MongoDB writers):**
-   ```bash
-   sudo ./scripts/deploy-production.sh --preflight
-   sudo ./scripts/deploy-production.sh --dry-run
-   ```
-2. **Dry-Run MongoDB Export Check (safe before maintenance window):**
-   ```bash
-   sudo ./scripts/migrate-production-from-mongo.sh --dry-run
-   ```
-3. **Maintenance Freeze & Guarded Migration (`--migrate-only`):**
-   - `migrate-production-from-mongo.sh` inspects all running containers via `scripts/lib/vps_inspect.py` (checking `.Config.Env`, mounted env files such as `/var/env/astrosushil-staging/backend.env -> /app/.env`, in-container `.env*`, and active `node src/server.js` / worker processes across `astrosushil-category-final`, `astrosushil-staging-backend`, `astrosushil-staging-backend-before-update`, and `astrosushil-staging-backend-before-invoice-0a9d5e7`) and stops every potential writer after explicit confirmation (`FREEZE LEGACY MONGO WRITERS`), recording their names in `/opt/astro-sushil/production/rollback/frozen-legacy-containers.list` without deleting them.
-   ```bash
-   sudo ./scripts/deploy-production.sh --migrate-only
-   ```
-4. **Deploy New Production Stack & Update Docker Caddy:**
-   ```bash
-   sudo ./scripts/deploy-production.sh --deploy
-   ```
-   - Starts `prod-postgres`, `prod-redis`, `prod-api`, `prod-worker`, `prod-website`, `prod-admin`.
-   - Connects `astrosushil-staging-caddy` to `astro_production_prod_edge` (when in bridge mode).
-   - Backs up `/opt/astrosushil/staging/Caddyfile` to `/opt/astro-sushil/production/rollback/Caddyfile.pre-prod`.
-   - Replaces **only** the Astro Sushil production blocks (`astrosushil.com`, `www.astrosushil.com`, `admin.astrosushil.com`, `PROD_API_DOMAIN`), validates the candidate inside `astrosushil-staging-caddy` (`caddy validate`) BEFORE touching the live file, and runs `caddy reload` gracefully.
-5. **Complete Post-Cutover Super Admin Checklist:**
-   - Initialize `INV-AS/<n>` invoice counter in Admin → Invoices.
-   - Verify Razorpay Live webhook URL (`https://<PROD_API_DOMAIN>/api/v1/webhooks/razorpay`).
-   - Verify OTP login, Admin login, Free Kundli, Match-Making, historical report presigned download, and digital product presigned download.
-   - *(Optional)* After API is live on `PROD_API_DOMAIN`, rebuild `prod-website` once so `vite-plugin-sitemap` populates dynamic blog/product/report routes into `sitemap.xml`:
-     ```bash
-     sudo PROD_ROOT=/opt/astro-sushil/production docker compose --project-name astro_production \
-       --env-file /opt/astro-sushil/production/env/build.env -f docker-compose.production.yml \
-       up -d --build prod-website
-     ```
+Before Stage 1, you may optionally inspect host readiness read-only:
+```bash
+sudo ./scripts/deploy-production.sh --preflight
+sudo ./scripts/deploy-production.sh --dry-run
+```
+
+### Stage 1: Safe Production Preparation (`--prepare`)
+```bash
+sudo ./scripts/deploy-production.sh --prepare
+```
+- Runs production preflight (with `--skip-writer-inspect`) and environment validation (`build.env`, `postgres.env`, `api.env`).
+- Builds `prod-api`, `prod-admin`, and `prod-website` images (unless `--skip-build`).
+- Starts **only** `prod-postgres` and `prod-redis`, waits for both health checks, runs `prisma migrate deploy` via `prod-migrate`, and verifies PostgreSQL connectivity, schema state, and Redis `PING`.
+- Does **not** start `prod-api`, `prod-worker`, `prod-admin`, or `prod-website`.
+- Does **not** attach `astrosushil-staging-caddy` to `prod_edge` or touch `/opt/astrosushil/staging/Caddyfile`.
+- Does **not** inspect, freeze, or stop legacy MongoDB writers, and does **not** run MongoDB migration.
+
+### Stage 2: Privately Verify PostgreSQL and Redis
+```bash
+sudo PROD_ROOT=/opt/astro-sushil/production docker compose --project-name astro_production \
+  --env-file /opt/astro-sushil/production/env/build.env -f docker-compose.production.yml ps
+sudo PROD_ROOT=/opt/astro-sushil/production docker compose --project-name astro_production \
+  --env-file /opt/astro-sushil/production/env/build.env -f docker-compose.production.yml \
+  exec -T prod-redis redis-cli ping
+```
+- Confirm `prod-postgres` and `prod-redis` are `healthy` and no application containers or Caddy routes changed.
+- *(Optional pre-freeze dry run)* Take a read-only MongoDB dry-run check before stopping writers:
+  ```bash
+  sudo ./scripts/migrate-production-from-mongo.sh --dry-run
+  ```
+
+### Stage 3: Backups and Guarded MongoDB Migration
+```bash
+sudo ./scripts/migrate-production-from-mongo.sh
+# OR:
+sudo ./scripts/deploy-production.sh --migrate-only --skip-build
+```
+- Inspects all running containers via `scripts/lib/vps_inspect.py` (checking `.Config.Env`, mounted env files such as `/var/env/astrosushil-staging/backend.env -> /app/.env`, in-container `.env*`, and active `node src/server.js` / worker processes across `astrosushil-category-final`, `astrosushil-staging-backend`, `astrosushil-staging-backend-before-update`, and `astrosushil-staging-backend-before-invoice-0a9d5e7`).
+- After explicit confirmation (`FREEZE LEGACY MONGO WRITERS`), records each container **before** stopping it into `/opt/astro-sushil/production/rollback/frozen-legacy-containers.list`, stops every writer, and verifies zero active writers remain both post-freeze and immediately before the final MongoDB dump.
+- Takes a verified PostgreSQL pre-migration backup via `scripts/backup-postgres.sh --label pre-migration --keep 0` (verified with `pg_restore --list` and `sha256sum -c`; never deletes older backups unless `--keep N` is explicitly requested).
+- Exports MongoDB read-only, runs dry-run & confirmed import (`MIGRATE PRODUCTION FROM MONGO`), runs reconciliation, report key backfill, and `verify-database.sql`, and marks `MIGRATION_STATUS=COMPLETED` **only** if every gate passes.
+
+### Stage 4 & Stage 5: Start Application Services, Verify Health, and Confirmed Caddy Cutover
+```bash
+sudo ./scripts/deploy-production.sh --deploy --skip-build
+```
+- **Stage 4 (Application Startup & Loopback Verification):** Starts `prod-api`, `prod-worker`, `prod-website`, and `prod-admin`, waits for health checks, and verifies loopback endpoints (`/health`, `/ready`, website `127.0.0.1:28080`, admin `127.0.0.1:28081`) while public Caddy routing is still untouched.
+- **Stage 5 (Explicitly Confirmed Caddy Cutover):** Connects `astrosushil-staging-caddy` to `astro_production_prod_edge` (in bridge mode), renders and validates the candidate `/opt/astrosushil/staging/Caddyfile` inside `astrosushil-staging-caddy`, prompts explicitly before backing up to `/opt/astro-sushil/production/rollback/Caddyfile.pre-prod` and applying the block update, and reloads Caddy gracefully.
+- *(Post-Cutover Human Checklist)*
+  - Initialize `INV-AS/<n>` invoice counter in Admin → Invoices.
+  - Verify Razorpay Live webhook URL (`https://<PROD_API_DOMAIN>/api/v1/webhooks/razorpay`).
+  - Verify OTP login, Admin login, Free Kundli, Match-Making, historical report presigned download, and digital product presigned download.
+  - *(Optional)* Rebuild `prod-website` once after API DNS is live so `vite-plugin-sitemap` populates dynamic blog/product/report routes into `sitemap.xml`:
+    ```bash
+    sudo PROD_ROOT=/opt/astro-sushil/production docker compose --project-name astro_production \
+      --env-file /opt/astro-sushil/production/env/build.env -f docker-compose.production.yml \
+      up -d --build prod-website
+    ```
 
 ---
 
