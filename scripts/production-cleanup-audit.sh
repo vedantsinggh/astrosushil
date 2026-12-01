@@ -84,10 +84,11 @@ if inv.get("docker_available"):
     ]
     for c in inv.get("containers", []):
         cat = c["category"]
+        env_src = ",".join(c.get("env_sources") or []) or "none"
         lines.append(
             f"  [{cat}] container={c['name']} status=\"{c['status']}\" image={c['image']} "
             f"http_via_caddy={c['serves_caddy_http']} mongo_writer={c['capable_of_mongo_writes']} "
-            f"mongo_host={c.get('mongo_host') or 'none'} role=\"{c['role']}\""
+            f"mongo_host={c.get('mongo_host') or 'none'} env_sources={env_src} role=\"{c['role']}\""
         )
         if cat == "Confirmed unused":
             unused_containers.append(c["name"])

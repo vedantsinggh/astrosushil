@@ -124,12 +124,15 @@ if command -v docker >/dev/null 2>&1 && docker info >/dev/null 2>&1; then
 
   info "Classified Docker container inventory:"
   python3 "$SCRIPT_DIR/lib/vps_inspect.py" | sed 's/^/  /'
-  WRITERS="$(python3 "$SCRIPT_DIR/lib/vps_inspect.py" --mongo-writers || true)"
-  if [[ -n "$WRITERS" ]]; then
-    warn "Active containers capable of MongoDB/BullMQ writes (must be frozen before final Mongo dump):"
-    printf '%s\n' "$WRITERS" | sed 's/^/  /'
+  if WRITERS="$(python3 "$SCRIPT_DIR/lib/vps_inspect.py" --mongo-writers)"; then
+    if [[ -n "$WRITERS" ]]; then
+      warn "Active containers capable of MongoDB/BullMQ writes (must be frozen before final Mongo dump):"
+      printf '%s\n' "$WRITERS" | sed 's/^/  /'
+    else
+      pass "No active legacy MongoDB-writer containers running"
+    fi
   else
-    pass "No active legacy MongoDB-writer containers running"
+    fail "Failed to inspect active MongoDB/BullMQ writer containers"
   fi
 else
   fail "Docker daemon not reachable"
