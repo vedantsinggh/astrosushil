@@ -16,13 +16,19 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 source "$SCRIPT_DIR/lib/production-common.sh"
 
 LABEL="manual"
-KEEP_COUNT=14
+KEEP_COUNT=0
+KEEP_EXPLICIT=0
 RESTORE_FILE=""
 
 while (($#)); do
   case "$1" in
     --label) LABEL="${2:?--label needs a value}"; shift 2 ;;
-    --keep) KEEP_COUNT="${2:?--keep needs a number}"; shift 2 ;;
+    --keep)
+      KEEP_COUNT="${2:?--keep needs a number}"
+      [[ "$KEEP_COUNT" =~ ^[0-9]+$ ]] || die "--keep must be a non-negative integer (got '$KEEP_COUNT')"
+      KEEP_EXPLICIT=1
+      shift 2
+      ;;
     --restore) RESTORE_FILE="${2:?--restore needs a file path}"; shift 2 ;;
     -h|--help) print_script_help "$0"; exit 0 ;;
     *) die "Unknown option: $1 (see --help)" ;;
@@ -78,13 +84,34 @@ META_FILE="${OUT_FILE}.meta"
 
 log_step "Creating PostgreSQL backup ($OUT_FILE)"
 umask 077
-prod_compose exec -T prod-postgres pg_dump \
+if ! prod_compose exec -T prod-postgres pg_dump \
   --format=custom --compress=6 --no-owner --no-privileges \
-  -U "$PG_USER" -d "$PG_DB" >"$OUT_FILE"
+  -U "$PG_USER" -d "$PG_DB" >"$OUT_FILE"; then
+  rm -f "$OUT_FILE" "$SUM_FILE" "$META_FILE"
+  die "pg_dump failed while creating $OUT_FILE"
+fi
 chmod 600 "$OUT_FILE"
+
+if [[ ! -s "$OUT_FILE" ]]; then
+  rm -f "$OUT_FILE" "$SUM_FILE" "$META_FILE"
+  die "Created backup file is empty (0 bytes): $OUT_FILE"
+fi
+
+log_step "Verifying custom-format dump TOC via pg_restore --list"
+if ! RESTORE_LIST="$(prod_compose exec -T prod-postgres pg_restore --list <"$OUT_FILE")" || [[ -z "${RESTORE_LIST//[[:space:]]/}" ]]; then
+  rm -f "$OUT_FILE" "$SUM_FILE" "$META_FILE"
+  die "pg_restore --list failed or returned an empty TOC for $OUT_FILE; corrupt backup removed."
+fi
+TOC_LINES="$(printf '%s\n' "$RESTORE_LIST" | wc -l | tr -d ' ')"
+log_ok "pg_restore --list verified ($TOC_LINES TOC lines)"
 
 (cd "$PROD_PG_BACKUP_DIR" && sha256sum "$(basename "$OUT_FILE")" >"$(basename "$SUM_FILE")")
 chmod 600 "$SUM_FILE"
+if ! (cd "$PROD_PG_BACKUP_DIR" && sha256sum -c "$(basename "$SUM_FILE")" >/dev/null); then
+  rm -f "$OUT_FILE" "$SUM_FILE" "$META_FILE"
+  die "SHA-256 checksum verification failed for $OUT_FILE"
+fi
+log_ok "SHA-256 checksum verified ($(awk '{print $1}' "$SUM_FILE"))"
 
 PG_VER="$(prod_compose exec -T prod-postgres psql -U "$PG_USER" -d "$PG_DB" -At -c 'SHOW server_version;' 2>/dev/null || echo unknown)"
 ROW_SUMMARY="$(prod_compose exec -T prod-postgres psql -U "$PG_USER" -d "$PG_DB" -At -F '=' -c "
@@ -105,16 +132,21 @@ database=$PG_DB
 postgres_version=$PG_VER
 size_bytes=$(wc -c <"$OUT_FILE" | tr -d ' ')
 sha256=$(awk '{print $1}' "$SUM_FILE")
+sha256_verified=true
+pg_restore_list_verified=true
+pg_restore_toc_lines=$TOC_LINES
 row_counts:
 $ROW_SUMMARY
 EOF
 chmod 600 "$META_FILE"
 
-if [[ "$KEEP_COUNT" =~ ^[0-9]+$ ]] && (( KEEP_COUNT > 0 )); then
+if (( KEEP_EXPLICIT == 1 && KEEP_COUNT > 0 )); then
   mapfile -t old_dumps < <(ls -1t "$PROD_PG_BACKUP_DIR"/astro_prod_*.dump 2>/dev/null | tail -n +"$((KEEP_COUNT + 1))" || true)
   for old in "${old_dumps[@]}"; do
     rm -f "$old" "${old}.sha256" "${old}.meta"
   done
+else
+  log_info "Retaining all existing PostgreSQL backups (pass --keep N explicitly to prune older dumps)"
 fi
 
 log_ok "Backup saved: $OUT_FILE ($(du -h "$OUT_FILE" | cut -f1))"

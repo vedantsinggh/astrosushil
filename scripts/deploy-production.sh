@@ -9,6 +9,7 @@
 # Supports:
 #   --preflight      Inspect VPS, Docker Caddy & legacy containers (read-only)
 #   --dry-run        Validate env/files/Caddy and print planned actions
+#   --prepare        Stage 1: preflight, build images, start Postgres+Redis, apply & verify Prisma schema (no apps, no Mongo migration, no Caddy changes)
 #   --migrate-only   Start DB, build tooling, run guarded MongoDB -> PG migration only
 #   --deploy         Full idempotent production deployment & update
 #   --rollback       Restore previous Caddyfile routing, stop prod stack, restart frozen legacy containers
@@ -35,6 +36,7 @@ while (($#)); do
   case "$1" in
     --preflight) MODE="preflight"; shift ;;
     --dry-run) MODE="dry-run"; shift ;;
+    --prepare) MODE="prepare"; shift ;;
     --migrate-only) MODE="migrate-only"; shift ;;
     --deploy) MODE="deploy"; shift ;;
     --rollback) MODE="rollback"; shift ;;
@@ -45,7 +47,7 @@ while (($#)); do
   esac
 done
 
-[[ -n "$MODE" ]] || die "Specify one action: --preflight | --dry-run | --migrate-only | --deploy | --rollback"
+[[ -n "$MODE" ]] || die "Specify one action: --preflight | --dry-run | --prepare | --migrate-only | --deploy | --rollback"
 
 assert_safe_prod_root
 
@@ -98,10 +100,14 @@ if [[ "$MODE" == "rollback" ]]; then
   exit 0
 fi
 
-# Validate prerequisites & env for dry-run / migrate-only / deploy
+# Validate prerequisites & env for dry-run / prepare / migrate-only / deploy
 require_docker
 require_cmd curl openssl
-"$SCRIPT_DIR/production-preflight.sh" || {
+PREFLIGHT_ARGS=()
+if [[ "$MODE" == "prepare" ]]; then
+  PREFLIGHT_ARGS+=(--skip-writer-inspect)
+fi
+"$SCRIPT_DIR/production-preflight.sh" "${PREFLIGHT_ARGS[@]}" || {
   rc=$?
   (( rc == 2 )) || die "Preflight failed with FAIL checks. Fix them before continuing."
   log_warn "Preflight finished with warnings; continuing."
@@ -116,19 +122,27 @@ W_PORT="$(env_file_get "$BUILD_ENV" PROD_WEBSITE_PORT || echo 28080)"
 A_PORT="$(env_file_get "$BUILD_ENV" PROD_ADMIN_PORT || echo 28081)"
 API_PORT="$(env_file_get "$BUILD_ENV" PROD_API_PORT || echo 28082)"
 
-CADDY_HOST_CFG="$(caddy_inspect_field caddyfile_host_path || true)"
-CADDY_CONT_CFG="$(caddy_inspect_field caddyfile_container_path || echo /etc/caddy/Caddyfile)"
-CADDY_NET_MODE="$(caddy_inspect_field network_mode || true)"
-[[ -n "$CADDY_HOST_CFG" && -f "$CADDY_HOST_CFG" ]] || die "Could not detect active mounted Caddyfile for $CADDY_CONTAINER"
+CADDY_HOST_CFG=""
+CADDY_CONT_CFG="/etc/caddy/Caddyfile"
+CADDY_NET_MODE=""
+UP_WEB=""
+UP_ADMIN=""
+UP_API=""
+if [[ "$MODE" == "dry-run" || "$MODE" == "deploy" ]]; then
+  CADDY_HOST_CFG="$(caddy_inspect_field caddyfile_host_path || true)"
+  CADDY_CONT_CFG="$(caddy_inspect_field caddyfile_container_path || echo /etc/caddy/Caddyfile)"
+  CADDY_NET_MODE="$(caddy_inspect_field network_mode || true)"
+  [[ -n "$CADDY_HOST_CFG" && -f "$CADDY_HOST_CFG" ]] || die "Could not detect active mounted Caddyfile for $CADDY_CONTAINER"
 
-if [[ "$CADDY_NET_MODE" == "host" ]]; then
-  UP_WEB="127.0.0.1:${W_PORT}"
-  UP_ADMIN="127.0.0.1:${A_PORT}"
-  UP_API="127.0.0.1:${API_PORT}"
-else
-  UP_WEB="prod-website:80"
-  UP_ADMIN="prod-admin:3000"
-  UP_API="prod-api:3000"
+  if [[ "$CADDY_NET_MODE" == "host" ]]; then
+    UP_WEB="127.0.0.1:${W_PORT}"
+    UP_ADMIN="127.0.0.1:${A_PORT}"
+    UP_API="127.0.0.1:${API_PORT}"
+  else
+    UP_WEB="prod-website:80"
+    UP_ADMIN="prod-admin:3000"
+    UP_API="prod-api:3000"
+  fi
 fi
 
 MIGRATION_DONE=0
@@ -156,10 +170,11 @@ install -d -m 700 "$PROD_DATA_DIR" "$PROD_PG_BACKUP_DIR" "$PROD_MONGO_BACKUP_DIR
 
 # 1. Build packages / production Docker images
 if (( SKIP_BUILD == 0 )); then
-  log_step "Building production images (prod-api, prod-admin, prod-website)"
   if [[ "$MODE" == "migrate-only" ]]; then
+    log_step "Building production image (prod-api)"
     prod_compose build prod-api
   else
+    log_step "Building production images (prod-api, prod-admin, prod-website)"
     prod_compose build prod-api prod-admin prod-website
   fi
 fi
@@ -173,6 +188,61 @@ wait_prod_service_healthy prod-redis 60
 # 3. Apply Prisma migrations
 log_step "Applying Prisma migrations"
 prod_compose --profile tools run --rm prod-migrate npx prisma migrate deploy --schema prisma/schema.prisma
+
+if [[ "$MODE" == "prepare" ]]; then
+  log_step "Verifying PostgreSQL connectivity, schema state, and Redis readiness"
+  PG_ENV="$PROD_ENV_DIR/postgres.env"
+  PG_USER="$(env_file_get "$PG_ENV" POSTGRES_USER)"
+  PG_DB="$(env_file_get "$PG_ENV" POSTGRES_DB)"
+
+  PG_VER="$(prod_compose exec -T prod-postgres psql -X -v ON_ERROR_STOP=1 -U "$PG_USER" -d "$PG_DB" -At -c "SHOW server_version;")" \
+    || die "PostgreSQL connectivity check failed during --prepare"
+  EXPECTED_MIGRATIONS="$(find "$REPO_ROOT/apps/api/prisma/migrations" -mindepth 2 -maxdepth 2 -name migration.sql | wc -l | tr -d ' ')"
+  SCHEMA_STATS="$(prod_compose exec -T prod-postgres psql -X -v ON_ERROR_STOP=1 -U "$PG_USER" -d "$PG_DB" -At -F '|' -c "
+    SELECT
+      (SELECT count(*) FILTER (WHERE finished_at IS NOT NULL AND rolled_back_at IS NULL) FROM _prisma_migrations),
+      (SELECT count(*) FILTER (WHERE finished_at IS NULL AND rolled_back_at IS NULL) FROM _prisma_migrations),
+      (SELECT count(*) FROM information_schema.tables WHERE table_schema = 'public' AND table_type = 'BASE TABLE');
+  ")" || die "PostgreSQL schema verification query failed during --prepare"
+
+  IFS='|' read -r APPLIED_MIGRATIONS FAILED_MIGRATIONS TABLE_COUNT <<<"$SCHEMA_STATS"
+  (( FAILED_MIGRATIONS == 0 )) || die "Detected $FAILED_MIGRATIONS failed Prisma migration(s) in _prisma_migrations"
+  (( APPLIED_MIGRATIONS == EXPECTED_MIGRATIONS )) || die "Applied Prisma migrations ($APPLIED_MIGRATIONS) != expected ($EXPECTED_MIGRATIONS)"
+  (( TABLE_COUNT > 0 )) || die "No tables found in PostgreSQL public schema after migrate deploy"
+
+  prod_compose --profile tools run --rm prod-migrate npx prisma migrate status --schema prisma/schema.prisma \
+    || die "prisma migrate status failed during --prepare"
+
+  REDIS_PING="$(prod_compose exec -T prod-redis redis-cli ping | tr -d '\r\n')"
+  [[ "$REDIS_PING" == "PONG" ]] || die "Redis ping failed during --prepare (got '$REDIS_PING')"
+
+  RUNNING_SVCS="$(prod_compose ps --services --status running 2>/dev/null | tr '\n' ' ' | sed 's/ *$//')"
+  for app_svc in prod-api prod-worker prod-admin prod-website; do
+    if [[ " $RUNNING_SVCS " == *" $app_svc "* ]]; then
+      die "Unexpected application service '$app_svc' is running after --prepare"
+    fi
+  done
+
+  log_step "Production Preparation Summary (--prepare)"
+  cat <<EOF
+  Status                  : READY FOR STAGE 2 / STAGE 3
+  PostgreSQL              : connected (version=$PG_VER, db=$PG_DB)
+  Prisma Schema           : verified ($APPLIED_MIGRATIONS/$EXPECTED_MIGRATIONS migrations applied, $TABLE_COUNT public tables)
+  Redis                   : connected (PING=$REDIS_PING)
+  Images Prepared         : $([[ $SKIP_BUILD -eq 1 ]] && echo 'reused (--skip-build)' || echo 'prod-api, prod-admin, prod-website')
+  Running Services        : ${RUNNING_SVCS:-prod-postgres prod-redis}
+  Application Services    : NOT started (prod-api, prod-worker, prod-admin, prod-website remain stopped)
+  Public Caddy Routing    : UNTOUCHED (no Caddyfile changes, no prod_edge attachment)
+  Legacy MongoDB Writers  : UNTOUCHED (not inspected, frozen, or stopped)
+  MongoDB Data Migration  : NOT run
+
+Next Stages:
+  Stage 2: Privately verify PostgreSQL and Redis state on the VPS.
+  Stage 3: Run ./scripts/backup-postgres.sh --label pre-migration && ./scripts/migrate-production-from-mongo.sh
+  Stage 4/5: Run ./scripts/deploy-production.sh --deploy --skip-build (confirms Caddy cutover interactively).
+EOF
+  exit 0
+fi
 
 # 4. Run guarded one-time MongoDB migration if not yet completed
 if (( MIGRATION_DONE == 0 )); then
