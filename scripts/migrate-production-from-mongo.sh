@@ -85,22 +85,43 @@ LEGACY_BUCKETS="$(env_file_get "$API_ENV" STORAGE_LEGACY_AWS_BUCKETS || true)"
 log_info "Active AWS S3 target for migration resolution: bucket=$AWS_BUCKET region=$AWS_REGION legacy=${LEGACY_BUCKETS:-(none)}"
 
 # 3. Inspect and freeze active legacy MongoDB/BullMQ writers before final export
-if (( DRY_RUN == 0 && BACKUP_ONLY == 0 && SKIP_DUMP == 0 )); then
-  log_step "Inspecting active containers capable of MongoDB/BullMQ writes"
-  ACTIVE_WRITERS="$(python3 "$SCRIPT_DIR/lib/vps_inspect.py" --mongo-writers || true)"
+log_step "Inspecting active containers capable of MongoDB/BullMQ writes"
+ACTIVE_WRITERS="$(python3 "$SCRIPT_DIR/lib/vps_inspect.py" --mongo-writers)" \
+  || die "Failed to inspect Docker containers for active MongoDB writers. Refusing to continue without verified freeze status."
+
+if (( DRY_RUN == 1 || BACKUP_ONLY == 1 || SKIP_DUMP == 1 )); then
+  if [[ -n "$ACTIVE_WRITERS" ]]; then
+    log_warn "Active potential MongoDB/BullMQ writers detected (NOT stopped because current mode does not take a cutover freeze dump):"
+    printf '%s\n' "$ACTIVE_WRITERS" >&2
+  else
+    log_ok "No active legacy MongoDB-writer containers running."
+  fi
+else
   if [[ -n "$ACTIVE_WRITERS" ]]; then
     log_warn "Active containers capable of writing to MongoDB or consuming BullMQ jobs detected:"
     printf '%s\n' "$ACTIVE_WRITERS" >&2
-    log_warn "All HTTP and background-worker writers (including older rollback containers if running) MUST be stopped before taking the final export."
+    log_warn "All HTTP and background-worker writers (including node src/server.js and older/branch containers) MUST be stopped before taking the final export."
     if confirm_phrase "FREEZE LEGACY MONGO WRITERS"; then
-      : >"$FROZEN_LEGACY_LIST"
-      chmod 600 "$FROZEN_LEGACY_LIST"
-      while IFS=$'\t' read -r cname _; do
+      touch "$FROZEN_LEGACY_LIST" "$PROD_ROLLBACK_DIR/frozen-legacy-containers.log"
+      chmod 600 "$FROZEN_LEGACY_LIST" "$PROD_ROLLBACK_DIR/frozen-legacy-containers.log"
+      FREEZE_TS="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+      while IFS=$'\t' read -r cname rest; do
         [[ -n "$cname" ]] || continue
         log_info "Stopping legacy MongoDB-capable container (preserved for rollback): $cname"
         docker stop "$cname" >/dev/null
-        printf '%s\n' "$cname" >>"$FROZEN_LEGACY_LIST"
+        if ! grep -Fxq "$cname" "$FROZEN_LEGACY_LIST"; then
+          printf '%s\n' "$cname" >>"$FROZEN_LEGACY_LIST"
+        fi
+        printf '%s\t%s\t%s\n' "$FREEZE_TS" "$cname" "$rest" >>"$PROD_ROLLBACK_DIR/frozen-legacy-containers.log"
       done <<<"$ACTIVE_WRITERS"
+
+      REMAINING_WRITERS="$(python3 "$SCRIPT_DIR/lib/vps_inspect.py" --mongo-writers)" \
+        || die "Post-freeze writer verification failed."
+      if [[ -n "$REMAINING_WRITERS" ]]; then
+        log_error "One or more MongoDB-writer containers are STILL running after freeze (check restart policy):"
+        printf '%s\n' "$REMAINING_WRITERS" >&2
+        die "Refusing final MongoDB export while active writers remain running."
+      fi
       log_ok "All active MongoDB-writer containers stopped and recorded in $FROZEN_LEGACY_LIST"
     else
       die "Cannot run final MongoDB export while active writers remain running."

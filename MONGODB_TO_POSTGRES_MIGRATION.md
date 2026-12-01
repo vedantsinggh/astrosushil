@@ -17,18 +17,21 @@ All migration tooling is orchestrated by [scripts/migrate-production-from-mongo.
 
 ## 2. Inspecting & Freezing Legacy Backend Containers (HTTP + BullMQ Workers)
 
-Your VPS currently runs three legacy backend containers alongside Docker Caddy (`astrosushil-staging-caddy`) and the testing stack (`astro_testing`):
+Your VPS currently runs four potential legacy MongoDB writer containers alongside Docker Caddy (`astrosushil-staging-caddy`) and the testing stack (`astro_testing`):
+- `astrosushil-category-final`
 - `astrosushil-staging-backend`
-- `astrosushil-staging-backend-before-update`
+- `astrosushil-staging-backend-before-update` *(loads `MONGODB_URL`, `REDIS_HOST`, `REDIS_PORT` via mounted env file `/var/env/astrosushil-staging/backend.env -> /app/.env`)*
 - `astrosushil-staging-backend-before-invoice-0a9d5e7`
 
-**Why name-only inspection is unsafe:** Even if `astrosushil-staging-caddy` proxies HTTP traffic to only one of those containers (e.g. `astrosushil-staging-backend`), **any** of the older running containers (`*-before-update`, `*-before-invoice-0a9d5e7`) that still has `MONGODB_URL` / `REDIS_*` configured can still run BullMQ workers, scheduled cron jobs, or background queues against Redis and `cluster0.2xs6or9.mongodb.net`.
+**Why name-only and `.Config.Env`-only inspection is unsafe:**
+1. Even if `astrosushil-staging-caddy` proxies HTTP traffic to only one container, **any** running container with MongoDB config (including `node src/server.js` processes in `*-before-update`, `*-before-invoice-0a9d5e7`, or `astrosushil-category-final`) can run BullMQ workers, scheduled cron jobs, startup hooks, or background writes against Redis and `cluster0.2xs6or9.mongodb.net`. Never assume a running `node src/server.js` process is harmless.
+2. Containers loading secrets from mounted env files (e.g. `/var/env/astrosushil-staging/backend.env -> /app/.env`) do **not** expose `MONGODB_URL` in Docker's `.Config.Env`.
 
-### How Our Scripts Classify All Three (Read-Only)
+### How Our Scripts Classify All Four (Read-Only, Without Printing Secrets)
 `scripts/lib/vps_inspect.py` (invoked by `production-preflight.sh`, `migrate-production-from-mongo.sh`, and `production-cleanup-audit.sh`) inspects:
 1. **Mounted Caddyfile (`/opt/astrosushil/staging/Caddyfile`):** Extracts which container/port serves HTTP traffic for `astrosushil.com`, `admin.astrosushil.com`, and `api/backend.astrosushil.com`.
-2. **`docker inspect` + `docker top`:** Checks each running container's live processes (`server.js`, `worker.js`, `bullmq`, `node`) and non-secret env keys (`MONGODB_URL`/`MONGO_URI` scheme + host, `REDIS_URL`/`REDIS_HOST`).
-3. **Write-Freeze Enforcement:** During `migrate-production-from-mongo.sh` (non-dry-run), every running non-`astro_production`/non-`astro_testing` container with MongoDB capability is listed with its HTTP/worker role and **must be stopped** (`docker stop`, never deleted!) after typing `FREEZE LEGACY MONGO WRITERS`. Their exact names are saved to `/opt/astro-sushil/production/rollback/frozen-legacy-containers.list` so `--rollback` can restart them if needed.
+2. **`docker inspect` + Mounted/In-Container Env Files + `docker top`:** Checks `.Config.Env`, host bind-mounted env files (such as `/var/env/astrosushil-staging/backend.env -> /app/.env`), in-container `.env*` files, and live processes (`node src/server.js`, `worker.js`, `bullmq`, `node`). Extracts only non-secret key presence (`MONGODB_URL`, `REDIS_HOST`, `REDIS_PORT`, etc.), URI scheme/hostname, and source paths—never secret values.
+3. **Fail-Closed Writer Detection & Freeze Enforcement:** Any running non-`astro_production`/non-`astro_testing` container with MongoDB config OR an active non-Postgres-verified `node`/`src/server.js`/worker process is flagged as a potential MongoDB writer. During `migrate-production-from-mongo.sh` (non-dry-run), every detected writer is listed and **must be stopped** (`docker stop`, never deleted!) after typing `FREEZE LEGACY MONGO WRITERS`. Post-freeze verification confirms zero active writers remain, and every stopped container name is appended/recorded in `/opt/astro-sushil/production/rollback/frozen-legacy-containers.list` so `--rollback` can restart them if needed.
 
 ---
 

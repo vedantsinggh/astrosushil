@@ -80,9 +80,17 @@ if [[ "$MODE" == "rollback" ]]; then
     log_step "Legacy containers recorded during maintenance freeze:"
     cat "$FROZEN_LEGACY_LIST"
     if confirm_yes "Restart the frozen legacy containers listed above?"; then
+      ROLLBACK_START_FAILS=0
       while IFS= read -r cname; do
-        [[ -n "$cname" ]] && docker start "$cname" && log_ok "Restarted legacy container: $cname"
+        [[ -n "$cname" ]] || continue
+        if docker start "$cname" >/dev/null 2>&1; then
+          log_ok "Restarted legacy container: $cname"
+        else
+          log_warn "Failed to restart recorded container: $cname"
+          ROLLBACK_START_FAILS=$((ROLLBACK_START_FAILS + 1))
+        fi
       done <"$FROZEN_LEGACY_LIST"
+      (( ROLLBACK_START_FAILS == 0 )) || die "Rollback restarted Caddy but $ROLLBACK_START_FAILS legacy container(s) failed to start."
     fi
   fi
 

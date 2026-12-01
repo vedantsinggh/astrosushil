@@ -61,7 +61,7 @@ Fill every `__SET_ME__` placeholder in those three files (see [PRODUCTION_ENV_CH
 
 ## 4. First-Launch Procedure
 
-1. **Read-Only Preflight & Dry-Run (inspects `astrosushil-staging-caddy`, `/opt/astrosushil/staging/Caddyfile`, and all three legacy backend containers):**
+1. **Read-Only Preflight & Dry-Run (inspects `astrosushil-staging-caddy`, `/opt/astrosushil/staging/Caddyfile`, `.Config.Env`, mounted env files, and all potential legacy MongoDB writers):**
    ```bash
    sudo ./scripts/deploy-production.sh --preflight
    sudo ./scripts/deploy-production.sh --dry-run
@@ -71,7 +71,7 @@ Fill every `__SET_ME__` placeholder in those three files (see [PRODUCTION_ENV_CH
    sudo ./scripts/migrate-production-from-mongo.sh --dry-run
    ```
 3. **Maintenance Freeze & Guarded Migration (`--migrate-only`):**
-   - `migrate-production-from-mongo.sh` inspects all running containers via `scripts/lib/vps_inspect.py` (including `astrosushil-staging-backend`, `astrosushil-staging-backend-before-update`, and `astrosushil-staging-backend-before-invoice-0a9d5e7`) and stops every process capable of MongoDB/BullMQ writes after explicit confirmation (`FREEZE LEGACY MONGO WRITERS`), recording their names in `/opt/astro-sushil/production/rollback/frozen-legacy-containers.list` without deleting them.
+   - `migrate-production-from-mongo.sh` inspects all running containers via `scripts/lib/vps_inspect.py` (checking `.Config.Env`, mounted env files such as `/var/env/astrosushil-staging/backend.env -> /app/.env`, in-container `.env*`, and active `node src/server.js` / worker processes across `astrosushil-category-final`, `astrosushil-staging-backend`, `astrosushil-staging-backend-before-update`, and `astrosushil-staging-backend-before-invoice-0a9d5e7`) and stops every potential writer after explicit confirmation (`FREEZE LEGACY MONGO WRITERS`), recording their names in `/opt/astro-sushil/production/rollback/frozen-legacy-containers.list` without deleting them.
    ```bash
    sudo ./scripts/deploy-production.sh --migrate-only
    ```
