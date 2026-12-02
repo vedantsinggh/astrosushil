@@ -166,6 +166,9 @@ describe('invoice labels (website fallbacks)', () => {
     expect(invoiceLabel({ saleType: 'ORDER', number: null, status: null, paid: true, fallbackId: 'product1234567890' })).toBe(INVOICE_LABEL_NOT_ISSUED);
     expect(invoiceLabel({ saleType: 'ORDER', number: null, status: 'PENDING', paid: true, fallbackId: 'product1234567890' })).toBe(INVOICE_LABEL_BEING_PREPARED);
     expect(invoiceLabel({ saleType: 'ORDER', number: null, status: 'PENDING', paid: false, fallbackId: 'product1234567890' })).toBe(INVOICE_LABEL_NOT_ISSUED);
+    // An unpaid consultation / report checkout is not a sale: no website-style INV-<id> fallback.
+    expect(invoiceLabel({ saleType: 'CONSULTATION', number: null, status: null, paid: false, fallbackId: 'booking1234567890' })).toBe(INVOICE_LABEL_NOT_ISSUED);
+    expect(invoiceLabel({ saleType: 'REPORT', number: null, status: 'PENDING', paid: false, fallbackId: 'report1234567890' })).toBe(INVOICE_LABEL_NOT_ISSUED);
     expect(invoiceLabel({ saleType: 'ORDER', number: null, status: 'NOT_REQUIRED', paid: true, fallbackId: 'product1234567890' })).toBe(INVOICE_LABEL_NOT_ISSUED);
   });
 

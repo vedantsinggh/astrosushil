@@ -90,7 +90,8 @@ export interface InvoiceLabelInput {
 /**
  * What to show as the invoice number.
  *  - a stored number is shown unchanged;
- *  - consultation / report without a number: "Invoice being prepared" while allocation is pending,
+ *  - consultation / report without a number: "No invoice issued" while unpaid (a checkout that was
+ *    opened but never paid is not a sale), "Invoice being prepared" while allocation is pending,
  *    otherwise the website's historical fallback `INV-<last 8 characters of the record id, upper-cased>`;
  *  - product order without a number: "Invoice being prepared" when paid and pending, else "No invoice issued".
  */
@@ -98,6 +99,7 @@ export function invoiceLabel(input: InvoiceLabelInput): string {
   if (input.number) return input.number;
 
   if (input.saleType === 'CONSULTATION' || input.saleType === 'REPORT') {
+    if (!input.paid) return INVOICE_LABEL_NOT_ISSUED;
     if (input.status === 'PENDING') return INVOICE_LABEL_BEING_PREPARED;
     return `INV-${String(input.fallbackId).slice(-8).toUpperCase()}`;
   }
