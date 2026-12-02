@@ -872,6 +872,8 @@ async function main() {
             where: { id: existingProd.id },
             data: {
               legacyId,
+              // The website's own creation date ("newest first" lists sort on it).
+              ...(prod.createdAt ? { createdAt: toDate(prod.createdAt) } : {}),
               ...(productDownloadKey && !existingMeta.digitalAssetKey
                 ? { metadata: { ...existingMeta, digitalAssetKey: productDownloadKey } as Prisma.InputJsonValue }
                 : {}),
@@ -882,6 +884,7 @@ async function main() {
               legacyId,
               catalogId,
               slug,
+              createdAt: toDate(prod.createdAt),
               title: String(prod.name ?? ''),
               shortDescription: prod.shortDescription ? String(prod.shortDescription) : null,
               description: prod.description ? String(prod.description) : null,
