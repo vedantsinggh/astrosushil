@@ -1,15 +1,16 @@
+import crypto from 'crypto';
 import { prisma } from '../../services/prisma.service';
 import { paymentService } from '../../services/payment.service';
 import { commerceCatalog, CalculatedOrder } from './commerce.catalog';
 import { notificationService } from '../notifications/notification.service';
 import { AppError, NotFoundError, ValidationError, ForbiddenError } from '../../errors/app-error';
 import { logger } from '../../utils/logger';
-import { Prisma, OrderStatus, PaymentStatus, RefundStatus, ReportType, OrderItemType, FulfillmentType, EntitlementStatus, FulfillmentUnitStatus } from '@prisma/client';
+import { Prisma, OrderStatus, PaymentStatus, RefundStatus, ReportType, OrderItemType, FulfillmentType, EntitlementStatus, FulfillmentUnitStatus, SalePaymentMethod } from '@prisma/client';
 import { customerReportRow, reportReleaseDelayMs } from '../reports/report-release';
 import { fulfillmentService } from '../fulfillment/fulfillment.service';
 import { normalizeReportLanguage, platformReportLanguages, REPORT_LANGUAGES } from '../../services/platform-report.runner';
 import { calculateSale } from './money/tax';
-import { quoteCheckout } from './money/checkout';
+import { CheckoutQuote, quoteCheckout } from './money/checkout';
 import { settleOrderPaid } from './money/settlement';
 import { transactionsService } from '../transactions/transactions.service';
 import { shopOrdersService } from '../shop-orders/shop-orders.service';
@@ -35,6 +36,13 @@ export interface CreateOrderParams {
    */
   discountPaise?: number;
   couponCode?: string;
+  /**
+   * `none`: no Razorpay order is created. Used only by staff-placed orders that are paid outside
+   * the checkout (manual payment, complimentary, or a Razorpay Payment Link): the order is stored
+   * PENDING with paymentMethod MANUAL and a `manual_<uuid>` gateway id, in INR, and marked paid by
+   * the caller. Never set from a customer request.
+   */
+  gateway?: 'razorpay' | 'none';
 }
 
 export interface VerifyPaymentParams {
@@ -202,14 +210,24 @@ export class CommerceService {
 
     // 3c. What the gateway charges: the INR total converted at the server-side rate when the
     // customer pays in another currency. An unsupported currency is refused here.
-    const quote = await quoteCheckout(sale.totalPaise, input.currency);
+    const withoutGateway = input.gateway === 'none';
+    if (withoutGateway && input.currency && input.currency.toUpperCase() !== 'INR') {
+      throw new ValidationError('Orders paid outside the checkout are in INR');
+    }
+    // Outside the checkout the sale is INR and may be free (a complimentary order), which the
+    // gateway quote refuses; nothing is converted.
+    const quote: CheckoutQuote = withoutGateway
+      ? { currency: 'INR', amountMinor: sale.totalPaise, exchangeRate: '1.0000000000', baseAmountPaise: sale.totalPaise }
+      : await quoteCheckout(sale.totalPaise, input.currency);
 
-    // 4. Create Gateway Order with trusted server amount
-    const rzOrder = await paymentService.createRazorpayOrder(
-      quote.amountMinor,
-      quote.currency,
-      `rcpt_${Date.now()}`
-    );
+    // 4. Create Gateway Order with trusted server amount (none for an order paid outside the checkout)
+    const rzOrder = withoutGateway
+      ? { id: `manual_${crypto.randomUUID()}` }
+      : await paymentService.createRazorpayOrder(
+          quote.amountMinor,
+          quote.currency,
+          `rcpt_${Date.now()}`
+        );
 
     // 5. Persist Order and OrderItems in single transaction
     const order = await prisma.$transaction(async (tx) => {
@@ -227,6 +245,7 @@ export class CommerceService {
           exchangeRate: quote.exchangeRate,
           status: OrderStatus.PENDING,
           paymentStatus: PaymentStatus.PENDING,
+          ...(withoutGateway ? { paymentMethod: SalePaymentMethod.MANUAL } : {}),
           idempotencyKey: input.idempotencyKey || null,
           reportType: legacyReportType || null,
           notes: input.notes || null,

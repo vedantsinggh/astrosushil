@@ -139,7 +139,7 @@ const MODULES = [
     module: 'reports',
     moduleLabel: 'Generated Reports',
     group: 'Reports & Astrology',
-    actions: { read: 'View Reports', regenerate: 'Regenerate Reports', clear_cache: 'Clear Report Cache' },
+    actions: { read: 'View Reports', regenerate: 'Regenerate Reports', create: 'Order Reports for Customers', clear_cache: 'Clear Report Cache' },
   },
   {
     module: 'live_sessions',

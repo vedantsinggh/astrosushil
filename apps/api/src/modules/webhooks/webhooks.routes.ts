@@ -7,8 +7,9 @@ import { config } from '../../config';
 import { logger } from '../../utils/logger';
 import { recordCaptureForCancelledOrder, settleOrderPaid } from '../commerce/money/settlement';
 import { shopOrdersService } from '../shop-orders/shop-orders.service';
+import { webReportsService } from '../web-astrology/web-reports.service';
 import { transactionsService } from '../transactions/transactions.service';
-import { OrderStatus, PaymentStatus, RefundStatus, BookingStatus, SlotStatus, ConsultationMode, FulfillmentStatus, FulfillmentUnitStatus, OrderItemType, EntitlementSource, EntitlementStatus } from '@prisma/client';
+import { OrderStatus, PaymentStatus, RefundStatus, BookingStatus, SlotStatus, ConsultationMode, FulfillmentStatus, FulfillmentUnitStatus, OrderItemType, EntitlementSource, EntitlementStatus, SalePaymentMethod } from '@prisma/client';
 
 /**
  * What `payment.captured` did with the order, decided under the order row lock:
@@ -82,8 +83,14 @@ export async function webhooksRoutes(fastify: FastifyInstance, _options: Fastify
 
       // 3. Process event according to lifecycle state machine
       try {
-        if (payload.event === 'payment.captured') {
-          const razorpayOrderId = payload.payload?.payment?.entity?.order_id;
+        if (payload.event === 'payment.captured' || payload.event === 'payment_link.paid') {
+          // A Razorpay Payment Link (staff order for a customer) is paid through a gateway order the
+          // link creates itself; our order is named by the link's reference_id and is bound to that
+          // gateway order here, then settled by the same capture path below.
+          const razorpayOrderId =
+            payload.event === 'payment_link.paid'
+              ? await bindPaymentLinkOrder(payload.payload?.payment_link?.entity, payload.payload?.payment?.entity?.order_id)
+              : payload.payload?.payment?.entity?.order_id;
           const razorpayPaymentId = payload.payload?.payment?.entity?.id;
           const capturedAmount = payload.payload?.payment?.entity?.amount;
           const paymentCurrency = payload.payload?.payment?.entity?.currency;
@@ -234,6 +241,11 @@ export async function webhooksRoutes(fastify: FastifyInstance, _options: Fastify
               } else {
               if (outcome === 'claimed') {
                 logger.info({ orderId: order.id, razorpayOrderId }, 'Order marked PAID via webhook payment.captured');
+                // Report order: create the report and tell the customer (the browser's verify call,
+                // which normally does this, may never have arrived). Never throws.
+                if (order.items.some((item) => item.itemType === OrderItemType.REPORT)) {
+                  await webReportsService.onReportOrderPaid(order.id);
+                }
                 // Shop order: tell the customer (website channels) once, by the path that claimed
                 // the payment. Never throws.
                 if (hasProductItems) {
@@ -531,3 +543,31 @@ export async function webhooksRoutes(fastify: FastifyInstance, _options: Fastify
     },
   });
 }
+
+/**
+ * `payment_link.paid`: finds our order (the link's reference_id) that was created for this link
+ * and, while it is still unpaid, records the gateway order the link created as its gateway order
+ * id, so the capture path can settle it. Returns that gateway order id, or undefined.
+ */
+async function bindPaymentLinkOrder(
+  link: { id?: string; reference_id?: string; order_id?: string } | undefined,
+  paymentOrderId: string | undefined
+): Promise<string | undefined> {
+  const gatewayOrderId = paymentOrderId || link?.order_id;
+  if (!link?.id || !link.reference_id || !gatewayOrderId) return undefined;
+  const order = await prisma.order.findUnique({ where: { id: link.reference_id } });
+  const meta = (order?.metadata ?? null) as { staffOrder?: { paymentLink?: { id?: string } } } | null;
+  if (!order || meta?.staffOrder?.paymentLink?.id !== link.id) {
+    logger.warn({ linkId: link.id }, 'Webhook payment_link.paid for an unknown order or link');
+    return undefined;
+  }
+  if (order.razorpayOrderId === gatewayOrderId) return gatewayOrderId;
+  if (order.status !== OrderStatus.PENDING && order.status !== OrderStatus.FAILED) return order.razorpayOrderId;
+  await prisma.order.updateMany({
+    where: { id: order.id, status: { in: [OrderStatus.PENDING, OrderStatus.FAILED] } },
+    // Paid at the gateway, so it is a Razorpay sale (it was stored MANUAL while it had no gateway order).
+    data: { razorpayOrderId: gatewayOrderId, paymentMethod: SalePaymentMethod.RAZORPAY },
+  });
+  return gatewayOrderId;
+}
+

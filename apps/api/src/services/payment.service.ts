@@ -58,6 +58,28 @@ export interface RazorpayPaymentResult {
   raw: Record<string, unknown>;
 }
 
+/** A Razorpay Payment Link (POST /v1/payment_links). */
+export interface RazorpayPaymentLinkResult {
+  id: string;
+  shortUrl: string;
+  status: string;
+  isTestMode?: boolean;
+}
+
+export interface CreatePaymentLinkInput {
+  /** INR paise. */
+  amountPaise: number;
+  /** Our order id; Razorpay returns it as `reference_id` in the `payment_link.paid` webhook. */
+  referenceId: string;
+  description: string;
+  customer: { name?: string | null; contact?: string | null; email?: string | null };
+  /** Let Razorpay send the link by SMS / e-mail. */
+  notify: { sms: boolean; email: boolean };
+  /** Unix seconds; at least 15 minutes ahead (Razorpay rule). */
+  expireBy?: number;
+  notes?: Record<string, string>;
+}
+
 export class PaymentService {
   /**
    * Reads a payment back from Razorpay so checkout verification can compare the gateway's own
@@ -363,6 +385,100 @@ export class PaymentService {
       status: 'processed',
       isTestMode: true,
     };
+  }
+
+  private gatewayAuth(): string | null {
+    const keyId = process.env.RAZORPAY_KEY_ID;
+    const keySecret = process.env.RAZORPAY_KEY_SECRET;
+    if (!keyId || !keySecret) return null;
+    return Buffer.from(`${keyId}:${keySecret}`).toString('base64');
+  }
+
+  private isProductionEnv(): boolean {
+    return config.NODE_ENV === 'production' || process.env.NODE_ENV === 'production';
+  }
+
+  /**
+   * Creates a Razorpay Payment Link for an order staff placed for a customer. The customer pays on
+   * Razorpay's page; the `payment_link.paid` webhook (reference_id = our order id) marks the order
+   * paid. Without credentials outside production a mock link is returned (development and CI).
+   */
+  public async createPaymentLink(input: CreatePaymentLinkInput): Promise<RazorpayPaymentLinkResult> {
+    if (!Number.isInteger(input.amountPaise) || input.amountPaise <= 0) {
+      throw new Error('A payment link needs an amount greater than zero');
+    }
+    const auth = this.gatewayAuth();
+    if (!auth) {
+      if (this.isProductionEnv()) {
+        throw new Error('RAZORPAY_KEY_ID and RAZORPAY_KEY_SECRET must be configured in production environment');
+      }
+      const id = `plink_mock_${crypto.randomBytes(6).toString('hex')}`;
+      return { id, shortUrl: `https://rzp.io/mock/${id}`, status: 'created', isTestMode: true };
+    }
+
+    const customer: Record<string, string> = {};
+    if (input.customer.name) customer.name = input.customer.name.slice(0, 100);
+    if (input.customer.contact) customer.contact = input.customer.contact;
+    if (input.customer.email) customer.email = input.customer.email;
+
+    const response = await fetch('https://api.razorpay.com/v1/payment_links', {
+      method: 'POST',
+      headers: { Authorization: `Basic ${auth}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        amount: input.amountPaise,
+        currency: 'INR',
+        accept_partial: false,
+        reference_id: input.referenceId,
+        description: input.description.slice(0, 2048),
+        customer,
+        notify: input.notify,
+        reminder_enable: true,
+        ...(input.expireBy ? { expire_by: input.expireBy } : {}),
+        notes: input.notes ?? {},
+      }),
+    });
+    if (!response.ok) {
+      const errText = await response.text();
+      logger.error({ status: response.status, errText }, 'Razorpay payment link creation failed');
+      throw new Error(`Razorpay could not create the payment link (HTTP ${response.status})`);
+    }
+    const data = (await response.json()) as { id: string; short_url: string; status: string };
+    return { id: data.id, shortUrl: data.short_url, status: data.status, isTestMode: false };
+  }
+
+  /** Cancels an unpaid payment link (best effort: a link already paid or expired is left as it is). */
+  public async cancelPaymentLink(linkId: string): Promise<boolean> {
+    const auth = this.gatewayAuth();
+    if (!auth || linkId.startsWith('plink_mock_')) return !this.isProductionEnv() || linkId.startsWith('plink_mock_');
+    try {
+      const response = await fetch(`https://api.razorpay.com/v1/payment_links/${encodeURIComponent(linkId)}/cancel`, {
+        method: 'POST',
+        headers: { Authorization: `Basic ${auth}`, 'Content-Type': 'application/json' },
+      });
+      if (!response.ok) {
+        logger.warn({ status: response.status, linkId }, 'Razorpay payment link could not be cancelled');
+        return false;
+      }
+      return true;
+    } catch (err) {
+      logger.warn({ linkId, err: err instanceof Error ? err.message : String(err) }, 'Error cancelling Razorpay payment link');
+      return false;
+    }
+  }
+
+  /** Asks Razorpay to send the payment link again by SMS or e-mail. */
+  public async resendPaymentLink(linkId: string, medium: 'sms' | 'email'): Promise<boolean> {
+    const auth = this.gatewayAuth();
+    if (!auth || linkId.startsWith('plink_mock_')) return !this.isProductionEnv() || linkId.startsWith('plink_mock_');
+    const response = await fetch(`https://api.razorpay.com/v1/payment_links/${encodeURIComponent(linkId)}/notify_by/${medium}`, {
+      method: 'POST',
+      headers: { Authorization: `Basic ${auth}`, 'Content-Type': 'application/json' },
+    });
+    if (!response.ok) {
+      logger.warn({ status: response.status, linkId, medium }, 'Razorpay payment link could not be re-sent');
+      return false;
+    }
+    return true;
   }
 }
 

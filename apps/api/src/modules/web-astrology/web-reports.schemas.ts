@@ -88,6 +88,41 @@ const personBase = {
 export const webPersonSchema = z.object(personBase);
 export type WebPersonInput = z.infer<typeof webPersonSchema>;
 
+/** Birth details staff enter for a customer (contact details come from the customer's account). */
+export const staffBirthDetailsSchema = z.object({
+  fullName: personBase.fullName,
+  dateOfBirth,
+  timeOfBirth,
+  birthPlace: personBase.birthPlace,
+  gender: personBase.gender,
+  latitude: personBase.latitude,
+  longitude: personBase.longitude,
+  timezone: personBase.timezone,
+});
+
+/** One person of a staff report order: a saved birth profile of the customer, or new birth details. */
+export const staffReportPersonSchema = z
+  .object({
+    birthProfileId: z.string().uuid().optional(),
+    details: staffBirthDetailsSchema.optional(),
+  })
+  .strict()
+  .refine((p) => Boolean(p.birthProfileId) !== Boolean(p.details), {
+    message: 'Give either a saved birth profile or new birth details',
+  });
+export type StaffReportPerson = z.infer<typeof staffReportPersonSchema>;
+
+export const staffReportItemSchema = z.object({
+  /** The report: its catalogue id, slug or website report type (as GET /web/reports lists them). */
+  reportId: z.string().trim().min(1).max(100),
+  language: reportLanguageInput,
+  /** The person (the groom for Match Making). */
+  person: staffReportPersonSchema,
+  /** The bride, for Match Making only. */
+  partner: staffReportPersonSchema.optional(),
+});
+export type StaffReportItemInput = z.infer<typeof staffReportItemSchema>;
+
 export const webBuyReportSchema = z.object({
   /** The product: its `_id` from GET /web/reports (our catalogue id), its slug, or its website report type. */
   reportId: z.string().trim().min(1).max(100),

@@ -10,6 +10,7 @@ export type Permission =
   | 'birth_profiles:read'
   | 'reports:read'
   | 'reports:regenerate'
+  | 'reports:create'
   | 'reports:clear_cache'
   | 'subscriptions:read'
   | 'plans:read'
@@ -140,6 +141,7 @@ const ROLE_PERMISSIONS: Record<AdminRole, Permission[]> = {
     'birth_profiles:read',
     'reports:read',
     'reports:regenerate',
+    'reports:create',
     'reports:clear_cache',
     'subscriptions:read',
     'plans:read',
@@ -255,6 +257,7 @@ const ROLE_PERMISSIONS: Record<AdminRole, Permission[]> = {
     'birth_profiles:read',
     'reports:read',
     'reports:regenerate',
+    'reports:create',
     'subscriptions:read',
     'plans:read',
     'payments:read',

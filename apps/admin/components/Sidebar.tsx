@@ -39,6 +39,7 @@ const NAV_SECTIONS: NavSection[] = [
       { label: 'Product Orders', href: '/shop-orders', perm: 'orders:read', icon: 'cart', keywords: 'shop orders' },
       { label: 'Order Reports', href: '/shop-orders/reports', perm: 'orders:export', icon: 'chart', keywords: 'sales summary' },
       { label: 'Report Orders', href: '/reports', perm: 'reports:read', icon: 'file', keywords: 'pdf horoscope kundli' },
+      { label: 'Staff Report Orders', href: '/reports/orders', perm: 'reports:read', icon: 'list', keywords: 'order report for customer payment link pay later complimentary' },
       { label: 'Bookings', href: '/bookings', perm: 'bookings:read', icon: 'calendar', keywords: 'consultation appointment' },
       { label: 'Coupons', href: '/coupons', perm: 'coupons:read', icon: 'percent', keywords: 'discount' },
     ],

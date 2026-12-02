@@ -2,6 +2,7 @@ import { OrderItemType, OrderStatus, ReportType } from '@prisma/client';
 import { prisma } from '../../services/prisma.service';
 import { AppError, NotFoundError, ValidationError } from '../../errors/app-error';
 import { logger } from '../../utils/logger';
+import { notificationService } from '../notifications/notification.service';
 import { platformReportLanguages } from '../../services/platform-report.runner';
 import { CatalogItem, commerceCatalog } from '../commerce/commerce.catalog';
 import { reportCatalogOverrides } from '../commerce/report-catalog.overrides';
@@ -13,7 +14,7 @@ import type { CreateReportInput } from '../reports/reports.schemas';
 import { isReportReleased, reportAvailableAt, reportReleaseDelayMs } from '../reports/report-release';
 import { PlaceTimezoneMemo, resolveBirthTimezone } from './web-astrology.timezone';
 import { webAstrologyService } from './web-astrology.service';
-import { WebBuyReportInput, WebPersonInput, WebVerifyReportPaymentInput, WebsiteReportType } from './web-reports.schemas';
+import { StaffReportItemInput, StaffReportPerson, WebBuyReportInput, WebPersonInput, WebVerifyReportPaymentInput, WebsiteReportType } from './web-reports.schemas';
 
 /**
  * The website's report purchase (`/report`, `/report/buy`, `/report/verify-payment`,
@@ -417,6 +418,96 @@ export class WebReportsService {
     };
   }
 
+  // ---- staff order (admin, on behalf of a customer) -----------------------------------------
+
+  /**
+   * The order line for a report staff order for a customer: the same catalogue item, language
+   * check, birth profiles and item metadata as the website's buy(), so the paid order is fulfilled
+   * by ensureReportForOrder exactly like a website purchase. Each person is either one of the
+   * customer's saved birth profiles or new birth details (saved to the customer's profiles).
+   */
+  public async prepareStaffOrderItem(
+    customer: { id: string; fullName: string | null; email: string | null; phoneNumber: string | null },
+    input: StaffReportItemInput
+  ): Promise<{ catalogId: string; title: string; reportType: string; language: 'en' | 'hi'; pricePaise: number; metadata: Record<string, unknown> }> {
+    const { product, item, reportType } = this.findProduct(input.reportId);
+    if (!item.isActive || item.pricePaise <= 0) {
+      throw new ValidationError(`Offering "${item.title}" is currently unavailable for purchase`, [
+        { field: 'reportId', message: 'This report is not yet available for purchase' },
+      ]);
+    }
+    const available = this.languagesOf(reportType);
+    if (!available.includes(input.language)) {
+      throw new AppError(
+        `The ${product.name} report is not available in language "${input.language}". Available: ${available.join(', ') || 'none'}.`,
+        400,
+        'REPORT_LANGUAGE_NOT_AVAILABLE'
+      );
+    }
+
+    const contact = (fullName: string, gender?: string | null) => ({
+      fullName,
+      email: customer.email ?? '',
+      whatsappNumber: customer.phoneNumber ?? '',
+      pinCode: '',
+      gender: gender ?? '',
+    });
+    const profileFor = async (person: StaffReportPerson, field: string) => {
+      if (person.birthProfileId) {
+        const found = await prisma.birthProfile.findFirst({ where: { id: person.birthProfileId, userId: customer.id } });
+        if (!found) {
+          throw new ValidationError('Birth profile not found for this customer', [{ field: `${field}.birthProfileId`, message: 'Not one of the customer\'s profiles' }]);
+        }
+        return { id: found.id, name: found.name, gender: found.gender };
+      }
+      if (!person.details) {
+        throw new ValidationError('Choose a saved birth profile or enter birth details', [{ field, message: 'Required' }]);
+      }
+      const id = await this.findOrCreateProfile(customer.id, person.details as WebPersonInput, `${field}.details`);
+      return { id, name: person.details.fullName, gender: person.details.gender };
+    };
+
+    let metadata: WebReportItemMetadata;
+    if (product.couple) {
+      if (!input.partner) {
+        throw new ValidationError('Bride and groom details are required for this report', [{ field: 'partner', message: 'Required' }]);
+      }
+      // As in buy(): the groom is the primary profile, the bride the partner profile.
+      const groom = await profileFor(input.person, 'person');
+      const bride = await profileFor(input.partner, 'partner');
+      if (groom.id === bride.id) {
+        throw new ValidationError('Bride and groom details must be two different people', [{ field: 'partner', message: 'Same profile' }]);
+      }
+      metadata = {
+        source: 'website',
+        websiteReportType: product.reportType,
+        birthProfileId: groom.id,
+        partnerProfileId: bride.id,
+        language: input.language,
+        contact: contact(groom.name, groom.gender),
+        partnerContact: contact(bride.name, bride.gender),
+      };
+    } else {
+      const person = await profileFor(input.person, 'person');
+      metadata = {
+        source: 'website',
+        websiteReportType: product.reportType,
+        birthProfileId: person.id,
+        language: input.language,
+        contact: contact(person.name, person.gender),
+      };
+    }
+
+    return {
+      catalogId: item.id,
+      title: item.title,
+      reportType: product.reportType,
+      language: input.language,
+      pricePaise: item.pricePaise,
+      metadata: { ...metadata, placedByStaff: true },
+    };
+  }
+
   // ---- buy ---------------------------------------------------------------------------------
 
   public async buy(input: WebBuyReportInput, user: UserContext) {
@@ -616,6 +707,43 @@ export class WebReportsService {
     return { created, existing, completed };
   }
 
+  /**
+   * What follows a report order being paid by a path other than the customer's own checkout
+   * verification (Razorpay webhook, payment link, staff marking it paid): the report job is created
+   * and the customer gets the "payment received" notice. Never throws: the payment stands and the
+   * job can be created again later (both calls are idempotent).
+   */
+  public async onReportOrderPaid(orderId: string): Promise<void> {
+    const order = await prisma.order.findUnique({ where: { id: orderId }, include: { items: true } });
+    if (!order || !order.items.some((i) => i.itemType === OrderItemType.REPORT)) return;
+    try {
+      await this.ensureReportForOrder(orderId, { id: order.userId, role: 'USER' });
+    } catch (err) {
+      logger.error(
+        { orderId, err: err instanceof Error ? err.message : String(err) },
+        '[web-reports] Order paid but the report job could not be created; it remains pending'
+      );
+    }
+    try {
+      await notificationService.sendNotification({
+        userId: order.userId,
+        type: 'PAYMENT_SUCCESS',
+        entityId: order.id,
+        // Same key as the checkout verification, so the customer is told once.
+        idempotencyKey: `payment_success:${order.id}`,
+        route: 'OPEN_PAYMENTS',
+        templateData: {
+          amountRupees: (order.amount / 100).toFixed(2),
+          orderId: order.id,
+          reportName: order.items[0]?.title || order.reportType || 'Astrology Report',
+        },
+      });
+    } catch (err) {
+      logger.error({ orderId, err: err instanceof Error ? err.message : String(err) }, '[web-reports] Payment notice could not be sent');
+    }
+  }
+
+  // ---- delivered orders --------------------------------------------------------------------
   // ---- delivered orders --------------------------------------------------------------------
 
   /**
