@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import { DAYS, MONTHS } from "./Consultationconstants";
+import { toLocalDateKey } from "../../utils/date";
 
 export default function MiniCalendar({
   selected,
@@ -77,7 +78,7 @@ export default function MiniCalendar({
           if (!day) return <div key={`e-${i}`} />;
 
           const cellDate = new Date(year, month, day);
-          const dateStr = cellDate.toISOString().split("T")[0];
+          const dateStr = toLocalDateKey(cellDate);
           const isPast = cellDate < today;
           const isTooFar = cellDate > maxDate;
           const isSunday = cellDate.getDay() === 0;

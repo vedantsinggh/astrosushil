@@ -109,8 +109,9 @@ function normaliseBooking(b) {
     scheduledDate = `${year}-${month}-${day}`;
   }
 
-  // slot: "11:20-11:50" → show start time
-  const scheduledTime = b.slot ? b.slot.split("-")[0] : "—";
+  // startTime from the API; else slot "11:20-11:50" (string) → show start time
+  const scheduledTime =
+    b.startTime ?? (typeof b.slot === "string" ? b.slot.split("-")[0] : "—");
   const id = b.id ?? b._id;
 
   return {

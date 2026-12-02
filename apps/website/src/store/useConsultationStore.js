@@ -1,6 +1,6 @@
 import { create } from "zustand";
 import axios from "axios";
-import { showError } from "../utils/toast";
+import { showError, extractErrorMessage } from "../utils/toast";
 import toast from "react-hot-toast";
 
 import { API_BASE_URL as BASE_URL } from "../config/api";
@@ -73,7 +73,7 @@ export const useConsultationStore = create((set) => ({
       showError(err);
 
       const message =
-        err.response?.data?.message || "Failed to fetch consultations";
+        extractErrorMessage(err, "Failed to fetch consultations");
 
       set({
         error: message,
@@ -113,7 +113,7 @@ export const useConsultationStore = create((set) => ({
       showError(err);
 
       const message =
-        err.response?.data?.message || "Failed to fetch consultation";
+        extractErrorMessage(err, "Failed to fetch consultation");
 
       set({
         error: message,
@@ -155,7 +155,7 @@ export const useConsultationStore = create((set) => ({
     } catch (err) {
       showError(err);
 
-      const message = err.response?.data?.message || "Failed to fetch slots";
+      const message = extractErrorMessage(err, "Failed to fetch slots");
 
       set({
         error: message,
@@ -192,7 +192,7 @@ export const useConsultationStore = create((set) => ({
       showError(err);
 
       const message =
-        err.response?.data?.message || "Failed to book consultation";
+        extractErrorMessage(err, "Failed to book consultation");
 
       set({
         error: message,
@@ -229,7 +229,7 @@ export const useConsultationStore = create((set) => ({
       showError(err);
 
       const message =
-        err.response?.data?.message || "Payment verification failed";
+        extractErrorMessage(err, "Payment verification failed");
 
       set({
         error: message,
@@ -266,7 +266,7 @@ export const useConsultationStore = create((set) => ({
     } catch (err) {
       showError(err);
 
-      const message = err.response?.data?.message || "Failed to fetch bookings";
+      const message = extractErrorMessage(err, "Failed to fetch bookings");
 
       set({
         error: message,
@@ -342,7 +342,7 @@ export const useConsultationStore = create((set) => ({
       showError(err);
       return {
         success: false,
-        error: err.response?.data?.message || "Failed to cancel booking",
+        error: extractErrorMessage(err, "Failed to cancel booking"),
       };
     }
   },

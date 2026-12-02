@@ -8,6 +8,7 @@ import { Truck, Package, Clock, MapPin, Mail, Phone } from "lucide-react";
 import { useSettingStore } from "../../store/usSettingStore";
 import Seo from "../../components/Seo";
 import PageHero from "../../components/HeroPage";
+import { paiseToRupees } from "../../utils/money";
 
 const fadeUp = {
   hidden: { opacity: 0, y: 24 },
@@ -28,8 +29,9 @@ export default function ShippingDeliveryPolicy() {
   const shippingHtml = settings?.legal?.shippingDeliveryPolicy;
   const contactEmail = settings?.contact?.email || "connect@astrosushil.com";
   const contactPhone = settings?.contact?.phone || "";
-  const freeShippingThreshold = settings?.shipping?.freeShippingThreshold;
-  const baseDeliveryCharge = settings?.shipping?.baseDeliveryCharge;
+  // The settings API sends these in paise.
+  const freeShippingThreshold = paiseToRupees(settings?.shipping?.freeShippingThresholdPaise);
+  const baseDeliveryCharge = paiseToRupees(settings?.shipping?.baseDeliveryChargePaise);
   const returnPolicyDays = settings?.order?.returnPolicyDays;
   const supportedAreas = settings?.shipping?.supportedAreas || [];
 

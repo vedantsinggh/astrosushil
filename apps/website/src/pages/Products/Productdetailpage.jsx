@@ -24,6 +24,8 @@ import PageHero from "../../components/HeroPage";
 import { useProductStore } from "../../store/useProductStore";
 import Seo from "../../components/Seo";
 import { useCartStore } from "../../store/useCartStore";
+import { useSettingStore } from "../../store/usSettingStore";
+import { paiseToRupees } from "../../utils/money";
 import { useCurrency } from "../../hooks/useCurrency";
 import { useSearchParams } from "react-router-dom";
 
@@ -190,6 +192,11 @@ export default function ProductDetailPage() {
     clearProduct,
   } = useProductStore();
 
+  // Free-shipping threshold from site settings (paise); null when not set.
+  const freeShippingThresholdPaise = useSettingStore(
+    (s) => s.settings?.shipping?.freeShippingThresholdPaise,
+  );
+
   useEffect(() => {
     if (slug) getProductBySlug(slug);
 
@@ -223,7 +230,7 @@ export default function ProductDetailPage() {
         descriptionHtml: raw.description ?? "",
         reviews: [],
         shipping: {
-          freeAbove: 999,
+          freeAbove: paiseToRupees(freeShippingThresholdPaise) || null,
           estimatedDays: "5–7 business days",
           returnDays: 7,
         },
@@ -614,7 +621,7 @@ export default function ProductDetailPage() {
                     <TrustBadge
                       icon={Truck}
                       label="Free Shipping"
-                      sub={`Above ${fmt(p.shipping.freeAbove, p.currency)}`}
+                      sub={p.shipping.freeAbove ? `Above ${fmt(p.shipping.freeAbove, p.currency)}` : "On eligible orders"}
                     />
                     <TrustBadge
                       icon={RotateCcw}

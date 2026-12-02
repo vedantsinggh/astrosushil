@@ -16,6 +16,7 @@ import {
 } from "lucide-react";
 import toast from "react-hot-toast";
 import Confetti from "../utils/animate";
+import { paiseToRupees } from "../utils/money";
 
 function InfoRow({ label, value, highlight }) {
   return (
@@ -31,7 +32,7 @@ function InfoRow({ label, value, highlight }) {
 }
 
 function OrderItemRow({ item }) {
-  const price = item?.price || 0;
+  const price = paiseToRupees(item?.price || 0);
   const qty = item?.quantity || 1;
   const img = item?.image || item?.thumbnail;
   const name = item?.name || "Product";
@@ -176,7 +177,7 @@ export default function OrderSuccessPage() {
             {order?.totalAmount != null && (
               <InfoRow
                 label="Total Paid"
-                value={`₹${Number(order.totalAmount).toLocaleString("en-IN")}`}
+                value={`₹${paiseToRupees(order.totalAmount).toLocaleString("en-IN")}`}
                 highlight
               />
             )}

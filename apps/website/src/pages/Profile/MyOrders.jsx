@@ -7,10 +7,15 @@ import { useNavigate } from "react-router-dom";
 import { usePaymentStore } from "../../store/usePaymentStore";
 import Pagination from "../../components/Pagination";
 import toast from "react-hot-toast";
+import { paiseToRupees } from "../../utils/money";
+import { toLocalDateKey } from "../../utils/date";
 
 const ITEMS_PER_PAGE = 4;
 
 const STATUS_STYLES = {
+  placed:          { dot: "bg-teal-500",   text: "text-teal-600",   label: "Placed" },
+  payment_pending: { dot: "bg-gray-400",   text: "text-gray-500",   label: "Payment Pending" },
+  payment_failed:  { dot: "bg-red-400",    text: "text-red-500",    label: "Payment Failed" },
   delivered:  { dot: "bg-green-500",  text: "text-green-600",  label: "Delivered" },
   confirmed:  { dot: "bg-teal-500",   text: "text-teal-600",   label: "Confirmed" },
   processing: { dot: "bg-amber-400",  text: "text-amber-600",  label: "Processing" },
@@ -55,15 +60,17 @@ const normalizeOrder = (o) => {
     o.paymentStatus ||
     "pending";
 
+  const id = o.id ?? o._id;
+
   return {
-    _id: o._id,
-    orderNumber: `#${o._id?.slice(-10).toUpperCase()}`,
+    _id: id,
+    orderNumber: `#${String(id ?? "").slice(-10).toUpperCase()}`,
     productName,
     image: productImage,
     orderDate: o.createdAt,
     deliveryDate: o.deliveryDate || null,
-    originalPrice: firstItem?.mrp || o.totalAmount || 0,
-    finalPrice: o.totalAmount ?? o.amount ?? 0,
+    originalPrice: paiseToRupees(firstItem?.mrp || o.totalAmount || 0),
+    finalPrice: paiseToRupees(o.totalAmount ?? o.amount ?? 0),
     status: status.toLowerCase(),
     itemCount: o.items?.length ?? 1,
     paymentMethod: o.payment?.method || o.paymentMethod || "—",
@@ -230,17 +237,17 @@ export default function MyOrdersPage() {
     if (dateVal) {
       return list.filter((o) =>
         o.orderDate &&
-        new Date(o.orderDate).toISOString().split("T")[0] === dateVal
+        toLocalDateKey(o.orderDate) === dateVal
       );
     }
 
     const now = new Date();
 
     if (tab === "today") {
-      const today = now.toISOString().split("T")[0];
+      const today = toLocalDateKey(now);
       list = list.filter((o) =>
         o.orderDate &&
-        new Date(o.orderDate).toISOString().split("T")[0] === today
+        toLocalDateKey(o.orderDate) === today
       );
     } else if (tab === "monthly") {
       list = list.filter((o) => {

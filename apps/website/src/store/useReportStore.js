@@ -1,6 +1,6 @@
 import { create } from "zustand";
 import axios from "axios";
-import { showError, showSuccess } from "../utils/toast";
+import { showError, showSuccess, extractErrorMessage } from "../utils/toast";
 
 import { API_BASE_URL as BASE_URL } from "../config/api";
 const REPORT_URL = `${BASE_URL}/report`;
@@ -54,7 +54,7 @@ const useReportStore = create((set) => {
         showError(err);
 
         const message =
-          err.response?.data?.message || "Failed to fetch reports";
+          extractErrorMessage(err, "Failed to fetch reports");
 
         set({ error: message });
 
@@ -86,7 +86,7 @@ const useReportStore = create((set) => {
       } catch (err) {
         showError(err);
 
-        const message = err.response?.data?.message || "Failed to fetch report";
+        const message = extractErrorMessage(err, "Failed to fetch report");
 
         set({ error: message });
 
@@ -118,7 +118,7 @@ const useReportStore = create((set) => {
       } catch (err) {
         showError(err);
 
-        const message = err.response?.data?.message || "Failed to fetch report";
+        const message = extractErrorMessage(err, "Failed to fetch report");
 
         set({ error: message });
 
@@ -149,7 +149,7 @@ const useReportStore = create((set) => {
         showError(err);
 
         const message =
-          err.response?.data?.message || "Failed to fetch reports";
+          extractErrorMessage(err, "Failed to fetch reports");
 
         set({ error: message });
 
@@ -174,7 +174,7 @@ const useReportStore = create((set) => {
         };
       } catch (err) {
         showError(err);
-        const message = err.response?.data?.message || "Failed to buy report";
+        const message = extractErrorMessage(err, "Failed to buy report");
         set({ error: message });
         return { success: false, error: message };
       } finally {
@@ -205,7 +205,7 @@ const useReportStore = create((set) => {
         showError(err);
 
         const message =
-          err.response?.data?.message || "Payment verification failed";
+          extractErrorMessage(err, "Payment verification failed");
 
         set({ error: message });
 
@@ -242,7 +242,7 @@ const useReportStore = create((set) => {
       } catch (err) {
         showError(err);
         const message =
-          err.response?.data?.message || "Failed to download invoice";
+          extractErrorMessage(err, "Failed to download invoice");
         return { success: false, error: message };
       }
     },

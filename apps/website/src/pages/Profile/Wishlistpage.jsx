@@ -8,20 +8,22 @@ import { useCartStore } from "../../store/useCartStore";
 import { useAuthStore } from "../../store/useAuthStore";
 import { useNavigate } from "react-router-dom";
 import toast from "react-hot-toast";
+import { paiseToRupees } from "../../utils/money";
 
 const ITEMS_PER_PAGE = 8;
 
 function WishlistCard({ item, onRemove }) {
   const { addToCart } = useCartStore();
   const inCart = useCartStore((s) =>
-    s.isInCart(item.product?._id || item.product),
+    s.isInCart(item.product?.id ?? item.product?._id ?? item.product),
   );
   const navigate = useNavigate();
   const [removing, setRemoving] = useState(false);
   const [adding, setAdding] = useState(false);
 
   const product = item.product || {};
-  const productId = product._id || item.product;
+  const productId =
+    product.id ?? product._id ?? (typeof item.product === "string" ? item.product : null);
 
   // ✅ images is array of strings (direct URLs)
   const image = product.thumbnail || product.images?.[0] || null;
@@ -29,17 +31,23 @@ function WishlistCard({ item, onRemove }) {
 
   // ✅ hasVariants products ka price variants se aata hai
   const baseVariant = product.variants?.[0] || null;
-  const salePrice = product.hasVariants
-    ? baseVariant?.price ?? null
-    : product.price ?? product.salePrice ?? null;
+  // API prices are paise; convert for display.
+  const salePrice = paiseToRupees(
+    product.hasVariants
+      ? baseVariant?.price ?? null
+      : product.price ?? product.salePrice ?? null,
+  );
   const gstType = product.gst?.type ?? "exclusive";
-  const originalPrice = product.hasVariants
-    ? (baseVariant?.mrp !== baseVariant?.price ? baseVariant?.mrp : null)
-    : (product.mrp !== product.price ? product.mrp : null) ?? product.originalPrice ?? null;
+  const originalPrice = paiseToRupees(
+    product.hasVariants
+      ? (baseVariant?.mrp !== baseVariant?.price ? baseVariant?.mrp : null)
+      : (product.mrp !== product.price ? product.mrp : null) ?? product.originalPrice ?? null,
+  );
 
   const handleRemove = async () => {
     setRemoving(true);
-    await onRemove(productId);
+    const removed = await onRemove(productId);
+    if (!removed) setRemoving(false);
   };
 
   const handleAddToCart = async () => {
@@ -47,19 +55,19 @@ function WishlistCard({ item, onRemove }) {
     setAdding(true);
     const payload = { productId, quantity: 1 };
     // Default first variant select karo agar hasVariants hai
-    if (product.hasVariants && baseVariant?._id) {
-      payload.variantId = baseVariant._id;
+    if (product.hasVariants && baseVariant?.id) {
+      payload.variantId = baseVariant.id;
     }
     await addToCart(payload);
-  
+
     setAdding(false);
   };
 
   const handleBuyNow = async () => {
     if (!inCart) {
       const payload = { productId, quantity: 1 };
-      if (product.hasVariants && baseVariant?._id) {
-        payload.variantId = baseVariant._id;
+      if (product.hasVariants && baseVariant?.id) {
+        payload.variantId = baseVariant.id;
       }
       await addToCart(payload);
     }
@@ -234,11 +242,16 @@ export default function WishlistPage() {
   );
 
   const handleRemove = async (productId) => {
-    await toggleWishlist({ _id: productId }, "Product");
+    const inWishlist = await toggleWishlist({ id: productId }, "Product");
+    if (inWishlist !== false) {
+      toast.error("Could not remove from wishlist. Please try again.");
+      return false;
+    }
     toast.success("Removed from wishlist");
     const remaining = wishlist.length - 1;
     const newTotalPages = Math.ceil(remaining / ITEMS_PER_PAGE);
     if (page > newTotalPages && page > 1) setPage(page - 1);
+    return true;
   };
 
   if (!user) {
@@ -312,7 +325,7 @@ export default function WishlistPage() {
             >
               {paginated.map((item) => (
                 <WishlistCard
-                  key={item.product?._id || item.product || item._id}
+                  key={item.product?.id ?? item.product?._id ?? item.product ?? item._id}
                   item={item}
                   onRemove={handleRemove}
                 />

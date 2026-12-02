@@ -1,6 +1,6 @@
 /* eslint-disable react-hooks/exhaustive-deps */
 /* eslint-disable no-unused-vars */
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import {
   ArrowLeft,
   Package,
@@ -26,6 +26,7 @@ import { motion } from "framer-motion";
 
 import { usePaymentStore } from "../../store/usePaymentStore";
 import toast from "react-hot-toast";
+import { paiseToRupees } from "../../utils/money";
 
 const fadeUp = {
   hidden: { opacity: 0, y: 24 },
@@ -41,7 +42,32 @@ const fadeUp = {
 };
 
 // ✅ Status steps uppercase — matched with orderStatus from response
-const STATUS_STEPS = ["ORDERED", "CONFIRMED", "SHIPPED", "DELIVERED"];
+const STATUS_STEPS = ["PLACED", "CONFIRMED", "PROCESSING", "SHIPPED", "DELIVERED"];
+
+// The API returns every amount in paise; convert once so the page renders rupees.
+const ORDER_AMOUNT_KEYS = [
+  "subTotal", "discount", "shipping", "tax", "taxTotal", "totalAmount", "amount",
+  "newUserDiscount", "loyalUserDiscount",
+];
+const ITEM_AMOUNT_KEYS = ["price", "mrp", "taxAmount", "discount", "total"];
+
+const toRupeeOrder = (order) => {
+  if (!order || typeof order !== "object") return order;
+  const out = { ...order };
+  for (const key of ORDER_AMOUNT_KEYS) {
+    if (key in out) out[key] = paiseToRupees(out[key]);
+  }
+  if (Array.isArray(order.items)) {
+    out.items = order.items.map((item) => {
+      const next = { ...item };
+      for (const key of ITEM_AMOUNT_KEYS) {
+        if (key in next) next[key] = paiseToRupees(next[key]);
+      }
+      return next;
+    });
+  }
+  return out;
+};
 
 const CONSULTATION_TYPE_LABEL = {
   CHAT: {
@@ -74,25 +100,25 @@ const statusConfig = (status) => {
       text: "text-emerald-700",
       dot: "bg-emerald-500",
       icon: <CheckCircle className="w-4 h-4 text-emerald-600" />,
-      label: status,
+      label: status.replace(/_/g, " "),
     };
-  if (["PENDING", "ORDERED", "SHIPPED", "CONFIRMED"].includes(status))
+  if (["PENDING", "PAYMENT_PENDING", "PLACED", "PROCESSING", "SHIPPED", "CONFIRMED"].includes(status))
     return {
       bg: "bg-amber-50",
       border: "border-amber-200",
       text: "text-amber-700",
       dot: "bg-amber-500",
       icon: <Clock className="w-4 h-4 text-amber-600" />,
-      label: status,
+      label: status.replace(/_/g, " "),
     };
-  if (["FAILED", "CANCELLED"].includes(status))
+  if (["FAILED", "PAYMENT_FAILED", "CANCELLED"].includes(status))
     return {
       bg: "bg-red-50",
       border: "border-red-200",
       text: "text-red-700",
       dot: "bg-red-500",
       icon: <XCircle className="w-4 h-4 text-red-600" />,
-      label: status,
+      label: status.replace(/_/g, " "),
     };
   return {
     bg: "bg-gray-50",
@@ -100,7 +126,7 @@ const statusConfig = (status) => {
     text: "text-gray-700",
     dot: "bg-gray-400",
     icon: <Package className="w-4 h-4 text-gray-500" />,
-    label: status,
+    label: status.replace(/_/g, " "),
   };
 };
 
@@ -110,13 +136,16 @@ export default function OrderDetail() {
   const navigate = useNavigate();
 
   const {
-    order,
+    order: rawOrder,
     loading,
     error,
     getOrderDetails,
     clearOrder,
     downloadInvoice,
   } = usePaymentStore();
+
+  const order = useMemo(() => toRupeeOrder(rawOrder), [rawOrder]);
+  const orderRef = order?.id ?? order?._id;
 
   useEffect(() => {
     if (orderId) {
@@ -255,7 +284,7 @@ export default function OrderDetail() {
                 Order Details
               </h1>
               <p className="text-sm text-gray-400 mt-0.5">
-                #{order._id?.slice(-10).toUpperCase()} · Placed{" "}
+                #{String(orderRef ?? "").slice(-10).toUpperCase()} · Placed{" "}
                 {formatDateTime(order.createdAt)}
               </p>
             </div>
@@ -304,7 +333,7 @@ export default function OrderDetail() {
                     const product = item.product;
                     return (
                       <motion.div
-                        key={item._id || idx}
+                        key={item.id || item._id || idx}
                         initial={{ opacity: 0, x: -10 }}
                         animate={{ opacity: 1, x: 0 }}
                         transition={{
@@ -384,13 +413,13 @@ export default function OrderDetail() {
                       </span>
                     </div>
                   )}
-                  {order.shippingCharge > 0 && (
+                  {order.shipping > 0 && (
                     <div className="flex justify-between text-sm text-gray-500">
                       <span className="flex items-center gap-1.5">
                         <Truck className="w-3.5 h-3.5" /> Shipping
                       </span>
                       <span className="font-medium text-gray-700">
-                        ₹{order.shippingCharge?.toFixed(2)}
+                        ₹{order.shipping?.toFixed(2)}
                       </span>
                     </div>
                   )}
@@ -696,11 +725,11 @@ export default function OrderDetail() {
             >
               <motion.button
                 whileTap={{ scale: 0.97 }}
-                onClick={(e) => handleDownloadInvoice(order._id, e)}
-                disabled={downloadingId === order._id}
+                onClick={(e) => handleDownloadInvoice(orderRef, e)}
+                disabled={downloadingId === orderRef}
                 className="w-full px-5 py-3.5 bg-primary text-white rounded-xl hover:bg-gold cursor-pointer transition-all duration-700 text-sm font-semibold flex items-center justify-center gap-2 disabled:opacity-60 disabled:cursor-not-allowed shadow-sm shadow-teal-100"
               >
-                {downloadingId === order._id ? (
+                {downloadingId === orderRef ? (
                   <>
                     <div className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin" />
                     Downloading...

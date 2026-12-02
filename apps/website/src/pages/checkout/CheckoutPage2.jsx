@@ -30,6 +30,7 @@ import { usePaymentStore } from "../../store/usePaymentStore";
 import toast from "react-hot-toast";
 import { useAuthStore } from "../../store/useAuthStore";
 import { useSettingStore } from "../../store/usSettingStore";
+import { paiseToRupees } from "../../utils/money";
 import { AddAddressModal } from "../Profile/AddAddressModal";
 
 const fadeUp = {
@@ -358,6 +359,9 @@ export default function CheckoutPage2() {
   const { settings, fetchSettings } = useSettingStore();
   const codEnabled = settings?.payment?.codEnabled ?? false;
   const paymentMethods = getPaymentMethods(codEnabled);
+  // Free-delivery threshold from site settings (paise); no text when it is not set.
+  const freeShippingThreshold =
+    paiseToRupees(settings?.shipping?.freeShippingThresholdPaise) || null;
   // ────────────────────────────────────────────────────────────────────────────
 
   const addressLoading = false;
@@ -638,12 +642,12 @@ export default function CheckoutPage2() {
             >
               <div className="flex flex-wrap gap-5">
                 {[
-                  ...(hasPhysicalProduct
+                  ...(hasPhysicalProduct && freeShippingThreshold
                     ? [
                         {
                           icon: <Truck className="w-4 h-4" />,
                           label: "Free delivery",
-                          sub: `On orders above ${convert(499)}`,
+                          sub: `On orders above ${convert(freeShippingThreshold)}`,
                         },
                       ]
                     : []),

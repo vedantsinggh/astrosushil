@@ -430,7 +430,7 @@ export default function BookingModal({ consultation, onClose, onConfirm }) {
     for (let i = 0; i < days; i++) {
       const d = new Date(today);
       d.setDate(today.getDate() + i);
-      blocked.push(d.toISOString().split("T")[0]);
+      blocked.push(toBackendDate(d));
     }
 
     return blocked;

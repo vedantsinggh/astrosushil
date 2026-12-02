@@ -1,12 +1,11 @@
 import { create } from "zustand";
 import axios from "axios";
-import { showError, showSuccess } from "../utils/toast";
+import { showError, showSuccess, extractErrorMessage } from "../utils/toast";
+import { paiseToRupees as toRupees } from "../utils/money";
 
 import { API_BASE_URL as BASE_URL } from "../config/api";
 const CART_URL = `${BASE_URL}/cart`;
 
-const toRupees = (value) =>
-  value == null ? value : Number(value) / 100;
 
 const normalizeCart = (data) => {
   if (!data || typeof data !== "object") return {};
@@ -70,7 +69,7 @@ export const useCartStore = create((set, get) => {
         };
       } catch (err) {
         const message =
-          err?.response?.data?.message || "Failed to fetch cart items";
+          extractErrorMessage(err, "Failed to fetch cart items");
 
         set({
           error: message,
@@ -112,7 +111,7 @@ export const useCartStore = create((set, get) => {
         return { success: true, data: appliedCoupon };
       } catch (err) {
         const message =
-          err?.response?.data?.message || "Invalid or expired coupon";
+          extractErrorMessage(err, "Invalid or expired coupon");
         set({ couponError: message, appliedCoupon: null });
         return { success: false, error: message };
       } finally {
@@ -162,7 +161,7 @@ export const useCartStore = create((set, get) => {
         showError(err);
 
         const message =
-          err?.response?.data?.message || "Failed to add item to cart";
+          extractErrorMessage(err, "Failed to add item to cart");
 
         return {
           success: false,
@@ -194,7 +193,7 @@ export const useCartStore = create((set, get) => {
 
         return {
           success: false,
-          error: err?.response?.data?.message,
+          error: extractErrorMessage(err, "Failed to remove item from cart"),
         };
       }
     },
@@ -222,7 +221,7 @@ export const useCartStore = create((set, get) => {
 
         return {
           success: false,
-          error: err?.response?.data?.message,
+          error: extractErrorMessage(err, "Failed to update quantity"),
         };
       }
     },

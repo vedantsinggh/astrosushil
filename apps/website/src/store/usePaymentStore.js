@@ -164,7 +164,7 @@ export const usePaymentStore = create((set, get) => {
                 useCartStore.getState().clearCart();
                 toast.success("Payment successful!");
                 trackPurchase({
-                  orderId: order._id,
+                  orderId: internalOrderId,
                   amount: razorpayConfig.amount / 100,
                   productName: "Astro Sushil Order",
                 });
