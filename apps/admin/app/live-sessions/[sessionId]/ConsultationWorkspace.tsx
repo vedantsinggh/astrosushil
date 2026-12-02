@@ -746,6 +746,176 @@ function AstrologyPanel({ sectionKey, birthProfile }: { sectionKey: string; birt
 // Data Renderer (Handles all 11 Astrology Modules)
 // -----------------------------------------------------------------------
 
+function D1PlanetsTable({ planetsList }: { planetsList: any[] }) {
+  const table = useTableControls(planetsList, {
+    columns: {
+      planet: (p) => p.planet || p.name,
+      sign: (p) => p.rashiName || p.sign,
+      degree: (p) => (typeof p.degreeInRashi === 'number' ? p.degreeInRashi : typeof p.degree === 'number' ? p.degree : null),
+      house: (p) => (typeof p.house === 'number' ? p.house : null),
+      nakshatra: (p) => p.nakshatraName || p.nakshatra,
+      pada: (p) => (typeof p.pada === 'number' ? p.pada : null),
+      lord: (p) => p.nakshatraLord,
+      dignity: (p) => p.dignity || p.dignityStatus,
+    },
+  });
+
+  return (
+    <div className="table-container">
+      <table className="admin-table">
+        <thead>
+          <tr>
+            <SortableTh sortKey="planet" sort={table.sort} onSort={table.toggleSort}>Planet</SortableTh>
+            <SortableTh sortKey="sign" sort={table.sort} onSort={table.toggleSort}>Rashi (Sign)</SortableTh>
+            <SortableTh sortKey="degree" sort={table.sort} onSort={table.toggleSort}>Degree</SortableTh>
+            <SortableTh sortKey="house" sort={table.sort} onSort={table.toggleSort}>House</SortableTh>
+            <SortableTh sortKey="nakshatra" sort={table.sort} onSort={table.toggleSort}>Nakshatra</SortableTh>
+            <SortableTh sortKey="pada" sort={table.sort} onSort={table.toggleSort}>Pada</SortableTh>
+            <SortableTh sortKey="lord" sort={table.sort} onSort={table.toggleSort}>Lord</SortableTh>
+            <SortableTh sortKey="dignity" sort={table.sort} onSort={table.toggleSort}>Dignity</SortableTh>
+          </tr>
+        </thead>
+        <tbody>
+          {table.rows.map((p: any) => {
+            const isRetro = !!(p.isRetrograde || p.retrograde);
+            const dignity = p.dignity || p.dignityStatus || '—';
+            const digStyle = DIGNITY_COLORS[dignity?.toUpperCase()] || { bg: 'transparent', text: 'inherit' };
+            const degVal = typeof p.degreeInRashi === 'number' ? p.degreeInRashi : (typeof p.degree === 'number' ? p.degree : null);
+
+            return (
+              <tr key={p.planet || p.name}>
+                <td style={{ fontWeight: 600, display: 'flex', alignItems: 'center', gap: '0.35rem' }}>
+                  <span>{p.planet || p.name}</span>
+                  {isRetro && (
+                    <span style={{ background: '#0284C7', color: '#FFF', padding: '0.05rem 0.35rem', borderRadius: '4px', fontSize: '0.65rem', fontWeight: 800 }}>
+                      R
+                    </span>
+                  )}
+                  {p.combust && (
+                    <span title="Combust with Sun" style={{ fontSize: '0.7rem' }}></span>
+                  )}
+                </td>
+                <td>{p.rashiName || p.sign || '—'}</td>
+                <td style={{ fontFamily: 'monospace', fontSize: '0.82rem' }}>
+                  {degVal !== null ? `${degVal.toFixed(2)}°` : '—'}
+                </td>
+                <td style={{ fontWeight: 600 }}>{p.house ?? '—'}</td>
+                <td>{p.nakshatraName || p.nakshatra || '—'}</td>
+                <td>{p.pada ?? '—'}</td>
+                <td style={{ color: 'var(--text-secondary)' }}>{p.nakshatraLord || '—'}</td>
+                <td>
+                  <span style={{ padding: '0.1rem 0.4rem', borderRadius: '4px', background: digStyle.bg, color: digStyle.text, fontSize: '0.72rem', fontWeight: 600 }}>
+                    {dignity}
+                  </span>
+                </td>
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+function HousesTable({ houses }: { houses: any[] }) {
+  const rows = houses.map((h: any, i: number) => ({
+    ...h,
+    _houseNum: h.houseNumber ?? h.number ?? i + 1,
+    _occupants: Array.isArray(h.occupants) ? h.occupants : (h.occupants ? [h.occupants] : []),
+  }));
+  const table = useTableControls(rows, {
+    columns: {
+      house: (h) => h._houseNum,
+      name: (h) => h.name || h.vedicName || `Bhava ${h._houseNum}`,
+      sign: (h) => h.sign || h.rashiName,
+      lord: (h) => h.lord,
+      occupants: (h) => (h._occupants.length > 0 ? h._occupants.join(', ') : null),
+      cusp: (h) => (typeof h.cuspLongitude === 'number' ? h.cuspLongitude : null),
+    },
+  });
+
+  return (
+    <div className="table-container">
+      <table className="admin-table">
+        <thead>
+          <tr>
+            <SortableTh sortKey="house" sort={table.sort} onSort={table.toggleSort}>House</SortableTh>
+            <SortableTh sortKey="name" sort={table.sort} onSort={table.toggleSort}>Vedic Name (Bhava)</SortableTh>
+            <SortableTh sortKey="sign" sort={table.sort} onSort={table.toggleSort}>Sign</SortableTh>
+            <SortableTh sortKey="lord" sort={table.sort} onSort={table.toggleSort}>Lord</SortableTh>
+            <SortableTh sortKey="occupants" sort={table.sort} onSort={table.toggleSort}>Occupants</SortableTh>
+            <SortableTh sortKey="cusp" sort={table.sort} onSort={table.toggleSort}>Cusp Longitude</SortableTh>
+          </tr>
+        </thead>
+        <tbody>
+          {table.rows.map((h: any) => (
+            <tr key={h._houseNum}>
+              <td style={{ fontWeight: 700 }}>House {h._houseNum}</td>
+              <td style={{ color: 'var(--accent-primary)', fontWeight: 600 }}>
+                {h.name || h.vedicName || `Bhava ${h._houseNum}`}
+              </td>
+              <td>{h.sign || h.rashiName || '—'}</td>
+              <td style={{ fontWeight: 600 }}>{h.lord || '—'}</td>
+              <td>
+                {h._occupants.length > 0 ? (
+                  <div style={{ display: 'flex', gap: '0.25rem', flexWrap: 'wrap' }}>
+                    {h._occupants.map((occ: string) => (
+                      <span key={occ} style={{ background: '#EEF2FF', color: '#4338CA', padding: '0.1rem 0.4rem', borderRadius: '4px', fontSize: '0.72rem', fontWeight: 600 }}>
+                        {occ}
+                      </span>
+                    ))}
+                  </div>
+                ) : (
+                  <span style={{ color: 'var(--text-muted)' }}>Empty</span>
+                )}
+              </td>
+              <td style={{ fontFamily: 'monospace', fontSize: '0.8rem', color: 'var(--text-secondary)' }}>
+                {typeof h.cuspLongitude === 'number' ? `${h.cuspLongitude.toFixed(2)}°` : '—'}
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+function VargaPlanetsTable({ planetsList }: { planetsList: any[] }) {
+  const table = useTableControls(planetsList, {
+    columns: {
+      planet: (p) => p.planet || p.name,
+      sign: (p) => p.rashiName || p.sign,
+      house: (p) => (typeof p.house === 'number' ? p.house : null),
+      dignity: (p) => p.dignity,
+    },
+  });
+
+  return (
+    <div className="table-container">
+      <table className="admin-table">
+        <thead>
+          <tr>
+            <SortableTh sortKey="planet" sort={table.sort} onSort={table.toggleSort}>Planet</SortableTh>
+            <SortableTh sortKey="sign" sort={table.sort} onSort={table.toggleSort}>Varga Sign</SortableTh>
+            <SortableTh sortKey="house" sort={table.sort} onSort={table.toggleSort}>Varga House</SortableTh>
+            <SortableTh sortKey="dignity" sort={table.sort} onSort={table.toggleSort}>Dignity</SortableTh>
+          </tr>
+        </thead>
+        <tbody>
+          {table.rows.map((p: any) => (
+            <tr key={p.planet || p.name}>
+              <td style={{ fontWeight: 600 }}>{p.planet || p.name}</td>
+              <td>{p.rashiName || p.sign || '—'}</td>
+              <td>{p.house ?? '—'}</td>
+              <td>{p.dignity || '—'}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
 function AstrologyDataRenderer({
   sectionKey,
   data,
@@ -790,59 +960,7 @@ function AstrologyDataRenderer({
           )}
 
           {(chartViewMode === 'both' || chartViewMode === 'table') && (
-            <div className="table-container">
-              <table className="admin-table">
-                <thead>
-                  <tr>
-                    <th>Planet</th>
-                    <th>Rashi (Sign)</th>
-                    <th>Degree</th>
-                    <th>House</th>
-                    <th>Nakshatra</th>
-                    <th>Pada</th>
-                    <th>Lord</th>
-                    <th>Dignity</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {planetsList.map((p: any) => {
-                    const isRetro = !!(p.isRetrograde || p.retrograde);
-                    const dignity = p.dignity || p.dignityStatus || '—';
-                    const digStyle = DIGNITY_COLORS[dignity?.toUpperCase()] || { bg: 'transparent', text: 'inherit' };
-                    const degVal = typeof p.degreeInRashi === 'number' ? p.degreeInRashi : (typeof p.degree === 'number' ? p.degree : null);
-
-                    return (
-                      <tr key={p.planet || p.name}>
-                        <td style={{ fontWeight: 600, display: 'flex', alignItems: 'center', gap: '0.35rem' }}>
-                          <span>{p.planet || p.name}</span>
-                          {isRetro && (
-                            <span style={{ background: '#0284C7', color: '#FFF', padding: '0.05rem 0.35rem', borderRadius: '4px', fontSize: '0.65rem', fontWeight: 800 }}>
-                              R
-                            </span>
-                          )}
-                          {p.combust && (
-                            <span title="Combust with Sun" style={{ fontSize: '0.7rem' }}></span>
-                          )}
-                        </td>
-                        <td>{p.rashiName || p.sign || '—'}</td>
-                        <td style={{ fontFamily: 'monospace', fontSize: '0.82rem' }}>
-                          {degVal !== null ? `${degVal.toFixed(2)}°` : '—'}
-                        </td>
-                        <td style={{ fontWeight: 600 }}>{p.house ?? '—'}</td>
-                        <td>{p.nakshatraName || p.nakshatra || '—'}</td>
-                        <td>{p.pada ?? '—'}</td>
-                        <td style={{ color: 'var(--text-secondary)' }}>{p.nakshatraLord || '—'}</td>
-                        <td>
-                          <span style={{ padding: '0.1rem 0.4rem', borderRadius: '4px', background: digStyle.bg, color: digStyle.text, fontSize: '0.72rem', fontWeight: 600 }}>
-                            {dignity}
-                          </span>
-                        </td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
-            </div>
+            <D1PlanetsTable planetsList={planetsList} />
           )}
         </div>
       </div>
@@ -855,54 +973,7 @@ function AstrologyDataRenderer({
     if (!Array.isArray(houses) || houses.length === 0) {
       return <div style={{ color: 'var(--text-muted)' }}>No house data available.</div>;
     }
-    return (
-      <div className="table-container">
-        <table className="admin-table">
-          <thead>
-            <tr>
-              <th>House</th>
-              <th>Vedic Name (Bhava)</th>
-              <th>Sign</th>
-              <th>Lord</th>
-              <th>Occupants</th>
-              <th>Cusp Longitude</th>
-            </tr>
-          </thead>
-          <tbody>
-            {houses.map((h: any, i: number) => {
-              const hNum = h.houseNumber ?? h.number ?? i + 1;
-              const occupants = Array.isArray(h.occupants) ? h.occupants : (h.occupants ? [h.occupants] : []);
-              return (
-                <tr key={i}>
-                  <td style={{ fontWeight: 700 }}>House {hNum}</td>
-                  <td style={{ color: 'var(--accent-primary)', fontWeight: 600 }}>
-                    {h.name || h.vedicName || `Bhava ${hNum}`}
-                  </td>
-                  <td>{h.sign || h.rashiName || '—'}</td>
-                  <td style={{ fontWeight: 600 }}>{h.lord || '—'}</td>
-                  <td>
-                    {occupants.length > 0 ? (
-                      <div style={{ display: 'flex', gap: '0.25rem', flexWrap: 'wrap' }}>
-                        {occupants.map((occ: string) => (
-                          <span key={occ} style={{ background: '#EEF2FF', color: '#4338CA', padding: '0.1rem 0.4rem', borderRadius: '4px', fontSize: '0.72rem', fontWeight: 600 }}>
-                            {occ}
-                          </span>
-                        ))}
-                      </div>
-                    ) : (
-                      <span style={{ color: 'var(--text-muted)' }}>Empty</span>
-                    )}
-                  </td>
-                  <td style={{ fontFamily: 'monospace', fontSize: '0.8rem', color: 'var(--text-secondary)' }}>
-                    {typeof h.cuspLongitude === 'number' ? `${h.cuspLongitude.toFixed(2)}°` : '—'}
-                  </td>
-                </tr>
-              );
-            })}
-          </tbody>
-        </table>
-      </div>
-    );
+    return <HousesTable houses={houses} />;
   }
 
   // 4. Vargas (Divisional Charts)
@@ -932,28 +1003,7 @@ function AstrologyDataRenderer({
         )}
 
         {(chartViewMode === 'both' || chartViewMode === 'table') && (
-          <div className="table-container">
-            <table className="admin-table">
-              <thead>
-                <tr>
-                  <th>Planet</th>
-                  <th>Varga Sign</th>
-                  <th>Varga House</th>
-                  <th>Dignity</th>
-                </tr>
-              </thead>
-              <tbody>
-                {planetsList.map((p: any) => (
-                  <tr key={p.planet || p.name}>
-                    <td style={{ fontWeight: 600 }}>{p.planet || p.name}</td>
-                    <td>{p.rashiName || p.sign || '—'}</td>
-                    <td>{p.house ?? '—'}</td>
-                    <td>{p.dignity || '—'}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+          <VargaPlanetsTable planetsList={planetsList} />
         )}
       </div>
     );

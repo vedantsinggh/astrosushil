@@ -9,6 +9,7 @@ import { errorMessage } from '../../../lib/api/sales';
 import { basisPointsToPercent, formatDateTime, formatPaise } from '../../../components/sales/format';
 import { TypeBlockedDates } from '../../../components/sales/TypeBlockedDates';
 import { ConfirmDialog, dangerButton, KeyValue, PageHeader, RequirePermission, SectionTitle, smallButton, SuccessBanner } from '../../../components/sales/ui';
+import { SortableTh, useTableControls } from '../../../components/table/useTableControls';
 
 function DetailScreen() {
   const params = useParams();
@@ -23,6 +24,17 @@ function DetailScreen() {
   const [deleteOpen, setDeleteOpen] = useState(false);
   const [deleteError, setDeleteError] = useState<string | null>(null);
   const [isDeleting, setIsDeleting] = useState(false);
+  const modesTable = useTableControls(type?.modes, {
+    columns: {
+      mode: (m) => MODE_LABELS[m.mode] || m.mode,
+      price: (m) => m.pricePaise,
+      gst: (m) => (m.gst.enabled ? m.gst.rateBasisPoints : -1),
+      taxable: (m) => m.taxablePaise,
+      gstAmount: (m) => m.gstPaise,
+      pays: (m) => m.priceWithGstPaise,
+      catalogId: (m) => m.catalogId,
+    },
+  });
 
   const load = useCallback(async () => {
     setIsLoading(true);
@@ -150,17 +162,17 @@ function DetailScreen() {
           <table className="admin-table">
             <thead>
               <tr>
-                <th>Mode</th>
-                <th>Price entered</th>
-                <th>GST</th>
-                <th>Taxable value</th>
-                <th>GST amount</th>
-                <th>Customer pays</th>
-                <th>Catalogue ID</th>
+                <SortableTh sortKey="mode" sort={modesTable.sort} onSort={modesTable.toggleSort}>Mode</SortableTh>
+                <SortableTh sortKey="price" sort={modesTable.sort} onSort={modesTable.toggleSort}>Price entered</SortableTh>
+                <SortableTh sortKey="gst" sort={modesTable.sort} onSort={modesTable.toggleSort}>GST</SortableTh>
+                <SortableTh sortKey="taxable" sort={modesTable.sort} onSort={modesTable.toggleSort}>Taxable value</SortableTh>
+                <SortableTh sortKey="gstAmount" sort={modesTable.sort} onSort={modesTable.toggleSort}>GST amount</SortableTh>
+                <SortableTh sortKey="pays" sort={modesTable.sort} onSort={modesTable.toggleSort}>Customer pays</SortableTh>
+                <SortableTh sortKey="catalogId" sort={modesTable.sort} onSort={modesTable.toggleSort}>Catalogue ID</SortableTh>
               </tr>
             </thead>
             <tbody>
-              {type.modes.map((mode) => (
+              {modesTable.rows.map((mode) => (
                 <tr key={mode.mode}>
                   <td style={{ fontWeight: 600 }}>{MODE_LABELS[mode.mode]}</td>
                   <td>{formatPaise(mode.pricePaise)}</td>

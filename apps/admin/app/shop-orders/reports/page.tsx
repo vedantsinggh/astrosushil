@@ -14,22 +14,29 @@ function monthLabel(key: string): string {
 }
 
 /** Horizontal bars for one series; every row also prints its figures, so the bars are never the only reading. */
-function RevenueBars({ rows }: { rows: Array<{ label: string; revenue: number; orders: number }> }) {
+function RevenueBars({ rows }: { rows: Array<{ sortKey: string; label: string; revenue: number; orders: number }> }) {
   const max = Math.max(1, ...rows.map((r) => r.revenue));
+  const table = useTableControls(rows, {
+    columns: {
+      period: (r) => r.sortKey,
+      revenue: (r) => r.revenue,
+      orders: (r) => r.orders,
+    },
+  });
   return (
     <div className="table-container">
       <table className="admin-table">
         <thead>
           <tr>
-            <th style={{ width: '22%' }}>Period</th>
+            <SortableTh sortKey="period" sort={table.sort} onSort={table.toggleSort} style={{ width: '22%' }}>Period</SortableTh>
             <th>Revenue</th>
-            <th style={{ width: '18%', textAlign: 'right' }}>Amount</th>
-            <th style={{ width: '12%', textAlign: 'right' }}>Paid orders</th>
+            <SortableTh sortKey="revenue" sort={table.sort} onSort={table.toggleSort} style={{ width: '18%', textAlign: 'right' }}>Amount</SortableTh>
+            <SortableTh sortKey="orders" sort={table.sort} onSort={table.toggleSort} style={{ width: '12%', textAlign: 'right' }}>Paid orders</SortableTh>
           </tr>
         </thead>
         <tbody>
-          {rows.map((row) => (
-            <tr key={row.label}>
+          {table.rows.map((row) => (
+            <tr key={row.sortKey}>
               <td style={{ fontSize: '0.8rem' }}>{row.label}</td>
               <td>
                 <div style={{ background: 'var(--bg-subtle)', borderRadius: 'var(--radius-sm)', height: 14 }}>
@@ -109,8 +116,8 @@ function OrderReportsScreen() {
   const paidCount = data?.paymentStatusBreakdown.find((r) => r.status === 'paid')?.count ?? 0;
   const chartRows = data
     ? view === 'weekly'
-      ? data.dailyRevenue.map((r) => ({ label: formatDay(r.date), revenue: r.revenue, orders: r.orders }))
-      : data.monthlyRevenue.map((r) => ({ label: monthLabel(r.month), revenue: r.revenue, orders: r.orders }))
+      ? data.dailyRevenue.map((r) => ({ sortKey: r.date, label: formatDay(r.date), revenue: r.revenue, orders: r.orders }))
+      : data.monthlyRevenue.map((r) => ({ sortKey: r.month, label: monthLabel(r.month), revenue: r.revenue, orders: r.orders }))
     : [];
   const chartRevenue = chartRows.reduce((sum, r) => sum + r.revenue, 0);
   const chartOrders = chartRows.reduce((sum, r) => sum + r.orders, 0);

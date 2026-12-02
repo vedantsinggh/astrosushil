@@ -73,6 +73,18 @@ export default function BirthProfileDetailsPage() {
       completed: (r) => toDate(r.completedAt),
     },
   });
+  const planetRows = data?.planetaryPositions
+    ? Object.entries(data.planetaryPositions).map(([graha, pos]) => ({ graha, ...pos }))
+    : [];
+  const planetsTable = useTableControls(planetRows, {
+    columns: {
+      graha: (p) => p.graha,
+      sign: (p) => (p.sign && p.sign !== 'N/A' ? p.sign : null),
+      degree: (p) => (p.degree && p.degree !== 'N/A' ? p.degree : null),
+      nakshatra: (p) => (p.nakshatra && p.nakshatra !== 'N/A' ? p.nakshatra : null),
+      house: (p) => (typeof p.house === 'number' ? p.house : p.house && p.house !== 'N/A' && !Number.isNaN(Number(p.house)) ? Number(p.house) : null),
+    },
+  });
 
   const fetchProfileDetails = async () => {
     setIsLoading(true);
@@ -250,17 +262,17 @@ export default function BirthProfileDetailsPage() {
             <table className="admin-table">
               <thead>
                 <tr>
-                  <th>Graha / Body</th>
-                  <th>Zodiac Sign</th>
-                  <th>Longitude Degree</th>
-                  <th>Nakshatra</th>
-                  <th>House Position</th>
+                  <SortableTh sortKey="graha" sort={planetsTable.sort} onSort={planetsTable.toggleSort}>Graha / Body</SortableTh>
+                  <SortableTh sortKey="sign" sort={planetsTable.sort} onSort={planetsTable.toggleSort}>Zodiac Sign</SortableTh>
+                  <SortableTh sortKey="degree" sort={planetsTable.sort} onSort={planetsTable.toggleSort}>Longitude Degree</SortableTh>
+                  <SortableTh sortKey="nakshatra" sort={planetsTable.sort} onSort={planetsTable.toggleSort}>Nakshatra</SortableTh>
+                  <SortableTh sortKey="house" sort={planetsTable.sort} onSort={planetsTable.toggleSort}>House Position</SortableTh>
                 </tr>
               </thead>
               <tbody>
-                {Object.entries(planetaryPositions).map(([graha, pos]) => (
-                  <tr key={graha}>
-                    <td style={{ fontWeight: 600, fontSize: '0.85rem' }}>{graha}</td>
+                {planetsTable.rows.map((pos) => (
+                  <tr key={pos.graha}>
+                    <td style={{ fontWeight: 600, fontSize: '0.85rem' }}>{pos.graha}</td>
                     <td><span className="badge badge-info">{pos.sign || 'N/A'}</span></td>
                     <td style={{ fontFamily: 'monospace', fontSize: '0.85rem' }}>{pos.degree !== 'N/A' ? pos.degree : 'Not Available'}</td>
                     <td style={{ fontSize: '0.85rem', color: 'var(--text-secondary)' }}>{pos.nakshatra || 'N/A'}</td>
