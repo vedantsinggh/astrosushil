@@ -30,6 +30,7 @@ import {
   tinyButton,
   useDebounced,
 } from '../../components/sales/ui';
+import { SortableTh, toDate as asDate, useTableControls } from '../../components/table/useTableControls';
 
 const PAGE_SIZE = 10;
 const STATUS_OPTIONS = ['placed', 'confirmed', 'processing', 'shipped', 'delivered', 'cancelled', 'payment_pending', 'payment_failed'];
@@ -58,6 +59,19 @@ function ShopOrdersScreen() {
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [isExporting, setIsExporting] = useState(false);
+  // Header sorting over the loaded page; the search box stays server-side.
+  const table = useTableControls(orders, {
+    columns: {
+      order: (o) => o.id,
+      customer: (o) => customerName(o),
+      items: (o) => o.items.reduce((sum, item) => sum + item.quantity, 0),
+      type: (o) => o.orderType,
+      amount: (o) => o.totalAmount,
+      payment: (o) => o.payment.status,
+      status: (o) => o.orderStatus,
+      date: (o) => asDate(o.createdAt),
+    },
+  });
 
   const [products, setProducts] = useState<ProductOption[]>([]);
   const [productsError, setProductsError] = useState<string | null>(null);
@@ -238,14 +252,14 @@ function ShopOrdersScreen() {
           <table className="admin-table">
             <thead>
               <tr>
-                <th>Order</th>
-                <th>Customer</th>
-                <th>Items</th>
-                <th>Type</th>
-                <th>Amount</th>
-                <th>Payment</th>
-                <th>Status</th>
-                <th>Date</th>
+                <SortableTh sortKey="order" sort={table.sort} onSort={table.toggleSort}>Order</SortableTh>
+                <SortableTh sortKey="customer" sort={table.sort} onSort={table.toggleSort}>Customer</SortableTh>
+                <SortableTh sortKey="items" sort={table.sort} onSort={table.toggleSort}>Items</SortableTh>
+                <SortableTh sortKey="type" sort={table.sort} onSort={table.toggleSort}>Type</SortableTh>
+                <SortableTh sortKey="amount" sort={table.sort} onSort={table.toggleSort}>Amount</SortableTh>
+                <SortableTh sortKey="payment" sort={table.sort} onSort={table.toggleSort}>Payment</SortableTh>
+                <SortableTh sortKey="status" sort={table.sort} onSort={table.toggleSort}>Status</SortableTh>
+                <SortableTh sortKey="date" sort={table.sort} onSort={table.toggleSort}>Date</SortableTh>
                 <th>Actions</th>
               </tr>
             </thead>
@@ -253,7 +267,7 @@ function ShopOrdersScreen() {
               {isLoading ? (
                 <SkeletonRows columns={9} />
               ) : orders.length > 0 ? (
-                orders.map((order) => (
+                table.rows.map((order) => (
                   <tr key={order.id}>
                     <td style={{ fontFamily: 'monospace', fontSize: '0.8rem', fontWeight: 600 }} title={order.id}>
                       {shortId(order.id)}

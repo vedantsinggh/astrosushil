@@ -3,6 +3,7 @@
 import React, { useState, useEffect } from 'react';
 import { apiFetch } from '../../lib/api-client';
 import { StatusBadge } from '../../components/StatusBadge';
+import { SortableTh, TableSearch, toDate, useTableControls } from '../../components/table/useTableControls';
 
 interface JyotiMonitoringData {
   stats: {
@@ -25,6 +26,15 @@ export default function JyotiPage() {
   const [data, setData] = useState<JyotiMonitoringData | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const table = useTableControls(data?.recentFailures, {
+    columns: {
+      time: (f) => toDate(f.timestamp),
+      user: (f) => f.user,
+      code: (f) => f.errorCode,
+      provider: (f) => f.provider,
+      status: (f) => f.requestStatus,
+    },
+  });
 
   const fetchJyotiData = async () => {
     setIsLoading(true);
@@ -99,15 +109,16 @@ export default function JyotiPage() {
         <h2 style={{ fontSize: '1.1rem', fontWeight: 700, marginBottom: '1rem', color: 'var(--text-primary)' }}>
           Recent Jyoti Failures & Rate Limits
         </h2>
+        <TableSearch value={table.query} onChange={table.setQuery} placeholder="Search user, error code, provider..." resultCount={table.rows.length} totalCount={data?.recentFailures.length ?? 0} />
         <div className="table-container">
           <table className="admin-table">
             <thead>
               <tr>
-                <th>Timestamp</th>
-                <th>User</th>
-                <th>Error Code</th>
-                <th>Provider</th>
-                <th>Status</th>
+                <SortableTh sortKey="time" sort={table.sort} onSort={table.toggleSort}>Timestamp</SortableTh>
+                <SortableTh sortKey="user" sort={table.sort} onSort={table.toggleSort}>User</SortableTh>
+                <SortableTh sortKey="code" sort={table.sort} onSort={table.toggleSort}>Error Code</SortableTh>
+                <SortableTh sortKey="provider" sort={table.sort} onSort={table.toggleSort}>Provider</SortableTh>
+                <SortableTh sortKey="status" sort={table.sort} onSort={table.toggleSort}>Status</SortableTh>
               </tr>
             </thead>
             <tbody>
@@ -119,8 +130,8 @@ export default function JyotiPage() {
                     </td>
                   </tr>
                 ))
-              ) : data?.recentFailures && data.recentFailures.length > 0 ? (
-                data.recentFailures.map((f, idx) => (
+              ) : table.rows.length > 0 ? (
+                table.rows.map((f, idx) => (
                   <tr key={idx}>
                     <td style={{ color: 'var(--text-secondary)', fontSize: '0.8rem' }}>{new Date(f.timestamp).toLocaleString()}</td>
                     <td>{f.user}</td>

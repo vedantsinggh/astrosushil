@@ -15,6 +15,7 @@ import {
   SectionCard,
   formatDateTime,
 } from '../../../components/catalogue/ui';
+import { SortableTh, useTableControls } from '../../../components/table/useTableControls';
 
 function Row({ label, children }: { label: string; children: React.ReactNode }) {
   return (
@@ -39,6 +40,15 @@ function ShopProductViewScreen() {
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [deleteError, setDeleteError] = useState<string | null>(null);
   const [isDeleting, setIsDeleting] = useState(false);
+  const variantsTable = useTableControls(product?.variants, {
+    columns: {
+      option: (v) => `${v.name} ${v.value}`,
+      mrp: (v) => v.mrp,
+      price: (v) => v.price,
+      withGst: (v) => v.priceWithGst,
+      stock: (v) => v.stock,
+    },
+  });
 
   useEffect(() => {
     const saved = new URLSearchParams(window.location.search).get('saved');
@@ -161,16 +171,16 @@ function ShopProductViewScreen() {
                 <table className="admin-table">
                   <thead>
                     <tr>
-                      <th>Option</th>
-                      <th>MRP</th>
-                      <th>Selling Price</th>
-                      <th>Incl. GST</th>
-                      <th>Stock</th>
+                      <SortableTh sortKey="option" sort={variantsTable.sort} onSort={variantsTable.toggleSort}>Option</SortableTh>
+                      <SortableTh sortKey="mrp" sort={variantsTable.sort} onSort={variantsTable.toggleSort}>MRP</SortableTh>
+                      <SortableTh sortKey="price" sort={variantsTable.sort} onSort={variantsTable.toggleSort}>Selling Price</SortableTh>
+                      <SortableTh sortKey="withGst" sort={variantsTable.sort} onSort={variantsTable.toggleSort}>Incl. GST</SortableTh>
+                      <SortableTh sortKey="stock" sort={variantsTable.sort} onSort={variantsTable.toggleSort}>Stock</SortableTh>
                       {product.type === 'digital' && <th>Downloadable File</th>}
                     </tr>
                   </thead>
                   <tbody>
-                    {product.variants.map((v) => (
+                    {variantsTable.rows.map((v) => (
                       <tr key={v.variantId}>
                         <td>
                           <strong>{v.name}</strong>: {v.value}

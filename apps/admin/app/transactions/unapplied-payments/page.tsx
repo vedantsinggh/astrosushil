@@ -5,12 +5,26 @@ import { errorMessage, LedgerTransaction, listUnappliedPayments } from '../../..
 import { formatDateTime, formatMinor, formatPaise, titleCase } from '../../../components/sales/format';
 import { transactionCustomer, TransactionDetailModal, TransactionsTabs } from '../../../components/sales/TransactionParts';
 import { EmptyRow, ErrorBanner, InfoBox, mono, PageHeader, RequirePermission, SkeletonRows, smallButton, tinyButton } from '../../../components/sales/ui';
+import { SortableTh, TableSearch, toDate, useTableControls } from '../../../components/table/useTableControls';
 
 function UnappliedPaymentsScreen() {
   const [rows, setRows] = useState<LedgerTransaction[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [selected, setSelected] = useState<LedgerTransaction | null>(null);
+  const table = useTableControls(rows, {
+    columns: {
+      gatewayId: (t) => t.transactionId,
+      customer: (t) => transactionCustomer(t),
+      type: (t) => t.transactionType,
+      // INR value, so rows in different currencies compare correctly.
+      charged: (t) => t.baseAmountPaise,
+      orderState: (t) => t.order?.status,
+      updated: (t) => toDate(t.updatedAt),
+    },
+    searchText: (t) =>
+      `${t.transactionId ?? ''} ${transactionCustomer(t)} ${t.user?.email ?? ''} ${t.user?.phoneNumber ?? ''} ${t.transactionType} ${t.order?.id ?? ''} ${t.razorpayOrderId ?? ''}`,
+  });
 
   const load = useCallback(async () => {
     setIsLoading(true);
@@ -60,24 +74,25 @@ function UnappliedPaymentsScreen() {
       <ErrorBanner message={error} />
 
       <div className="card">
+        <TableSearch value={table.query} onChange={table.setQuery} placeholder="Search payment ID, customer, order ID..." resultCount={table.rows.length} totalCount={rows.length} />
         <div className="table-container">
           <table className="admin-table">
             <thead>
               <tr>
-                <th>Gateway payment ID</th>
-                <th>Customer</th>
-                <th>Type</th>
-                <th>Charged</th>
-                <th>Order state here</th>
-                <th>Captured / updated</th>
+                <SortableTh sortKey="gatewayId" sort={table.sort} onSort={table.toggleSort}>Gateway payment ID</SortableTh>
+                <SortableTh sortKey="customer" sort={table.sort} onSort={table.toggleSort}>Customer</SortableTh>
+                <SortableTh sortKey="type" sort={table.sort} onSort={table.toggleSort}>Type</SortableTh>
+                <SortableTh sortKey="charged" sort={table.sort} onSort={table.toggleSort}>Charged</SortableTh>
+                <SortableTh sortKey="orderState" sort={table.sort} onSort={table.toggleSort}>Order state here</SortableTh>
+                <SortableTh sortKey="updated" sort={table.sort} onSort={table.toggleSort}>Captured / updated</SortableTh>
                 <th>Actions</th>
               </tr>
             </thead>
             <tbody>
               {isLoading ? (
                 <SkeletonRows columns={7} />
-              ) : rows.length > 0 ? (
-                rows.map((txn) => (
+              ) : table.rows.length > 0 ? (
+                table.rows.map((txn) => (
                   <tr key={txn.id}>
                     <td style={mono}>{txn.transactionId || '—'}</td>
                     <td>
@@ -109,7 +124,7 @@ function UnappliedPaymentsScreen() {
                   </tr>
                 ))
               ) : (
-                <EmptyRow columns={7}>No unapplied payments. Every captured payment belongs to a paid order.</EmptyRow>
+                <EmptyRow columns={7}>{rows.length > 0 ? 'No unapplied payments match this search.' : 'No unapplied payments. Every captured payment belongs to a paid order.'}</EmptyRow>
               )}
             </tbody>
           </table>

@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { apiFetch } from '../../lib/api-client';
 import { useAuth } from '../../lib/auth-context';
 import { ErrorBanner } from '../../components/sales/ui';
+import { SortableTh, TableSearch, toDate, useTableControls } from '../../components/table/useTableControls';
 
 interface AdminStaffUser {
   id: string;
@@ -31,6 +32,17 @@ export default function AdminUsersPage() {
 
   const [items, setItems] = useState<AdminStaffUser[]>([]);
   const [pagination, setPagination] = useState({ page: 1, pageSize: 25, total: 0, totalPages: 1 });
+  const table = useTableControls(items, {
+    columns: {
+      name: (u) => u.fullName || u.email,
+      role: (u) => u.role,
+      status: (u) => u.accountStatus,
+      id: (u) => u.id,
+      created: (u) => toDate(u.createdAt),
+      lastActive: (u) => toDate(u.updatedAt),
+    },
+    searchText: (u) => `${u.fullName ?? ''} ${u.email} ${u.role} ${u.id}`,
+  });
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [actionMessage, setActionMessage] = useState<string | null>(null);
@@ -165,16 +177,23 @@ export default function AdminUsersPage() {
 
       {/* ADMIN USERS TABLE */}
       <div className="card">
+        <TableSearch
+          value={table.query}
+          onChange={table.setQuery}
+          placeholder="Filter this page by name, email, role or ID..."
+          resultCount={table.rows.length}
+          totalCount={items.length}
+        />
         <div className="table-container">
           <table className="admin-table">
             <thead>
               <tr>
-                <th>Admin Name & Email</th>
-                <th>Role</th>
-                <th>Status</th>
-                <th>User ID</th>
-                <th>Created At</th>
-                <th>Last Active</th>
+                <SortableTh sortKey="name" sort={table.sort} onSort={table.toggleSort}>Admin Name & Email</SortableTh>
+                <SortableTh sortKey="role" sort={table.sort} onSort={table.toggleSort}>Role</SortableTh>
+                <SortableTh sortKey="status" sort={table.sort} onSort={table.toggleSort}>Status</SortableTh>
+                <SortableTh sortKey="id" sort={table.sort} onSort={table.toggleSort}>User ID</SortableTh>
+                <SortableTh sortKey="created" sort={table.sort} onSort={table.toggleSort}>Created At</SortableTh>
+                <SortableTh sortKey="lastActive" sort={table.sort} onSort={table.toggleSort}>Last Active</SortableTh>
                 <th>Actions</th>
               </tr>
             </thead>
@@ -187,8 +206,8 @@ export default function AdminUsersPage() {
                     </td>
                   </tr>
                 ))
-              ) : items.length > 0 ? (
-                items.map((u) => {
+              ) : table.rows.length > 0 ? (
+                table.rows.map((u) => {
                   const isSelf = u.id === currentAdmin?.id;
                   const isSuperAdmin = u.role === 'SUPER_ADMIN';
 

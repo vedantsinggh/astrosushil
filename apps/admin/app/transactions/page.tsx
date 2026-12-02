@@ -33,6 +33,7 @@ import {
   tinyButton,
   useDebounced,
 } from '../../components/sales/ui';
+import { SortableTh, toDate as asDate, useTableControls } from '../../components/table/useTableControls';
 
 const PAGE_SIZE = 10;
 
@@ -66,6 +67,21 @@ function TransactionsScreen() {
   const [notice, setNotice] = useState<string | null>(null);
   const [isExporting, setIsExporting] = useState(false);
   const [selected, setSelected] = useState<LedgerTransaction | null>(null);
+  // Header sorting over the loaded page; the search box stays server-side.
+  const table = useTableControls(rows, {
+    columns: {
+      txn: (t) => t.transactionId || t.id,
+      customer: (t) => transactionCustomer(t),
+      type: (t) => t.transactionType,
+      // INR value, so rows in different currencies compare correctly.
+      amount: (t) => t.baseAmountPaise,
+      method: (t) => t.method,
+      razorpay: (t) => t.razorpayOrderId,
+      invoice: (t) => t.invoiceNo,
+      status: (t) => t.status,
+      date: (t) => asDate(t.createdAt),
+    },
+  });
 
   const [totals, setTotals] = useState<Totals | null>(null);
   const [totalsError, setTotalsError] = useState<string | null>(null);
@@ -222,15 +238,15 @@ function TransactionsScreen() {
           <table className="admin-table">
             <thead>
               <tr>
-                <th>Txn ID</th>
-                <th>Customer</th>
-                <th>Type</th>
-                <th>Amount</th>
-                <th>Method</th>
-                <th>Razorpay order</th>
-                <th>Invoice</th>
-                <th>Status</th>
-                <th>Date</th>
+                <SortableTh sortKey="txn" sort={table.sort} onSort={table.toggleSort}>Txn ID</SortableTh>
+                <SortableTh sortKey="customer" sort={table.sort} onSort={table.toggleSort}>Customer</SortableTh>
+                <SortableTh sortKey="type" sort={table.sort} onSort={table.toggleSort}>Type</SortableTh>
+                <SortableTh sortKey="amount" sort={table.sort} onSort={table.toggleSort}>Amount</SortableTh>
+                <SortableTh sortKey="method" sort={table.sort} onSort={table.toggleSort}>Method</SortableTh>
+                <SortableTh sortKey="razorpay" sort={table.sort} onSort={table.toggleSort}>Razorpay order</SortableTh>
+                <SortableTh sortKey="invoice" sort={table.sort} onSort={table.toggleSort}>Invoice</SortableTh>
+                <SortableTh sortKey="status" sort={table.sort} onSort={table.toggleSort}>Status</SortableTh>
+                <SortableTh sortKey="date" sort={table.sort} onSort={table.toggleSort}>Date</SortableTh>
                 <th>Actions</th>
               </tr>
             </thead>
@@ -238,7 +254,7 @@ function TransactionsScreen() {
               {isLoading ? (
                 <SkeletonRows columns={10} />
               ) : rows.length > 0 ? (
-                rows.map((txn) => (
+                table.rows.map((txn) => (
                   <tr key={txn.id}>
                     <td style={mono} title={txn.id}>
                       <Link href={`/transactions/${txn.id}`} style={{ fontFamily: 'monospace' }}>

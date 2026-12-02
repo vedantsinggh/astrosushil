@@ -31,6 +31,7 @@ import {
   tinyButton,
   useDebounced,
 } from '../../components/sales/ui';
+import { SortableTh, toDate as asDate, useTableControls } from '../../components/table/useTableControls';
 
 const PAGE_SIZE = 25;
 
@@ -62,6 +63,20 @@ function BookingsScreen() {
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [isExporting, setIsExporting] = useState(false);
+  // Header sorting over the loaded page; the search box stays server-side.
+  const table = useTableControls(items, {
+    columns: {
+      customer: (b) => b.customer?.fullName || b.customerName,
+      service: (b) => b.consultation.title,
+      // Appointment day then start time; MESSAGE consultations have no date and sort last.
+      when: (b) => (b.date ? `${b.date} ${b.startTime ?? ''}` : null),
+      duration: (b) => b.durationMinutes,
+      amount: (b) => b.amountPaise ?? b.order?.amount ?? null,
+      source: (b) => b.source,
+      status: (b) => b.status,
+      created: (b) => asDate(b.createdAt),
+    },
+  });
 
   const [types, setTypes] = useState<ConsultationType[]>([]);
 
@@ -225,13 +240,13 @@ function BookingsScreen() {
           <table className="admin-table">
             <thead>
               <tr>
-                <th>Customer</th>
-                <th>Service</th>
-                <th>Date &amp; time (IST) {tab === 'upcoming' ? '↑' : '↓'}</th>
-                <th>Duration</th>
-                <th>Amount</th>
-                <th>Booked by</th>
-                <th>Status</th>
+                <SortableTh sortKey="customer" sort={table.sort} onSort={table.toggleSort}>Customer</SortableTh>
+                <SortableTh sortKey="service" sort={table.sort} onSort={table.toggleSort}>Service</SortableTh>
+                <SortableTh sortKey="when" sort={table.sort} onSort={table.toggleSort}>Date &amp; time (IST){!table.sort && (tab === 'upcoming' ? ' ↑' : ' ↓')}</SortableTh>
+                <SortableTh sortKey="duration" sort={table.sort} onSort={table.toggleSort}>Duration</SortableTh>
+                <SortableTh sortKey="amount" sort={table.sort} onSort={table.toggleSort}>Amount</SortableTh>
+                <SortableTh sortKey="source" sort={table.sort} onSort={table.toggleSort}>Booked by</SortableTh>
+                <SortableTh sortKey="status" sort={table.sort} onSort={table.toggleSort}>Status</SortableTh>
                 <th>Actions</th>
               </tr>
             </thead>
@@ -239,7 +254,7 @@ function BookingsScreen() {
               {isLoading ? (
                 <SkeletonRows columns={8} />
               ) : items.length > 0 ? (
-                items.map((b) => (
+                table.rows.map((b) => (
                   <tr key={b.id}>
                     <td>
                       <div style={{ fontWeight: 600, fontSize: '0.85rem' }}>{b.customer?.fullName || b.customerName}</div>

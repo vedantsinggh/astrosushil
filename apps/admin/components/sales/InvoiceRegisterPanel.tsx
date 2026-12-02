@@ -15,6 +15,7 @@ import {
 import { basisPointsToPercent, formatDate, formatPaise } from './format';
 import { EmptyRow, ErrorBanner, InfoBox, SectionTitle, SkeletonRows, StatCard, SuccessBanner, smallButton, tinyButton } from './ui';
 import { Icon } from '../icons';
+import { SortableTh, toDate, useTableControls } from '../table/useTableControls';
 
 type Mode = 'month' | 'fy' | 'range';
 
@@ -114,6 +115,30 @@ export function InvoiceRegisterPanel() {
         .includes(q)
     );
   }, [data, search]);
+  // Header sorting over the filtered rows (the search box above already filters here).
+  const table = useTableControls(rows, {
+    columns: {
+      invoice: (row) => row.invoiceNumber,
+      date: (row) => toDate(row.invoiceDate),
+      type: (row) => SALE_LABEL[row.saleType] ?? row.saleType,
+      customer: (row) => row.customerName,
+      place: (row) => row.placeOfSupply,
+      hsn: (row) => row.hsnSac.join(', '),
+      taxable: (row) => row.taxablePaise,
+      cgstSgst: (row) => row.cgstPaise + row.sgstPaise,
+      igst: (row) => row.igstPaise,
+      total: (row) => row.grandTotalPaise,
+    },
+  });
+  const rateTable = useTableControls(data?.byRate, {
+    columns: {
+      rate: (rate) => rate.rateBp,
+      taxable: (rate) => rate.taxablePaise,
+      cgst: (rate) => rate.cgstPaise,
+      sgst: (rate) => rate.sgstPaise,
+      igst: (rate) => rate.igstPaise,
+    },
+  });
 
   const columns = 11;
 
@@ -229,15 +254,15 @@ export function InvoiceRegisterPanel() {
               <table className="admin-table">
                 <thead>
                   <tr>
-                    <th>GST rate</th>
-                    <th style={{ textAlign: 'right' }}>Taxable value</th>
-                    <th style={{ textAlign: 'right' }}>CGST</th>
-                    <th style={{ textAlign: 'right' }}>SGST</th>
-                    <th style={{ textAlign: 'right' }}>IGST</th>
+                    <SortableTh sortKey="rate" sort={rateTable.sort} onSort={rateTable.toggleSort}>GST rate</SortableTh>
+                    <SortableTh sortKey="taxable" sort={rateTable.sort} onSort={rateTable.toggleSort} style={{ textAlign: 'right' }}>Taxable value</SortableTh>
+                    <SortableTh sortKey="cgst" sort={rateTable.sort} onSort={rateTable.toggleSort} style={{ textAlign: 'right' }}>CGST</SortableTh>
+                    <SortableTh sortKey="sgst" sort={rateTable.sort} onSort={rateTable.toggleSort} style={{ textAlign: 'right' }}>SGST</SortableTh>
+                    <SortableTh sortKey="igst" sort={rateTable.sort} onSort={rateTable.toggleSort} style={{ textAlign: 'right' }}>IGST</SortableTh>
                   </tr>
                 </thead>
                 <tbody>
-                  {data.byRate.map((rate) => (
+                  {rateTable.rows.map((rate) => (
                     <tr key={rate.rateBp}>
                       <td>{basisPointsToPercent(rate.rateBp)}</td>
                       <td style={{ textAlign: 'right' }}>{formatPaise(rate.taxablePaise)}</td>
@@ -257,16 +282,16 @@ export function InvoiceRegisterPanel() {
         <table className="admin-table">
           <thead>
             <tr>
-              <th>Invoice no.</th>
-              <th>Date</th>
-              <th>Type</th>
-              <th>Customer</th>
-              <th>Place of supply</th>
-              <th>HSN/SAC</th>
-              <th style={{ textAlign: 'right' }}>Taxable</th>
-              <th style={{ textAlign: 'right' }}>CGST + SGST</th>
-              <th style={{ textAlign: 'right' }}>IGST</th>
-              <th style={{ textAlign: 'right' }}>Total</th>
+              <SortableTh sortKey="invoice" sort={table.sort} onSort={table.toggleSort}>Invoice no.</SortableTh>
+              <SortableTh sortKey="date" sort={table.sort} onSort={table.toggleSort}>Date</SortableTh>
+              <SortableTh sortKey="type" sort={table.sort} onSort={table.toggleSort}>Type</SortableTh>
+              <SortableTh sortKey="customer" sort={table.sort} onSort={table.toggleSort}>Customer</SortableTh>
+              <SortableTh sortKey="place" sort={table.sort} onSort={table.toggleSort}>Place of supply</SortableTh>
+              <SortableTh sortKey="hsn" sort={table.sort} onSort={table.toggleSort}>HSN/SAC</SortableTh>
+              <SortableTh sortKey="taxable" sort={table.sort} onSort={table.toggleSort} style={{ textAlign: 'right' }}>Taxable</SortableTh>
+              <SortableTh sortKey="cgstSgst" sort={table.sort} onSort={table.toggleSort} style={{ textAlign: 'right' }}>CGST + SGST</SortableTh>
+              <SortableTh sortKey="igst" sort={table.sort} onSort={table.toggleSort} style={{ textAlign: 'right' }}>IGST</SortableTh>
+              <SortableTh sortKey="total" sort={table.sort} onSort={table.toggleSort} style={{ textAlign: 'right' }}>Total</SortableTh>
               <th />
             </tr>
           </thead>
@@ -275,10 +300,10 @@ export function InvoiceRegisterPanel() {
               <SkeletonRows columns={columns} />
             ) : !ready ? (
               <EmptyRow columns={columns}>Choose a from and a to date.</EmptyRow>
-            ) : rows.length === 0 ? (
+            ) : table.rows.length === 0 ? (
               <EmptyRow columns={columns}>No invoices in this period.</EmptyRow>
             ) : (
-              rows.map((row) => (
+              table.rows.map((row) => (
                 <tr key={row.orderId}>
                   <td style={{ fontWeight: 600, whiteSpace: 'nowrap' }}>{row.invoiceNumber}</td>
                   <td style={{ whiteSpace: 'nowrap' }}>{formatDate(row.invoiceDate)}</td>

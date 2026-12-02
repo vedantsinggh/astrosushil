@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { useParams } from 'next/navigation';
 import { apiFetch } from '../../../lib/api-client';
 import { StatusBadge } from '../../../components/StatusBadge';
+import { SortableTh, TableSearch, useTableControls } from '../../../components/table/useTableControls';
 
 interface SubscriptionDetailsResponse {
   subscription: {
@@ -56,6 +57,15 @@ export default function SubscriptionDetailsPage() {
   const [data, setData] = useState<SubscriptionDetailsResponse | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const diagnosticsTable = useTableControls(data?.featureAccessDiagnostics, {
+    columns: {
+      feature: (d) => d.featureName,
+      allowed: (d) => (d.allowed ? 1 : 0),
+      source: (d) => d.source,
+      reason: (d) => d.reason,
+    },
+    searchText: (d) => `${d.featureName} ${d.feature} ${d.allowed ? 'allowed' : 'denied'} ${d.source} ${d.reason}`,
+  });
 
   const fetchDetails = async () => {
     setIsLoading(true);
@@ -197,18 +207,19 @@ export default function SubscriptionDetailsPage() {
         <h3 style={{ margin: '0 0 1rem 0', fontSize: '1rem', color: 'var(--text-primary)' }}>
           Authoritative Backend Feature Access Diagnostics
         </h3>
+        <TableSearch value={diagnosticsTable.query} onChange={diagnosticsTable.setQuery} placeholder="Search features, source or reason..." resultCount={diagnosticsTable.rows.length} totalCount={featureAccessDiagnostics.length} />
         <div className="table-container">
           <table className="admin-table">
             <thead>
               <tr>
-                <th>Feature Name</th>
-                <th>Access Evaluation</th>
-                <th>Diagnostic Source</th>
-                <th>Reason / Message</th>
+                <SortableTh sortKey="feature" sort={diagnosticsTable.sort} onSort={diagnosticsTable.toggleSort}>Feature Name</SortableTh>
+                <SortableTh sortKey="allowed" sort={diagnosticsTable.sort} onSort={diagnosticsTable.toggleSort}>Access Evaluation</SortableTh>
+                <SortableTh sortKey="source" sort={diagnosticsTable.sort} onSort={diagnosticsTable.toggleSort}>Diagnostic Source</SortableTh>
+                <SortableTh sortKey="reason" sort={diagnosticsTable.sort} onSort={diagnosticsTable.toggleSort}>Reason / Message</SortableTh>
               </tr>
             </thead>
             <tbody>
-              {featureAccessDiagnostics.map((diag) => (
+              {diagnosticsTable.rows.map((diag) => (
                 <tr key={diag.feature}>
                   <td style={{ fontWeight: 600, fontSize: '0.85rem' }}>{diag.featureName}</td>
                   <td>

@@ -28,6 +28,7 @@ import {
   labelStyle,
   smallButton,
 } from '../../components/catalogue/ui';
+import { SortableTh, toDate, useTableControls } from '../../components/table/useTableControls';
 
 function stockText(product: ShopProduct): string {
   if (product.hasVariants) return `${product.variants.reduce((sum, v) => sum + Math.max(0, v.stock), 0)} (variants)`;
@@ -49,6 +50,18 @@ function ShopProductsScreen() {
   const [featuredFilter, setFeaturedFilter] = useState<'true' | 'false' | ''>('');
   const [pageSize, setPageSize] = useState(20);
   const [categories, setCategories] = useState<CategoryTreeNode[]>([]);
+  // Header sorting over the loaded page; the search box stays server-side.
+  const table = useTableControls(items, {
+    columns: {
+      product: (p) => p.name,
+      type: (p) => p.type,
+      category: (p) => p.categoryInfo?.name,
+      price: (p) => p.price,
+      stock: (p) => (p.hasVariants ? p.variants.reduce((sum, v) => sum + Math.max(0, v.stock), 0) : p.stock < 0 ? null : p.stock),
+      status: (p) => (p.isPublished ? 1 : 0),
+      updated: (p) => toDate(p.updatedAt),
+    },
+  });
 
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -198,13 +211,13 @@ function ShopProductsScreen() {
           <table className="admin-table">
             <thead>
               <tr>
-                <th>Product</th>
-                <th>Type</th>
-                <th>Category</th>
-                <th>Price</th>
-                <th>Stock</th>
-                <th>Status</th>
-                <th>Updated</th>
+                <SortableTh sortKey="product" sort={table.sort} onSort={table.toggleSort}>Product</SortableTh>
+                <SortableTh sortKey="type" sort={table.sort} onSort={table.toggleSort}>Type</SortableTh>
+                <SortableTh sortKey="category" sort={table.sort} onSort={table.toggleSort}>Category</SortableTh>
+                <SortableTh sortKey="price" sort={table.sort} onSort={table.toggleSort}>Price</SortableTh>
+                <SortableTh sortKey="stock" sort={table.sort} onSort={table.toggleSort}>Stock</SortableTh>
+                <SortableTh sortKey="status" sort={table.sort} onSort={table.toggleSort}>Status</SortableTh>
+                <SortableTh sortKey="updated" sort={table.sort} onSort={table.toggleSort}>Updated</SortableTh>
                 <th>Actions</th>
               </tr>
             </thead>
@@ -212,7 +225,7 @@ function ShopProductsScreen() {
               {isLoading ? (
                 <SkeletonRows columns={columns} />
               ) : items.length > 0 ? (
-                items.map((p) => (
+                table.rows.map((p) => (
                   <tr key={p.id}>
                     <td>
                       <div style={{ display: 'flex', gap: '0.75rem', alignItems: 'center' }}>

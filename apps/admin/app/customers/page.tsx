@@ -29,6 +29,7 @@ import {
   labelStyle,
   smallButton,
 } from '../../components/catalogue/ui';
+import { SortableTh, toDate as asDate, useTableControls } from '../../components/table/useTableControls';
 
 interface EditForm {
   firstName: string;
@@ -78,6 +79,17 @@ function CustomersScreen() {
   const [fromDate, setFromDate] = useState('');
   const [toDate, setToDate] = useState('');
   const [statusFilter, setStatusFilter] = useState<CustomerStatus | ''>('');
+  // Header sorting over the loaded page; the search box above stays server-side.
+  const table = useTableControls(items, {
+    columns: {
+      customer: (c) => `${c.firstName} ${c.lastName}`.trim() || c.fullName,
+      contact: (c) => c.email || c.phoneNumber,
+      username: (c) => c.username,
+      verified: (c) => (c.isVerified ? 1 : 0),
+      status: (c) => c.status,
+      joined: (c) => asDate(c.createdAt),
+    },
+  });
 
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -284,12 +296,12 @@ function CustomersScreen() {
           <table className="admin-table">
             <thead>
               <tr>
-                <th>Customer</th>
-                <th>Contact</th>
-                <th>Username</th>
-                <th>Verified</th>
-                <th>Status</th>
-                <th>Joined</th>
+                <SortableTh sortKey="customer" sort={table.sort} onSort={table.toggleSort}>Customer</SortableTh>
+                <SortableTh sortKey="contact" sort={table.sort} onSort={table.toggleSort}>Contact</SortableTh>
+                <SortableTh sortKey="username" sort={table.sort} onSort={table.toggleSort}>Username</SortableTh>
+                <SortableTh sortKey="verified" sort={table.sort} onSort={table.toggleSort}>Verified</SortableTh>
+                <SortableTh sortKey="status" sort={table.sort} onSort={table.toggleSort}>Status</SortableTh>
+                <SortableTh sortKey="joined" sort={table.sort} onSort={table.toggleSort}>Joined</SortableTh>
                 {showActions && <th>Actions</th>}
               </tr>
             </thead>
@@ -297,7 +309,7 @@ function CustomersScreen() {
               {isLoading ? (
                 <SkeletonRows columns={columns} />
               ) : items.length > 0 ? (
-                items.map((c) => (
+                table.rows.map((c) => (
                   <tr key={c.id}>
                     <td>
                       <div style={{ fontWeight: 600, fontSize: '0.85rem' }}>{`${c.firstName} ${c.lastName}`.trim() || c.fullName || 'No name'}</div>

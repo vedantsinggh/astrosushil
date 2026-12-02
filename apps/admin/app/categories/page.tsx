@@ -28,6 +28,7 @@ import {
   formatDate,
   smallButton,
 } from '../../components/catalogue/ui';
+import { SortableTh, toDate, useTableControls } from '../../components/table/useTableControls';
 
 interface CategoryForm {
   name: string;
@@ -88,6 +89,18 @@ function CategoriesScreen() {
     if (!term) return rows;
     return rows.filter(({ node }) => node.name.toLowerCase().includes(term) || node.slug.toLowerCase().includes(term));
   }, [rows, search]);
+  // Header sorting over the filtered rows (the search box above already filters here).
+  // While a sort is active the tree is shown flat, like it is during a search.
+  const table = useTableControls(visibleRows, {
+    columns: {
+      name: ({ node }) => node.name,
+      productType: ({ node }) => node.productType,
+      children: ({ node }) => node.children.length,
+      status: ({ node }) => (node.isActive ? 1 : 0),
+      created: ({ node }) => toDate(node.createdAt),
+    },
+  });
+  const isFlat = Boolean(search.trim()) || table.sort !== null;
 
   /** A category cannot become a child of itself or of one of its own subcategories. */
   const parentOptions = useMemo(() => {
@@ -219,25 +232,25 @@ function CategoriesScreen() {
           <table className="admin-table">
             <thead>
               <tr>
-                <th>Category</th>
+                <SortableTh sortKey="name" sort={table.sort} onSort={table.toggleSort}>Category</SortableTh>
                 <th>Image</th>
-                <th>Product Type</th>
-                <th>Subcategories</th>
-                <th>Status</th>
-                <th>Created</th>
+                <SortableTh sortKey="productType" sort={table.sort} onSort={table.toggleSort}>Product Type</SortableTh>
+                <SortableTh sortKey="children" sort={table.sort} onSort={table.toggleSort}>Subcategories</SortableTh>
+                <SortableTh sortKey="status" sort={table.sort} onSort={table.toggleSort}>Status</SortableTh>
+                <SortableTh sortKey="created" sort={table.sort} onSort={table.toggleSort}>Created</SortableTh>
                 {showActions && <th>Actions</th>}
               </tr>
             </thead>
             <tbody>
               {isLoading ? (
                 <SkeletonRows columns={columns} />
-              ) : visibleRows.length > 0 ? (
-                visibleRows.map(({ node, depth }) => (
+              ) : table.rows.length > 0 ? (
+                table.rows.map(({ node, depth }) => (
                   <tr key={node.id}>
                     <td>
-                      <div style={{ paddingLeft: `${(search.trim() ? 0 : depth) * 1.5}rem` }}>
+                      <div style={{ paddingLeft: `${(isFlat ? 0 : depth) * 1.5}rem` }}>
                         <div style={{ fontWeight: 600, fontSize: '0.85rem' }}>
-                          {!search.trim() && depth > 0 && <span style={{ color: 'var(--text-muted)' }}>└ </span>}
+                          {!isFlat && depth > 0 && <span style={{ color: 'var(--text-muted)' }}>└ </span>}
                           {node.name}
                         </div>
                         <div style={{ color: 'var(--text-secondary)', fontSize: '0.75rem', fontFamily: 'monospace' }}>{node.slug}</div>

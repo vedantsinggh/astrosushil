@@ -4,6 +4,7 @@ import React, { useState, useEffect } from 'react';
 import { apiFetch } from '../../lib/api-client';
 import { API_BASE } from '../../lib/api-base';
 import { StatusBadge } from '../../components/StatusBadge';
+import { SortableTh, TableSearch, toDate, useTableControls } from '../../components/table/useTableControls';
 
 type Period = 'today' | '7d' | '30d' | '90d' | '12m' | 'custom';
 type ActiveTab = 'overview' | 'users' | 'reports' | 'jyoti' | 'revenue' | 'system';
@@ -103,6 +104,34 @@ export default function AnalyticsPage() {
   const [systemData, setSystemData] = useState<SystemHealthAnalyticsData | null>(null);
 
   const [isLoading, setIsLoading] = useState<boolean>(true);
+
+  // Client-side sort/search over each analytics table's loaded rows.
+  const trendTable = useTableControls(userData?.dailyTrend, {
+    columns: { date: (t) => toDate(t.date), newUsers: (t) => t.newUsers, verified: (t) => t.verifiedUsers },
+    searchText: (t) => t.date,
+  });
+  const breakdownTable = useTableControls(reportData?.breakdownByType, {
+    columns: { type: (b) => b.reportType, total: (b) => b.total, completed: (b) => b.completed, failed: (b) => b.failed },
+    searchText: (b) => b.reportType,
+  });
+  const failuresTable = useTableControls(reportData?.recentFailures, {
+    columns: {
+      failedAt: (f) => toDate(f.failedAt),
+      id: (f) => f.id,
+      user: (f) => f.userEmail,
+      type: (f) => f.reportType,
+      code: (f) => f.errorCode,
+    },
+    searchText: (f) => `${f.id} ${f.userEmail} ${f.reportType} ${f.errorCode} ${f.errorMessage}`,
+  });
+  const revenueTable = useTableControls(revenueData?.revenueByReportType, {
+    columns: { type: (row) => row.reportType, count: (row) => row.paidCount, revenue: (row) => row.revenueRupees },
+    searchText: (row) => row.reportType,
+  });
+  const errorsTable = useTableControls(systemData?.topErrors, {
+    columns: { code: (e) => e.code, occurrences: (e) => e.occurrences, last: (e) => toDate(e.lastOccurrence) },
+    searchText: (e) => e.code,
+  });
   const [error, setError] = useState<string | null>(null);
 
   const fetchAnalytics = async () => {
@@ -373,13 +402,14 @@ export default function AnalyticsPage() {
               </button>
             </div>
 
+            <TableSearch value={trendTable.query} onChange={trendTable.setQuery} placeholder="Search dates..." resultCount={trendTable.rows.length} totalCount={userData?.dailyTrend.length ?? 0} />
             <div className="table-container">
               <table className="admin-table">
                 <thead>
                   <tr>
-                    <th>Date</th>
-                    <th>New Registrations</th>
-                    <th>Verified Accounts</th>
+                    <SortableTh sortKey="date" sort={trendTable.sort} onSort={trendTable.toggleSort}>Date</SortableTh>
+                    <SortableTh sortKey="newUsers" sort={trendTable.sort} onSort={trendTable.toggleSort}>New Registrations</SortableTh>
+                    <SortableTh sortKey="verified" sort={trendTable.sort} onSort={trendTable.toggleSort}>Verified Accounts</SortableTh>
                   </tr>
                 </thead>
                 <tbody>
@@ -387,8 +417,8 @@ export default function AnalyticsPage() {
                     [1, 2, 3].map((i) => (
                       <tr key={i}><td colSpan={3}><div className="skeleton" style={{ height: '20px' }} /></td></tr>
                     ))
-                  ) : userData?.dailyTrend && userData.dailyTrend.length > 0 ? (
-                    userData.dailyTrend.map((t) => (
+                  ) : trendTable.rows.length > 0 ? (
+                    trendTable.rows.map((t) => (
                       <tr key={t.date}>
                         <td>{t.date}</td>
                         <td style={{ fontWeight: 600 }}>{t.newUsers}</td>
@@ -439,18 +469,19 @@ export default function AnalyticsPage() {
                 Export Reports CSV
               </button>
             </div>
+            <TableSearch value={breakdownTable.query} onChange={breakdownTable.setQuery} placeholder="Search report types..." resultCount={breakdownTable.rows.length} totalCount={reportData?.breakdownByType.length ?? 0} />
             <div className="table-container">
               <table className="admin-table">
                 <thead>
                   <tr>
-                    <th>Report Type</th>
-                    <th>Total Requested</th>
-                    <th>Completed</th>
-                    <th>Failed</th>
+                    <SortableTh sortKey="type" sort={breakdownTable.sort} onSort={breakdownTable.toggleSort}>Report Type</SortableTh>
+                    <SortableTh sortKey="total" sort={breakdownTable.sort} onSort={breakdownTable.toggleSort}>Total Requested</SortableTh>
+                    <SortableTh sortKey="completed" sort={breakdownTable.sort} onSort={breakdownTable.toggleSort}>Completed</SortableTh>
+                    <SortableTh sortKey="failed" sort={breakdownTable.sort} onSort={breakdownTable.toggleSort}>Failed</SortableTh>
                   </tr>
                 </thead>
                 <tbody>
-                  {reportData?.breakdownByType.map((b) => (
+                  {breakdownTable.rows.map((b) => (
                     <tr key={b.reportType}>
                       <td style={{ fontWeight: 600 }}>{b.reportType}</td>
                       <td>{b.total}</td>
@@ -466,20 +497,21 @@ export default function AnalyticsPage() {
           {/* RECENT PIPELINE FAILURES */}
           <div className="card">
             <h2 style={{ fontSize: '1.1rem', fontWeight: 700, marginBottom: '1rem', color: 'var(--badge-danger-text)' }}>Recent Pipeline Failures (Diagnostics Link)</h2>
+            <TableSearch value={failuresTable.query} onChange={failuresTable.setQuery} placeholder="Search failures by ID, user, type or error..." resultCount={failuresTable.rows.length} totalCount={reportData?.recentFailures.length ?? 0} />
             <div className="table-container">
               <table className="admin-table">
                 <thead>
                   <tr>
-                    <th>Failed At</th>
-                    <th>Report ID</th>
-                    <th>User</th>
-                    <th>Report Type</th>
-                    <th>Error Code</th>
+                    <SortableTh sortKey="failedAt" sort={failuresTable.sort} onSort={failuresTable.toggleSort}>Failed At</SortableTh>
+                    <SortableTh sortKey="id" sort={failuresTable.sort} onSort={failuresTable.toggleSort}>Report ID</SortableTh>
+                    <SortableTh sortKey="user" sort={failuresTable.sort} onSort={failuresTable.toggleSort}>User</SortableTh>
+                    <SortableTh sortKey="type" sort={failuresTable.sort} onSort={failuresTable.toggleSort}>Report Type</SortableTh>
+                    <SortableTh sortKey="code" sort={failuresTable.sort} onSort={failuresTable.toggleSort}>Error Code</SortableTh>
                     <th>Action</th>
                   </tr>
                 </thead>
                 <tbody>
-                  {reportData?.recentFailures.map((f) => (
+                  {failuresTable.rows.map((f) => (
                     <tr key={f.id}>
                       <td>{new Date(f.failedAt).toLocaleString()}</td>
                       <td style={{ fontFamily: 'monospace', fontSize: '0.8rem' }}>{f.id.substring(0, 8)}...</td>
@@ -493,7 +525,7 @@ export default function AnalyticsPage() {
                       </td>
                     </tr>
                   ))}
-                  {(!reportData?.recentFailures || reportData.recentFailures.length === 0) && (
+                  {failuresTable.rows.length === 0 && (
                     <tr><td colSpan={6} style={{ textAlign: 'center', color: 'var(--text-muted)' }}>No pipeline failures recorded in selected period.</td></tr>
                   )}
                 </tbody>
@@ -572,24 +604,25 @@ export default function AnalyticsPage() {
                 Export Revenue CSV
               </button>
             </div>
+            <TableSearch value={revenueTable.query} onChange={revenueTable.setQuery} placeholder="Search product types..." resultCount={revenueTable.rows.length} totalCount={revenueData?.revenueByReportType.length ?? 0} />
             <div className="table-container">
               <table className="admin-table">
                 <thead>
                   <tr>
-                    <th>Product Type</th>
-                    <th>Paid Orders</th>
-                    <th>Total Revenue (INR)</th>
+                    <SortableTh sortKey="type" sort={revenueTable.sort} onSort={revenueTable.toggleSort}>Product Type</SortableTh>
+                    <SortableTh sortKey="count" sort={revenueTable.sort} onSort={revenueTable.toggleSort}>Paid Orders</SortableTh>
+                    <SortableTh sortKey="revenue" sort={revenueTable.sort} onSort={revenueTable.toggleSort}>Total Revenue (INR)</SortableTh>
                   </tr>
                 </thead>
                 <tbody>
-                  {revenueData?.revenueByReportType.map((r) => (
+                  {revenueTable.rows.map((r) => (
                     <tr key={r.reportType}>
                       <td style={{ fontWeight: 600 }}>{r.reportType}</td>
                       <td>{r.paidCount}</td>
                       <td style={{ color: 'var(--accent-gold)', fontWeight: 700 }}>₹{r.revenueRupees.toLocaleString()}</td>
                     </tr>
                   ))}
-                  {(!revenueData?.revenueByReportType || revenueData.revenueByReportType.length === 0) && (
+                  {revenueTable.rows.length === 0 && (
                     <tr><td colSpan={3} style={{ textAlign: 'center', color: 'var(--text-muted)' }}>No payment records found for selected period.</td></tr>
                   )}
                 </tbody>
@@ -615,24 +648,25 @@ export default function AnalyticsPage() {
 
           <div className="card">
             <h2 style={{ fontSize: '1.1rem', fontWeight: 700, marginBottom: '1rem' }}>Top System Error Codes</h2>
+            <TableSearch value={errorsTable.query} onChange={errorsTable.setQuery} placeholder="Search error codes..." resultCount={errorsTable.rows.length} totalCount={systemData?.topErrors.length ?? 0} />
             <div className="table-container">
               <table className="admin-table">
                 <thead>
                   <tr>
-                    <th>Error Code</th>
-                    <th>Occurrences</th>
-                    <th>Last Occurrence</th>
+                    <SortableTh sortKey="code" sort={errorsTable.sort} onSort={errorsTable.toggleSort}>Error Code</SortableTh>
+                    <SortableTh sortKey="occurrences" sort={errorsTable.sort} onSort={errorsTable.toggleSort}>Occurrences</SortableTh>
+                    <SortableTh sortKey="last" sort={errorsTable.sort} onSort={errorsTable.toggleSort}>Last Occurrence</SortableTh>
                   </tr>
                 </thead>
                 <tbody>
-                  {systemData?.topErrors.map((err) => (
+                  {errorsTable.rows.map((err) => (
                     <tr key={err.code}>
                       <td><span className="badge badge-danger">{err.code}</span></td>
                       <td style={{ fontWeight: 700 }}>{err.occurrences}</td>
                       <td>{err.lastOccurrence ? new Date(err.lastOccurrence).toLocaleString() : 'N/A'}</td>
                     </tr>
                   ))}
-                  {(!systemData?.topErrors || systemData.topErrors.length === 0) && (
+                  {errorsTable.rows.length === 0 && (
                     <tr><td colSpan={3} style={{ textAlign: 'center', color: 'var(--text-muted)' }}>No system error occurrences recorded.</td></tr>
                   )}
                 </tbody>

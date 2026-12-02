@@ -6,6 +6,7 @@ import { apiFetch } from '../../lib/api-client';
 import { useAuth } from '../../lib/auth-context';
 import { formatDateTime, formatPaise } from '../../components/sales/format';
 import { Icon } from '../../components/icons';
+import { SortableTh, TableSearch, toDate, useTableControls } from '../../components/table/useTableControls';
 
 interface KindBlock {
   thisMonth: number;
@@ -170,6 +171,29 @@ export default function DashboardPage() {
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [view, setView] = useState<'chart' | 'table'>('chart');
+  // Client-side sort/search for the dashboard tables (newest month first by default).
+  const monthlyTable = useTableControls(data ? [...data.monthly].reverse() : [], {
+    columns: {
+      month: (m) => m.month,
+      revenue: (m) => m.revenuePaise,
+      products: (m) => m.order,
+      bookings: (m) => m.consultation,
+      reports: (m) => m.report,
+    },
+  });
+  const salesTable = useTableControls(data?.recentSales, {
+    columns: {
+      when: (s) => toDate(s.createdAt),
+      type: (s) => TYPE_LABEL[s.type],
+      customer: (s) => s.customerName,
+      amount: (s) => s.amountPaise,
+    },
+    searchText: (s) => `${TYPE_LABEL[s.type]} ${s.customerName ?? ''} ${s.orderId ?? ''}`,
+  });
+  const productsTable = useTableControls(data?.topProducts, {
+    columns: { product: (p) => p.title, sold: (p) => p.quantity, revenue: (p) => p.revenuePaise },
+    searchText: (p) => p.title,
+  });
 
   const load = useCallback(async () => {
     setIsLoading(true);
@@ -267,15 +291,15 @@ export default function DashboardPage() {
               <table className="admin-table">
                 <thead>
                   <tr>
-                    <th>Month</th>
-                    <th style={{ textAlign: 'right' }}>Revenue</th>
-                    <th style={{ textAlign: 'right' }}>Products</th>
-                    <th style={{ textAlign: 'right' }}>Bookings</th>
-                    <th style={{ textAlign: 'right' }}>Reports</th>
+                    <SortableTh sortKey="month" sort={monthlyTable.sort} onSort={monthlyTable.toggleSort}>Month</SortableTh>
+                    <SortableTh sortKey="revenue" sort={monthlyTable.sort} onSort={monthlyTable.toggleSort} style={{ textAlign: 'right' }}>Revenue</SortableTh>
+                    <SortableTh sortKey="products" sort={monthlyTable.sort} onSort={monthlyTable.toggleSort} style={{ textAlign: 'right' }}>Products</SortableTh>
+                    <SortableTh sortKey="bookings" sort={monthlyTable.sort} onSort={monthlyTable.toggleSort} style={{ textAlign: 'right' }}>Bookings</SortableTh>
+                    <SortableTh sortKey="reports" sort={monthlyTable.sort} onSort={monthlyTable.toggleSort} style={{ textAlign: 'right' }}>Reports</SortableTh>
                   </tr>
                 </thead>
                 <tbody>
-                  {[...data.monthly].reverse().map((m) => (
+                  {monthlyTable.rows.map((m) => (
                     <tr key={m.month}>
                       <td>{monthLabel(m.month, true)}</td>
                       <td style={{ textAlign: 'right' }}>{formatPaise(m.revenuePaise)}</td>
@@ -323,18 +347,19 @@ export default function DashboardPage() {
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(320px, 1fr))', gap: '1rem' }}>
         <div className="card" style={{ minWidth: 0 }}>
           <div className="card-title">Recent sales</div>
+          <TableSearch value={salesTable.query} onChange={salesTable.setQuery} placeholder="Search recent sales..." resultCount={salesTable.rows.length} totalCount={data?.recentSales.length ?? 0} />
           <div className="table-container" style={{ border: 'none', boxShadow: 'none' }}>
             <table className="admin-table">
               <thead>
                 <tr>
-                  <th>When</th>
-                  <th>Type</th>
-                  <th>Customer</th>
-                  <th style={{ textAlign: 'right' }}>Amount</th>
+                  <SortableTh sortKey="when" sort={salesTable.sort} onSort={salesTable.toggleSort}>When</SortableTh>
+                  <SortableTh sortKey="type" sort={salesTable.sort} onSort={salesTable.toggleSort}>Type</SortableTh>
+                  <SortableTh sortKey="customer" sort={salesTable.sort} onSort={salesTable.toggleSort}>Customer</SortableTh>
+                  <SortableTh sortKey="amount" sort={salesTable.sort} onSort={salesTable.toggleSort} style={{ textAlign: 'right' }}>Amount</SortableTh>
                 </tr>
               </thead>
               <tbody>
-                {(data?.recentSales ?? []).map((sale) => (
+                {salesTable.rows.map((sale) => (
                   <tr key={sale.id}>
                     <td style={{ whiteSpace: 'nowrap', fontSize: '0.8rem' }}>{formatDateTime(sale.createdAt)}</td>
                     <td>{TYPE_LABEL[sale.type]}</td>
@@ -344,7 +369,7 @@ export default function DashboardPage() {
                     </td>
                   </tr>
                 ))}
-                {data && data.recentSales.length === 0 && (
+                {data && salesTable.rows.length === 0 && (
                   <tr>
                     <td colSpan={4} style={{ color: 'var(--text-muted)', textAlign: 'center' }}>
                       No sales yet.
@@ -358,24 +383,25 @@ export default function DashboardPage() {
 
         <div className="card" style={{ minWidth: 0 }}>
           <div className="card-title">Top products</div>
+          <TableSearch value={productsTable.query} onChange={productsTable.setQuery} placeholder="Search products..." resultCount={productsTable.rows.length} totalCount={data?.topProducts.length ?? 0} />
           <div className="table-container" style={{ border: 'none', boxShadow: 'none' }}>
             <table className="admin-table">
               <thead>
                 <tr>
-                  <th>Product</th>
-                  <th style={{ textAlign: 'right' }}>Sold</th>
-                  <th style={{ textAlign: 'right' }}>Revenue</th>
+                  <SortableTh sortKey="product" sort={productsTable.sort} onSort={productsTable.toggleSort}>Product</SortableTh>
+                  <SortableTh sortKey="sold" sort={productsTable.sort} onSort={productsTable.toggleSort} style={{ textAlign: 'right' }}>Sold</SortableTh>
+                  <SortableTh sortKey="revenue" sort={productsTable.sort} onSort={productsTable.toggleSort} style={{ textAlign: 'right' }}>Revenue</SortableTh>
                 </tr>
               </thead>
               <tbody>
-                {(data?.topProducts ?? []).map((p) => (
+                {productsTable.rows.map((p) => (
                   <tr key={p.catalogId}>
                     <td>{p.title}</td>
                     <td style={{ textAlign: 'right' }}>{p.quantity}</td>
                     <td style={{ textAlign: 'right' }}>{formatPaise(p.revenuePaise)}</td>
                   </tr>
                 ))}
-                {data && data.topProducts.length === 0 && (
+                {data && productsTable.rows.length === 0 && (
                   <tr>
                     <td colSpan={3} style={{ color: 'var(--text-muted)', textAlign: 'center' }}>
                       No product sales yet.

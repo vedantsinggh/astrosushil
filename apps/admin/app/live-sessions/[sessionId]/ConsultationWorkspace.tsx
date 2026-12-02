@@ -14,6 +14,7 @@ import { SafeMarkdownRenderer } from '../../../components/SafeMarkdownRenderer';
 import { KeyboardShortcutsModal } from '../../../components/KeyboardShortcutsModal';
 import { LiveSessionSearchModal } from '../../../components/LiveSessionSearchModal';
 import { ConfirmDialog, ErrorBanner } from '../../../components/sales/ui';
+import { SortableTh, TableSearch, toDate, useTableControls } from '../../../components/table/useTableControls';
 
 // -----------------------------------------------------------------------
 // Helper functions & constants
@@ -1548,6 +1549,15 @@ function JyotiPanel({ birthProfileId }: { birthProfileId: string }) {
 function ReportsPanel({ birthProfileId }: { birthProfileId: string }) {
   const { reports, refresh } = useLiveSession();
   const { hasPermission } = useAuth();
+  const reportsTable = useTableControls(reports, {
+    columns: {
+      type: (r) => r.reportType.replace(/_/g, ' '),
+      status: (r) => r.status,
+      progress: (r) => (r.status === 'COMPLETED' ? 100 : r.progress),
+      created: (r) => toDate(r.createdAt),
+      completed: (r) => toDate(r.completedAt),
+    },
+  });
   const [regenerating, setRegenerating] = useState<string | null>(null);
   const [regenerateTargetId, setRegenerateTargetId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -1596,20 +1606,22 @@ function ReportsPanel({ birthProfileId }: { birthProfileId: string }) {
           No reports generated for this birth profile yet.
         </div>
       ) : (
+        <>
+        <TableSearch value={reportsTable.query} onChange={reportsTable.setQuery} placeholder="Search reports by type or status..." resultCount={reportsTable.rows.length} totalCount={reports.length} />
         <div className="table-container">
           <table className="admin-table">
             <thead>
               <tr>
-                <th>Report Type</th>
-                <th>Status</th>
-                <th>Progress</th>
-                <th>Created</th>
-                <th>Completed</th>
+                <SortableTh sortKey="type" sort={reportsTable.sort} onSort={reportsTable.toggleSort}>Report Type</SortableTh>
+                <SortableTh sortKey="status" sort={reportsTable.sort} onSort={reportsTable.toggleSort}>Status</SortableTh>
+                <SortableTh sortKey="progress" sort={reportsTable.sort} onSort={reportsTable.toggleSort}>Progress</SortableTh>
+                <SortableTh sortKey="created" sort={reportsTable.sort} onSort={reportsTable.toggleSort}>Created</SortableTh>
+                <SortableTh sortKey="completed" sort={reportsTable.sort} onSort={reportsTable.toggleSort}>Completed</SortableTh>
                 <th>Actions</th>
               </tr>
             </thead>
             <tbody>
-              {reports.map((r) => (
+              {reportsTable.rows.map((r) => (
                 <tr key={r.id}>
                   <td style={{ fontWeight: 600 }}>{r.reportType.replace(/_/g, ' ')}</td>
                   <td>
@@ -1657,6 +1669,7 @@ function ReportsPanel({ birthProfileId }: { birthProfileId: string }) {
             </tbody>
           </table>
         </div>
+        </>
       )}
 
       {regenerateTargetId && (

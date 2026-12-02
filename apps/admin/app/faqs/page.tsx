@@ -23,6 +23,7 @@ import {
   smallButton,
   useNotice,
 } from '../../components/content/ui';
+import { SortableTh, TableSearch, useTableControls } from '../../components/table/useTableControls';
 
 interface FaqFormState {
   question: string;
@@ -166,6 +167,16 @@ function FaqsScreen() {
   const [activeFilter, setActiveFilter] = useState('');
   const [isLoading, setIsLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
+  const table = useTableControls(faqs, {
+    columns: {
+      order: (f) => f.order,
+      question: (f) => f.question,
+      answer: (f) => f.answer,
+      page: (f) => f.page,
+      status: (f) => (f.isActive ? 1 : 0),
+    },
+    searchText: (f) => `${f.question} ${f.answer} ${f.page}`,
+  });
   const { notice, showSuccess, showError, clear } = useNotice();
 
   const [editing, setEditing] = useState<Faq | 'new' | null>(null);
@@ -276,25 +287,26 @@ function FaqsScreen() {
       </div>
 
       <div className="card">
+        <TableSearch value={table.query} onChange={table.setQuery} placeholder="Search questions, answers or page..." resultCount={table.rows.length} totalCount={faqs.length} />
         <div className="table-container">
           <table className="admin-table">
             <thead>
               <tr>
-                <th>Order</th>
-                <th>Question</th>
-                <th>Answer</th>
-                <th>Page</th>
-                <th>Status</th>
+                <SortableTh sortKey="order" sort={table.sort} onSort={table.toggleSort}>Order</SortableTh>
+                <SortableTh sortKey="question" sort={table.sort} onSort={table.toggleSort}>Question</SortableTh>
+                <SortableTh sortKey="answer" sort={table.sort} onSort={table.toggleSort}>Answer</SortableTh>
+                <SortableTh sortKey="page" sort={table.sort} onSort={table.toggleSort}>Page</SortableTh>
+                <SortableTh sortKey="status" sort={table.sort} onSort={table.toggleSort}>Status</SortableTh>
                 <th>Actions</th>
               </tr>
             </thead>
             <tbody>
               {isLoading ? (
                 <SkeletonRows columns={columns} />
-              ) : faqs.length === 0 ? (
+              ) : table.rows.length === 0 ? (
                 <EmptyRow columns={columns}>{loadError ? 'FAQs could not be loaded.' : 'No FAQs match these filters.'}</EmptyRow>
               ) : (
-                faqs.map((faq) => (
+                table.rows.map((faq) => (
                   <tr key={faq.id}>
                     <td>{faq.order}</td>
                     <td style={{ maxWidth: '280px', fontWeight: 600 }}>{faq.question}</td>

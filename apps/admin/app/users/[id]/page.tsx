@@ -7,6 +7,7 @@ import { apiFetch } from '../../../lib/api-client';
 import { StatusBadge } from '../../../components/StatusBadge';
 import { useAuth } from '../../../lib/auth-context';
 import { ErrorBanner } from '../../../components/sales/ui';
+import { SortableTh, TableSearch, toDate, useTableControls } from '../../../components/table/useTableControls';
 
 interface UserDetailsResponse {
   user: {
@@ -112,6 +113,52 @@ export default function UserDetailsPage() {
   const [expiresInDays, setExpiresInDays] = useState(30);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [modalError, setModalError] = useState<string | null>(null);
+
+  // Client-side sort/search for each tab's table (hooks run before the early returns below).
+  const diagnosticsTable = useTableControls(data?.featureAccessDiagnostics, {
+    columns: {
+      code: (d) => d.feature,
+      name: (d) => d.featureName,
+      status: (d) => (d.allowed ? 1 : 0),
+      reason: (d) => d.reason,
+      source: (d) => d.source,
+      expires: (d) => toDate(typeof d.details?.expiresAt === 'string' ? d.details.expiresAt : null),
+    },
+    searchText: (d) => `${d.feature} ${d.featureName} ${d.reason} ${d.source}`,
+  });
+  const sessionsTable = useTableControls(data?.sessions, {
+    columns: { id: (s) => s.id, created: (s) => toDate(s.createdAt), expires: (s) => toDate(s.expiresAt), status: (s) => s.status },
+  });
+  const historyTable = useTableControls(data?.adminActionHistory, {
+    columns: { action: (h) => h.action, admin: (h) => h.adminEmail, details: (h) => h.details, time: (h) => toDate(h.timestamp) },
+  });
+  const profilesTable = useTableControls(data?.birthProfiles, {
+    columns: {
+      name: (p) => p.name,
+      dob: (p) => toDate(p.dateOfBirth),
+      tob: (p) => p.timeOfBirth,
+      place: (p) => p.placeName,
+      created: (p) => toDate(p.createdAt),
+    },
+  });
+  const reportsTable = useTableControls(data?.reports, {
+    columns: {
+      id: (r) => r.id,
+      type: (r) => r.reportType,
+      status: (r) => r.status,
+      requested: (r) => toDate(r.createdAt),
+      completed: (r) => toDate(r.completedAt),
+    },
+  });
+  const ordersTable = useTableControls(data?.orders, {
+    columns: {
+      order: (o) => o.razorpayOrderId,
+      type: (o) => o.reportType,
+      amount: (o) => o.amount,
+      status: (o) => o.status,
+      date: (o) => toDate(o.createdAt),
+    },
+  });
 
   const fetchUserDetails = async () => {
     setIsLoading(true);
@@ -640,21 +687,22 @@ export default function UserDetailsPage() {
           <h3 style={{ margin: '0 0 1rem 0', fontSize: '1rem', color: 'var(--text-primary)' }}>
             Real-Time Feature Access Diagnostics
           </h3>
+          <TableSearch value={diagnosticsTable.query} onChange={diagnosticsTable.setQuery} placeholder="Search feature, reason or source..." resultCount={diagnosticsTable.rows.length} totalCount={featureAccessDiagnostics.length} />
           <div className="table-container">
             <table className="admin-table">
               <thead>
                 <tr>
-                  <th>Feature Code</th>
-                  <th>Feature Name</th>
-                  <th>Status</th>
-                  <th>Evaluation Reason</th>
-                  <th>Entitlement Source</th>
-                  <th>Expires At</th>
+                  <SortableTh sortKey="code" sort={diagnosticsTable.sort} onSort={diagnosticsTable.toggleSort}>Feature Code</SortableTh>
+                  <SortableTh sortKey="name" sort={diagnosticsTable.sort} onSort={diagnosticsTable.toggleSort}>Feature Name</SortableTh>
+                  <SortableTh sortKey="status" sort={diagnosticsTable.sort} onSort={diagnosticsTable.toggleSort}>Status</SortableTh>
+                  <SortableTh sortKey="reason" sort={diagnosticsTable.sort} onSort={diagnosticsTable.toggleSort}>Evaluation Reason</SortableTh>
+                  <SortableTh sortKey="source" sort={diagnosticsTable.sort} onSort={diagnosticsTable.toggleSort}>Entitlement Source</SortableTh>
+                  <SortableTh sortKey="expires" sort={diagnosticsTable.sort} onSort={diagnosticsTable.toggleSort}>Expires At</SortableTh>
                   <th>Action</th>
                 </tr>
               </thead>
               <tbody>
-                {featureAccessDiagnostics.map((diag) => (
+                {diagnosticsTable.rows.map((diag) => (
                   <tr key={diag.feature}>
                     <td style={{ fontFamily: 'monospace', fontSize: '0.8rem', fontWeight: 600 }}>{diag.feature}</td>
                     <td>{diag.featureName}</td>
@@ -728,19 +776,20 @@ export default function UserDetailsPage() {
               </button>
             )}
           </div>
+          <TableSearch value={sessionsTable.query} onChange={sessionsTable.setQuery} placeholder="Search sessions..." resultCount={sessionsTable.rows.length} totalCount={sessions.length} />
           <div className="table-container">
             <table className="admin-table">
               <thead>
                 <tr>
-                  <th>Session ID</th>
-                  <th>Created At</th>
-                  <th>Expires At</th>
-                  <th>Status</th>
+                  <SortableTh sortKey="id" sort={sessionsTable.sort} onSort={sessionsTable.toggleSort}>Session ID</SortableTh>
+                  <SortableTh sortKey="created" sort={sessionsTable.sort} onSort={sessionsTable.toggleSort}>Created At</SortableTh>
+                  <SortableTh sortKey="expires" sort={sessionsTable.sort} onSort={sessionsTable.toggleSort}>Expires At</SortableTh>
+                  <SortableTh sortKey="status" sort={sessionsTable.sort} onSort={sessionsTable.toggleSort}>Status</SortableTh>
                 </tr>
               </thead>
               <tbody>
-                {sessions.length > 0 ? (
-                  sessions.map((s) => (
+                {sessionsTable.rows.length > 0 ? (
+                  sessionsTable.rows.map((s) => (
                     <tr key={s.id}>
                       <td style={{ fontFamily: 'monospace', fontSize: '0.8rem' }}>{s.id}</td>
                       <td style={{ fontSize: '0.8rem', color: 'var(--text-secondary)' }}>{new Date(s.createdAt).toLocaleString()}</td>
@@ -751,7 +800,7 @@ export default function UserDetailsPage() {
                 ) : (
                   <tr>
                     <td colSpan={4} style={{ textAlign: 'center', padding: '2rem', color: 'var(--text-muted)' }}>
-                      No active sessions found.
+                      {sessions.length > 0 ? 'No sessions match this search.' : 'No active sessions found.'}
                     </td>
                   </tr>
                 )}
@@ -767,19 +816,20 @@ export default function UserDetailsPage() {
           <h3 style={{ margin: '0 0 1rem 0', fontSize: '1rem', color: 'var(--text-primary)' }}>
             Administrative Audit Log for User
           </h3>
+          <TableSearch value={historyTable.query} onChange={historyTable.setQuery} placeholder="Search action, admin or details..." resultCount={historyTable.rows.length} totalCount={adminActionHistory.length} />
           <div className="table-container">
             <table className="admin-table">
               <thead>
                 <tr>
-                  <th>Action</th>
-                  <th>Admin Email</th>
-                  <th>Details</th>
-                  <th>Timestamp</th>
+                  <SortableTh sortKey="action" sort={historyTable.sort} onSort={historyTable.toggleSort}>Action</SortableTh>
+                  <SortableTh sortKey="admin" sort={historyTable.sort} onSort={historyTable.toggleSort}>Admin Email</SortableTh>
+                  <SortableTh sortKey="details" sort={historyTable.sort} onSort={historyTable.toggleSort}>Details</SortableTh>
+                  <SortableTh sortKey="time" sort={historyTable.sort} onSort={historyTable.toggleSort}>Timestamp</SortableTh>
                 </tr>
               </thead>
               <tbody>
-                {adminActionHistory.length > 0 ? (
-                  adminActionHistory.map((h) => (
+                {historyTable.rows.length > 0 ? (
+                  historyTable.rows.map((h) => (
                     <tr key={h.id}>
                       <td><span className="badge badge-info">{h.action}</span></td>
                       <td style={{ fontSize: '0.85rem' }}>{h.adminEmail}</td>
@@ -790,7 +840,7 @@ export default function UserDetailsPage() {
                 ) : (
                   <tr>
                     <td colSpan={4} style={{ textAlign: 'center', padding: '2rem', color: 'var(--text-muted)' }}>
-                      No administrative actions recorded for this user yet.
+                      {adminActionHistory.length > 0 ? 'No actions match this search.' : 'No administrative actions recorded for this user yet.'}
                     </td>
                   </tr>
                 )}
@@ -803,21 +853,22 @@ export default function UserDetailsPage() {
       {/* TAB CONTENT: BIRTH PROFILES */}
       {activeTab === 'profiles' && (
         <div className="card">
+          <TableSearch value={profilesTable.query} onChange={profilesTable.setQuery} placeholder="Search profiles by name or place..." resultCount={profilesTable.rows.length} totalCount={birthProfiles.length} />
           <div className="table-container">
             <table className="admin-table">
               <thead>
                 <tr>
-                  <th>Profile Name</th>
-                  <th>Date of Birth</th>
-                  <th>Time of Birth</th>
-                  <th>Place</th>
-                  <th>Created</th>
+                  <SortableTh sortKey="name" sort={profilesTable.sort} onSort={profilesTable.toggleSort}>Profile Name</SortableTh>
+                  <SortableTh sortKey="dob" sort={profilesTable.sort} onSort={profilesTable.toggleSort}>Date of Birth</SortableTh>
+                  <SortableTh sortKey="tob" sort={profilesTable.sort} onSort={profilesTable.toggleSort}>Time of Birth</SortableTh>
+                  <SortableTh sortKey="place" sort={profilesTable.sort} onSort={profilesTable.toggleSort}>Place</SortableTh>
+                  <SortableTh sortKey="created" sort={profilesTable.sort} onSort={profilesTable.toggleSort}>Created</SortableTh>
                   <th>Action</th>
                 </tr>
               </thead>
               <tbody>
-                {birthProfiles.length > 0 ? (
-                  birthProfiles.map((p) => (
+                {profilesTable.rows.length > 0 ? (
+                  profilesTable.rows.map((p) => (
                     <tr key={p.id}>
                       <td style={{ fontWeight: 600 }}>{p.name}</td>
                       <td>{p.dateOfBirth}</td>
@@ -837,7 +888,7 @@ export default function UserDetailsPage() {
                 ) : (
                   <tr>
                     <td colSpan={6} style={{ textAlign: 'center', padding: '2rem', color: 'var(--text-muted)' }}>
-                      No birth profiles created by this user yet.
+                      {birthProfiles.length > 0 ? 'No profiles match this search.' : 'No birth profiles created by this user yet.'}
                     </td>
                   </tr>
                 )}
@@ -850,21 +901,22 @@ export default function UserDetailsPage() {
       {/* TAB CONTENT: REPORTS */}
       {activeTab === 'reports' && (
         <div className="card">
+          <TableSearch value={reportsTable.query} onChange={reportsTable.setQuery} placeholder="Search reports by ID, type or status..." resultCount={reportsTable.rows.length} totalCount={reports.length} />
           <div className="table-container">
             <table className="admin-table">
               <thead>
                 <tr>
-                  <th>Report ID</th>
-                  <th>Type</th>
-                  <th>Status</th>
-                  <th>Requested</th>
-                  <th>Completed</th>
+                  <SortableTh sortKey="id" sort={reportsTable.sort} onSort={reportsTable.toggleSort}>Report ID</SortableTh>
+                  <SortableTh sortKey="type" sort={reportsTable.sort} onSort={reportsTable.toggleSort}>Type</SortableTh>
+                  <SortableTh sortKey="status" sort={reportsTable.sort} onSort={reportsTable.toggleSort}>Status</SortableTh>
+                  <SortableTh sortKey="requested" sort={reportsTable.sort} onSort={reportsTable.toggleSort}>Requested</SortableTh>
+                  <SortableTh sortKey="completed" sort={reportsTable.sort} onSort={reportsTable.toggleSort}>Completed</SortableTh>
                   <th>Action</th>
                 </tr>
               </thead>
               <tbody>
-                {reports.length > 0 ? (
-                  reports.map((r) => (
+                {reportsTable.rows.length > 0 ? (
+                  reportsTable.rows.map((r) => (
                     <tr key={r.id}>
                       <td style={{ fontFamily: 'monospace', fontSize: '0.8rem', fontWeight: 600 }}>{r.id.slice(0, 8)}...</td>
                       <td><span className="badge badge-info">{r.reportType}</span></td>
@@ -881,7 +933,7 @@ export default function UserDetailsPage() {
                 ) : (
                   <tr>
                     <td colSpan={6} style={{ textAlign: 'center', padding: '2rem', color: 'var(--text-muted)' }}>
-                      No reports generated for this user yet.
+                      {reports.length > 0 ? 'No reports match this search.' : 'No reports generated for this user yet.'}
                     </td>
                   </tr>
                 )}
@@ -894,20 +946,21 @@ export default function UserDetailsPage() {
       {/* TAB CONTENT: SUBSCRIPTION / ORDERS */}
       {activeTab === 'subscription' && (
         <div className="card" style={{ padding: '1.5rem' }}>
+          <TableSearch value={ordersTable.query} onChange={ordersTable.setQuery} placeholder="Search orders by ID, type or status..." resultCount={ordersTable.rows.length} totalCount={orders.length} />
           <div className="table-container">
             <table className="admin-table">
               <thead>
                 <tr>
-                  <th>Order ID</th>
-                  <th>Report Type</th>
-                  <th>Amount</th>
-                  <th>Status</th>
-                  <th>Date</th>
+                  <SortableTh sortKey="order" sort={ordersTable.sort} onSort={ordersTable.toggleSort}>Order ID</SortableTh>
+                  <SortableTh sortKey="type" sort={ordersTable.sort} onSort={ordersTable.toggleSort}>Report Type</SortableTh>
+                  <SortableTh sortKey="amount" sort={ordersTable.sort} onSort={ordersTable.toggleSort}>Amount</SortableTh>
+                  <SortableTh sortKey="status" sort={ordersTable.sort} onSort={ordersTable.toggleSort}>Status</SortableTh>
+                  <SortableTh sortKey="date" sort={ordersTable.sort} onSort={ordersTable.toggleSort}>Date</SortableTh>
                 </tr>
               </thead>
               <tbody>
-                {orders.length > 0 ? (
-                  orders.map((o) => (
+                {ordersTable.rows.length > 0 ? (
+                  ordersTable.rows.map((o) => (
                     <tr key={o.id}>
                       <td style={{ fontFamily: 'monospace', fontSize: '0.8rem' }}>{o.razorpayOrderId}</td>
                       <td>{o.reportType}</td>
@@ -919,7 +972,7 @@ export default function UserDetailsPage() {
                 ) : (
                   <tr>
                     <td colSpan={5} style={{ textAlign: 'center', padding: '1.5rem', color: 'var(--text-muted)' }}>
-                      No order records found.
+                      {orders.length > 0 ? 'No orders match this search.' : 'No order records found.'}
                     </td>
                   </tr>
                 )}

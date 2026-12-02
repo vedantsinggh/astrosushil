@@ -34,6 +34,7 @@ import {
   dangerButton,
   useDebounced,
 } from '../../components/sales/ui';
+import { SortableTh, toDate, useTableControls } from '../../components/table/useTableControls';
 
 const PAGE_SIZE = 20;
 
@@ -306,6 +307,20 @@ function CouponsScreen() {
   const [totalPages, setTotalPages] = useState(1);
   const [isLoading, setIsLoading] = useState(true);
   const [currentTime, setCurrentTime] = useState<number | null>(null);
+  // Header sorting over the loaded page; the code search stays server-side.
+  const table = useTableControls(coupons, {
+    columns: {
+      code: (c) => c.code,
+      type: (c) => c.type,
+      // Percent and paise are not comparable, so discounts group by type, then sort by value.
+      discount: (c) => `${c.type} ${c.discount}`,
+      minOrder: (c) => c.minOrderPaise,
+      audience: (c) => (c.couponType === 'GLOBAL' ? -1 : c.assignedUsers.length),
+      validity: (c) => toDate(c.validTill),
+      usage: (c) => c.usedCount,
+      status: (c) => (c.isActive ? 1 : 0),
+    },
+  });
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
 
@@ -424,14 +439,14 @@ function CouponsScreen() {
           <table className="admin-table">
             <thead>
               <tr>
-                <th>Code</th>
-                <th>Type</th>
-                <th>Discount</th>
-                <th>Min order</th>
-                <th>Who can use it</th>
-                <th>Validity</th>
-                <th>Usage</th>
-                <th>Status</th>
+                <SortableTh sortKey="code" sort={table.sort} onSort={table.toggleSort}>Code</SortableTh>
+                <SortableTh sortKey="type" sort={table.sort} onSort={table.toggleSort}>Type</SortableTh>
+                <SortableTh sortKey="discount" sort={table.sort} onSort={table.toggleSort}>Discount</SortableTh>
+                <SortableTh sortKey="minOrder" sort={table.sort} onSort={table.toggleSort}>Min order</SortableTh>
+                <SortableTh sortKey="audience" sort={table.sort} onSort={table.toggleSort}>Who can use it</SortableTh>
+                <SortableTh sortKey="validity" sort={table.sort} onSort={table.toggleSort}>Validity</SortableTh>
+                <SortableTh sortKey="usage" sort={table.sort} onSort={table.toggleSort}>Usage</SortableTh>
+                <SortableTh sortKey="status" sort={table.sort} onSort={table.toggleSort}>Status</SortableTh>
                 {columns === 9 && <th>Actions</th>}
               </tr>
             </thead>
@@ -439,7 +454,7 @@ function CouponsScreen() {
               {isLoading ? (
                 <SkeletonRows columns={columns} />
               ) : coupons.length > 0 ? (
-                coupons.map((coupon) => {
+                table.rows.map((coupon) => {
                   const expired = currentTime !== null && new Date(coupon.validTill).getTime() < currentTime;
                   return (
                     <tr key={coupon.id}>

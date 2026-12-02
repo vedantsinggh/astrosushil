@@ -16,6 +16,7 @@ import {
   changedFileSlot,
 } from '../../lib/api/content';
 import { UploadField, UploadedFileRef } from '../../components/uploads/UploadField';
+import { SortableTh, TableSearch, useTableControls } from '../../components/table/useTableControls';
 import {
   ActiveBadge,
   Checkbox,
@@ -294,6 +295,17 @@ function BannersScreen() {
   const [activeFilter, setActiveFilter] = useState('');
   const [isLoading, setIsLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
+  const table = useTableControls(banners, {
+    columns: {
+      title: (b) => b.title,
+      type: (b) => b.type,
+      page: (b) => b.page,
+      order: (b) => b.order,
+      buttons: (b) => b.buttons.length,
+      status: (b) => (b.isActive ? 1 : 0),
+    },
+    searchText: (b) => `${b.title ?? ''} ${b.subtitle ?? ''} ${b.type} ${b.page}`,
+  });
   const { notice, showSuccess, showError, clear } = useNotice();
 
   const [editing, setEditing] = useState<Banner | 'new' | null>(null);
@@ -407,27 +419,28 @@ function BannersScreen() {
       </div>
 
       <div className="card">
+        <TableSearch value={table.query} onChange={table.setQuery} placeholder="Search banners by title, type or page..." resultCount={table.rows.length} totalCount={banners.length} />
         <div className="table-container">
           <table className="admin-table">
             <thead>
               <tr>
                 <th>Image</th>
-                <th>Title</th>
-                <th>Type</th>
-                <th>Page</th>
-                <th>Order</th>
-                <th>Buttons</th>
-                <th>Status</th>
+                <SortableTh sortKey="title" sort={table.sort} onSort={table.toggleSort}>Title</SortableTh>
+                <SortableTh sortKey="type" sort={table.sort} onSort={table.toggleSort}>Type</SortableTh>
+                <SortableTh sortKey="page" sort={table.sort} onSort={table.toggleSort}>Page</SortableTh>
+                <SortableTh sortKey="order" sort={table.sort} onSort={table.toggleSort}>Order</SortableTh>
+                <SortableTh sortKey="buttons" sort={table.sort} onSort={table.toggleSort}>Buttons</SortableTh>
+                <SortableTh sortKey="status" sort={table.sort} onSort={table.toggleSort}>Status</SortableTh>
                 <th>Actions</th>
               </tr>
             </thead>
             <tbody>
               {isLoading ? (
                 <SkeletonRows columns={columns} />
-              ) : banners.length === 0 ? (
+              ) : table.rows.length === 0 ? (
                 <EmptyRow columns={columns}>{loadError ? 'Banners could not be loaded.' : 'No banners match these filters.'}</EmptyRow>
               ) : (
-                banners.map((banner) => (
+                table.rows.map((banner) => (
                   <tr key={banner.id}>
                     <td>
                       <Thumb url={banner.image?.url} alt={banner.title || 'Banner'} />

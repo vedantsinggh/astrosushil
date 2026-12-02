@@ -19,6 +19,7 @@ import {
   smallButton,
   useNotice,
 } from '../../components/content/ui';
+import { SortableTh, toDate, useTableControls } from '../../components/table/useTableControls';
 
 function BlogStatusBadge({ status }: { status: string }) {
   return <span className={`badge ${status === 'published' ? 'badge-success' : 'badge-warning'}`}>{status}</span>;
@@ -46,6 +47,17 @@ function BlogsScreen() {
 
   const [isLoading, setIsLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
+  // Header sorting over the loaded page; the search box stays server-side.
+  const table = useTableControls(blogs, {
+    columns: {
+      title: (b) => b.title,
+      category: (b) => b.category,
+      status: (b) => b.status,
+      featured: (b) => (b.isFeatured ? 1 : 0),
+      views: (b) => b.views,
+      published: (b) => toDate(b.publishedAt),
+    },
+  });
   const { notice, showSuccess, showError, clear } = useNotice();
 
   const [deleting, setDeleting] = useState<Blog | null>(null);
@@ -215,12 +227,12 @@ function BlogsScreen() {
             <thead>
               <tr>
                 <th>Thumbnail</th>
-                <th>Title</th>
-                <th>Category</th>
-                <th>Status</th>
-                <th>Featured</th>
-                <th>Views</th>
-                <th>Published</th>
+                <SortableTh sortKey="title" sort={table.sort} onSort={table.toggleSort}>Title</SortableTh>
+                <SortableTh sortKey="category" sort={table.sort} onSort={table.toggleSort}>Category</SortableTh>
+                <SortableTh sortKey="status" sort={table.sort} onSort={table.toggleSort}>Status</SortableTh>
+                <SortableTh sortKey="featured" sort={table.sort} onSort={table.toggleSort}>Featured</SortableTh>
+                <SortableTh sortKey="views" sort={table.sort} onSort={table.toggleSort}>Views</SortableTh>
+                <SortableTh sortKey="published" sort={table.sort} onSort={table.toggleSort}>Published</SortableTh>
                 <th>Actions</th>
               </tr>
             </thead>
@@ -232,7 +244,7 @@ function BlogsScreen() {
                   {loadError ? 'Blog posts could not be loaded.' : hasFilters ? 'No blog posts match these filters.' : 'No blog posts yet.'}
                 </EmptyRow>
               ) : (
-                blogs.map((blog) => (
+                table.rows.map((blog) => (
                   <tr key={blog.id}>
                     <td>
                       <Thumb url={blog.thumbnail?.url} alt={blog.title} />

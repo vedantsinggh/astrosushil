@@ -34,6 +34,7 @@ import {
   smallButton,
   useNotice,
 } from '../../components/content/ui';
+import { SortableTh, TableSearch, useTableControls } from '../../components/table/useTableControls';
 
 const SECTION_LABELS: Record<MediaSection, string> = { podcast: 'Podcast', celebrity: 'Celebrity', wishes: 'Wishes' };
 
@@ -399,6 +400,17 @@ function MediaScreen() {
   const [activeFilter, setActiveFilter] = useState('');
   const [isLoading, setIsLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
+  const table = useTableControls(items, {
+    columns: {
+      title: (m) => m.title,
+      section: (m) => SECTION_LABELS[asSection(m.section)] || m.section,
+      media: (m) => (m.mediaUrl ? (m.section === 'podcast' ? 'YouTube' : 'Video') : m.type === 'image' ? 'Image' : null),
+      person: (m) => m.personName || m.tag,
+      order: (m) => m.order,
+      status: (m) => (m.isActive ? 1 : 0),
+    },
+    searchText: (m) => `${m.title} ${m.description} ${SECTION_LABELS[asSection(m.section)] || m.section} ${m.personName} ${m.tag}`,
+  });
   const { notice, showSuccess, showError, clear } = useNotice();
 
   const [editing, setEditing] = useState<MediaItem | 'new' | null>(null);
@@ -512,27 +524,28 @@ function MediaScreen() {
       </div>
 
       <div className="card">
+        <TableSearch value={table.query} onChange={table.setQuery} placeholder="Search title, description, person or tag..." resultCount={table.rows.length} totalCount={items.length} />
         <div className="table-container">
           <table className="admin-table">
             <thead>
               <tr>
                 <th>Preview</th>
-                <th>Title</th>
-                <th>Section</th>
-                <th>Media</th>
-                <th>Person / Tag</th>
-                <th>Order</th>
-                <th>Status</th>
+                <SortableTh sortKey="title" sort={table.sort} onSort={table.toggleSort}>Title</SortableTh>
+                <SortableTh sortKey="section" sort={table.sort} onSort={table.toggleSort}>Section</SortableTh>
+                <SortableTh sortKey="media" sort={table.sort} onSort={table.toggleSort}>Media</SortableTh>
+                <SortableTh sortKey="person" sort={table.sort} onSort={table.toggleSort}>Person / Tag</SortableTh>
+                <SortableTh sortKey="order" sort={table.sort} onSort={table.toggleSort}>Order</SortableTh>
+                <SortableTh sortKey="status" sort={table.sort} onSort={table.toggleSort}>Status</SortableTh>
                 <th>Actions</th>
               </tr>
             </thead>
             <tbody>
               {isLoading ? (
                 <SkeletonRows columns={columns} />
-              ) : items.length === 0 ? (
+              ) : table.rows.length === 0 ? (
                 <EmptyRow columns={columns}>{loadError ? 'Media could not be loaded.' : 'No media items match these filters.'}</EmptyRow>
               ) : (
-                items.map((item) => (
+                table.rows.map((item) => (
                   <tr key={item.id}>
                     <td>
                       <Thumb url={item.thumbnail?.url} alt={item.title} />

@@ -39,6 +39,7 @@ import {
   labelStyle,
   smallButton,
 } from '../../components/catalogue/ui';
+import { SortableTh, toDate, useTableControls } from '../../components/table/useTableControls';
 
 const PASSWORD_HINT = '8 to 100 characters with an uppercase letter, a lowercase letter and a number or symbol.';
 
@@ -82,6 +83,17 @@ function StaffScreen() {
   const [statusFilter, setStatusFilter] = useState<StaffStatus | ''>('');
   const [roles, setRoles] = useState<RoleOption[]>([]);
   const [rolesError, setRolesError] = useState<string | null>(null);
+  // Header sorting over the loaded page; the search box stays server-side.
+  const table = useTableControls(items, {
+    columns: {
+      name: (s) => s.fullName || s.email,
+      role: (s) => s.role?.name,
+      designation: (s) => s.designation || s.phoneNumber,
+      status: (s) => s.status,
+      lastLogin: (s) => toDate(s.lastLoginAt),
+      created: (s) => toDate(s.createdAt),
+    },
+  });
 
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -310,12 +322,12 @@ function StaffScreen() {
           <table className="admin-table">
             <thead>
               <tr>
-                <th>Staff Member</th>
-                <th>Role</th>
-                <th>Designation / Phone</th>
-                <th>Status</th>
-                <th>Last Login</th>
-                <th>Created</th>
+                <SortableTh sortKey="name" sort={table.sort} onSort={table.toggleSort}>Staff Member</SortableTh>
+                <SortableTh sortKey="role" sort={table.sort} onSort={table.toggleSort}>Role</SortableTh>
+                <SortableTh sortKey="designation" sort={table.sort} onSort={table.toggleSort}>Designation / Phone</SortableTh>
+                <SortableTh sortKey="status" sort={table.sort} onSort={table.toggleSort}>Status</SortableTh>
+                <SortableTh sortKey="lastLogin" sort={table.sort} onSort={table.toggleSort}>Last Login</SortableTh>
+                <SortableTh sortKey="created" sort={table.sort} onSort={table.toggleSort}>Created</SortableTh>
                 {showActions && <th>Actions</th>}
               </tr>
             </thead>
@@ -323,7 +335,7 @@ function StaffScreen() {
               {isLoading ? (
                 <SkeletonRows columns={columns} rows={3} />
               ) : items.length > 0 ? (
-                items.map((staff) => {
+                table.rows.map((staff) => {
                   const isSelf = staff.id === user?.id;
                   const profileBlocked = guard(staff, 'profile');
                   const ownBlocked = guard(staff, 'own-blocked');

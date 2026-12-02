@@ -2,6 +2,7 @@
 
 import React, { useState, useEffect } from 'react';
 import { apiFetch } from '../../lib/api-client';
+import { SortableTh, toDate, useTableControls } from '../../components/table/useTableControls';
 
 interface AuditLogItem {
   id: string;
@@ -29,6 +30,17 @@ export default function AuditLogPage() {
   const [items, setItems] = useState<AuditLogItem[]>([]);
   const [pagination, setPagination] = useState({ page: 1, pageSize: 25, total: 0, totalPages: 1 });
   const [isLoading, setIsLoading] = useState(true);
+  // Header sorting over the loaded page; the filter form stays server-side.
+  const table = useTableControls(items, {
+    columns: {
+      time: (l) => toDate(l.createdAt),
+      admin: (l) => l.adminEmail,
+      action: (l) => l.action,
+      resource: (l) => l.resource,
+      details: (l) => l.details,
+      ip: (l) => l.ipAddress,
+    },
+  });
   const [error, setError] = useState<string | null>(null);
 
   // Filters state
@@ -162,12 +174,12 @@ export default function AuditLogPage() {
           <table className="admin-table">
             <thead>
               <tr>
-                <th>Timestamp</th>
-                <th>Administrator</th>
-                <th>Action</th>
-                <th>Target Resource</th>
-                <th>Summary / Details</th>
-                <th>IP Address</th>
+                <SortableTh sortKey="time" sort={table.sort} onSort={table.toggleSort}>Timestamp</SortableTh>
+                <SortableTh sortKey="admin" sort={table.sort} onSort={table.toggleSort}>Administrator</SortableTh>
+                <SortableTh sortKey="action" sort={table.sort} onSort={table.toggleSort}>Action</SortableTh>
+                <SortableTh sortKey="resource" sort={table.sort} onSort={table.toggleSort}>Target Resource</SortableTh>
+                <SortableTh sortKey="details" sort={table.sort} onSort={table.toggleSort}>Summary / Details</SortableTh>
+                <SortableTh sortKey="ip" sort={table.sort} onSort={table.toggleSort}>IP Address</SortableTh>
                 <th>Inspect</th>
               </tr>
             </thead>
@@ -181,7 +193,7 @@ export default function AuditLogPage() {
                   </tr>
                 ))
               ) : items.length > 0 ? (
-                items.map((log) => (
+                table.rows.map((log) => (
                   <tr key={log.id}>
                     <td style={{ color: 'var(--text-secondary)', fontSize: '0.8rem', fontFamily: 'monospace' }}>
                       {new Date(log.createdAt).toLocaleString()}

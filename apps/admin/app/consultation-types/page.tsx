@@ -19,6 +19,7 @@ import {
   SuccessBanner,
   tinyButton,
 } from '../../components/sales/ui';
+import { SortableTh, useTableControls } from '../../components/table/useTableControls';
 
 /** The price a customer pays (GST included), as one figure or the range across modes. */
 function priceText(type: ConsultationType): string {
@@ -65,6 +66,18 @@ function ConsultationTypesScreen() {
     const term = search.trim().toLowerCase();
     return term ? types.filter((t) => t.title.toLowerCase().includes(term)) : types;
   }, [types, search]);
+  // Header sorting over the filtered list.
+  const table = useTableControls(shown, {
+    columns: {
+      title: (t) => t.title,
+      type: (t) => t.type,
+      modes: (t) => t.modes.map((m) => MODE_LABELS[m.mode]).join(', '),
+      duration: (t) => t.durationMinutes,
+      notice: (t) => t.responseDays,
+      price: (t) => (t.modes.length > 0 ? Math.min(...t.modes.map((m) => m.priceWithGstPaise)) : null),
+      status: (t) => (t.isActive ? 1 : 0),
+    },
+  });
 
   const confirmDelete = async () => {
     if (!toDelete) return;
@@ -116,21 +129,21 @@ function ConsultationTypesScreen() {
           <table className="admin-table">
             <thead>
               <tr>
-                <th>Title</th>
-                <th>Type</th>
-                <th>Modes</th>
-                <th>Duration</th>
-                <th>Notice</th>
-                <th>Customer pays</th>
-                <th>Status</th>
+                <SortableTh sortKey="title" sort={table.sort} onSort={table.toggleSort}>Title</SortableTh>
+                <SortableTh sortKey="type" sort={table.sort} onSort={table.toggleSort}>Type</SortableTh>
+                <SortableTh sortKey="modes" sort={table.sort} onSort={table.toggleSort}>Modes</SortableTh>
+                <SortableTh sortKey="duration" sort={table.sort} onSort={table.toggleSort}>Duration</SortableTh>
+                <SortableTh sortKey="notice" sort={table.sort} onSort={table.toggleSort}>Notice</SortableTh>
+                <SortableTh sortKey="price" sort={table.sort} onSort={table.toggleSort}>Customer pays</SortableTh>
+                <SortableTh sortKey="status" sort={table.sort} onSort={table.toggleSort}>Status</SortableTh>
                 <th>Actions</th>
               </tr>
             </thead>
             <tbody>
               {isLoading ? (
                 <SkeletonRows columns={8} />
-              ) : shown.length > 0 ? (
-                shown.map((type) => (
+              ) : table.rows.length > 0 ? (
+                table.rows.map((type) => (
                   <tr key={type.id}>
                     <td>
                       <div style={{ fontWeight: 600, fontSize: '0.85rem' }}>{type.title}</div>

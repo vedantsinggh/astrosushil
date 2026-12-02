@@ -18,6 +18,7 @@ import {
   smallButton,
   useNotice,
 } from '../../components/content/ui';
+import { SortableTh, toDate as asDate, useTableControls } from '../../components/table/useTableControls';
 
 function clip(text: string | null | undefined, length: number): string {
   if (!text) return '';
@@ -41,6 +42,18 @@ function InquiriesScreen() {
 
   const [isLoading, setIsLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
+  // Header sorting over the loaded page; the search box stays server-side.
+  const table = useTableControls(items, {
+    columns: {
+      name: (i) => i.name,
+      email: (i) => i.email,
+      phone: (i) => i.phone,
+      subject: (i) => i.subject,
+      message: (i) => i.message,
+      remarks: (i) => i.remarks,
+      received: (i) => asDate(i.createdAt),
+    },
+  });
   const { notice, showSuccess, clear } = useNotice();
 
   const [deleting, setDeleting] = useState<Inquiry | null>(null);
@@ -199,13 +212,13 @@ function InquiriesScreen() {
           <table className="admin-table">
             <thead>
               <tr>
-                <th>Name</th>
-                <th>Email</th>
-                <th>Phone</th>
-                <th>Subject</th>
-                <th>Message</th>
-                <th>Remarks</th>
-                <th>Received</th>
+                <SortableTh sortKey="name" sort={table.sort} onSort={table.toggleSort}>Name</SortableTh>
+                <SortableTh sortKey="email" sort={table.sort} onSort={table.toggleSort}>Email</SortableTh>
+                <SortableTh sortKey="phone" sort={table.sort} onSort={table.toggleSort}>Phone</SortableTh>
+                <SortableTh sortKey="subject" sort={table.sort} onSort={table.toggleSort}>Subject</SortableTh>
+                <SortableTh sortKey="message" sort={table.sort} onSort={table.toggleSort}>Message</SortableTh>
+                <SortableTh sortKey="remarks" sort={table.sort} onSort={table.toggleSort}>Remarks</SortableTh>
+                <SortableTh sortKey="received" sort={table.sort} onSort={table.toggleSort}>Received</SortableTh>
                 <th>Actions</th>
               </tr>
             </thead>
@@ -217,7 +230,7 @@ function InquiriesScreen() {
                   {loadError ? 'Inquiries could not be loaded.' : hasFilters ? 'No inquiries match these filters.' : 'No contact inquiries yet.'}
                 </EmptyRow>
               ) : (
-                items.map((item) => (
+                table.rows.map((item) => (
                   <tr key={item.id}>
                     <td style={{ fontWeight: 600 }}>{item.name}</td>
                     <td style={{ fontSize: '0.8rem' }}>{item.email || <span style={{ color: 'var(--text-muted)' }}>—</span>}</td>

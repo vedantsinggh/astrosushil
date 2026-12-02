@@ -1,11 +1,12 @@
 'use client';
 
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import { useAuth } from '../../lib/auth-context';
 import { errorMessage, exportGstReportCsv, getGstReport, GstReportFilters, GstReportRow, GstReportSummary, LedgerStatus, LedgerType } from '../../lib/api/sales';
 import { formatDate, formatPaise } from '../../components/sales/format';
 import { StatusPill } from '../../components/sales/badges';
 import { EmptyRow, ErrorBanner, Field, filterGrid, PageHeader, RequirePermission, SkeletonRows, smallButton, StatCard, SuccessBanner } from '../../components/sales/ui';
+import { SortableTh, TableSearch, toDate as asDate, useTableControls } from '../../components/table/useTableControls';
 
 const TYPE_LABELS: Record<LedgerType, string> = { order: 'Product Order', consultation: 'Consultation', report: 'Astrology Report' };
 
@@ -17,7 +18,6 @@ function GstReportScreen() {
   const [toDate, setToDate] = useState('');
   const [transactionType, setTransactionType] = useState<LedgerType | ''>('');
   const [status, setStatus] = useState<LedgerStatus | ''>('success');
-  const [newestFirst, setNewestFirst] = useState(false);
 
   const [rows, setRows] = useState<GstReportRow[]>([]);
   const [summary, setSummary] = useState<GstReportSummary | null>(null);
@@ -50,7 +50,23 @@ function GstReportScreen() {
   }, [load]);
 
   // The server sends oldest first; this only reverses the order shown.
-  const shown = useMemo(() => (newestFirst ? [...rows].reverse() : rows), [rows, newestFirst]);
+  // Client-side sort/search over the loaded register (server order is oldest first).
+  const table = useTableControls(rows, {
+    columns: {
+      date: (r) => asDate(r.date),
+      invoice: (r) => r.invoiceNo,
+      type: (r) => TYPE_LABELS[r.type] ?? r.type,
+      customer: (r) => r.customerName,
+      place: (r) => r.placeOfSupply,
+      taxable: (r) => r.taxableAmount,
+      rate: (r) => r.gstRateLabel,
+      gstType: (r) => r.gstType,
+      gst: (r) => r.gstAmount,
+      total: (r) => r.totalAmount,
+      status: (r) => r.paymentStatus,
+    },
+    searchText: (r) => `${r.invoiceNo} ${TYPE_LABELS[r.type] ?? r.type} ${r.customerName} ${r.customerEmail} ${r.customerPhone} ${r.placeOfSupply} ${r.gstType} ${r.paymentStatus} ${r.razorpayTransactionId}`,
+  });
 
   const exportCsv = async () => {
     setIsExporting(true);
@@ -126,37 +142,29 @@ function GstReportScreen() {
       </p>
 
       <div className="card">
+        <TableSearch value={table.query} onChange={table.setQuery} placeholder="Search invoice no, customer, email, phone, transaction ID..." resultCount={table.rows.length} totalCount={rows.length} />
         <div className="table-container">
           <table className="admin-table">
             <thead>
               <tr>
-                <th>
-                  <button
-                    type="button"
-                    onClick={() => setNewestFirst((v) => !v)}
-                    style={{ background: 'none', border: 'none', cursor: 'pointer', font: 'inherit', color: 'inherit', padding: 0 }}
-                    title="Reverse the order"
-                  >
-                    Date {newestFirst ? '↓' : '↑'}
-                  </button>
-                </th>
-                <th>Invoice No</th>
-                <th>Type</th>
-                <th>Customer</th>
-                <th>Place of supply</th>
-                <th>Taxable value</th>
-                <th>GST rate</th>
-                <th>GST type</th>
-                <th>GST amount</th>
-                <th>Total</th>
-                <th>Status</th>
+                <SortableTh sortKey="date" sort={table.sort} onSort={table.toggleSort}>Date</SortableTh>
+                <SortableTh sortKey="invoice" sort={table.sort} onSort={table.toggleSort}>Invoice No</SortableTh>
+                <SortableTh sortKey="type" sort={table.sort} onSort={table.toggleSort}>Type</SortableTh>
+                <SortableTh sortKey="customer" sort={table.sort} onSort={table.toggleSort}>Customer</SortableTh>
+                <SortableTh sortKey="place" sort={table.sort} onSort={table.toggleSort}>Place of supply</SortableTh>
+                <SortableTh sortKey="taxable" sort={table.sort} onSort={table.toggleSort}>Taxable value</SortableTh>
+                <SortableTh sortKey="rate" sort={table.sort} onSort={table.toggleSort}>GST rate</SortableTh>
+                <SortableTh sortKey="gstType" sort={table.sort} onSort={table.toggleSort}>GST type</SortableTh>
+                <SortableTh sortKey="gst" sort={table.sort} onSort={table.toggleSort}>GST amount</SortableTh>
+                <SortableTh sortKey="total" sort={table.sort} onSort={table.toggleSort}>Total</SortableTh>
+                <SortableTh sortKey="status" sort={table.sort} onSort={table.toggleSort}>Status</SortableTh>
               </tr>
             </thead>
             <tbody>
               {isLoading ? (
                 <SkeletonRows columns={11} />
-              ) : shown.length > 0 ? (
-                shown.map((row) => (
+              ) : table.rows.length > 0 ? (
+                table.rows.map((row) => (
                   <tr key={row.transactionId}>
                     <td style={{ fontSize: '0.8rem', whiteSpace: 'nowrap' }}>{formatDate(row.date)}</td>
                     <td style={{ fontSize: '0.8rem', fontWeight: 600 }}>{row.invoiceNo}</td>

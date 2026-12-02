@@ -20,6 +20,7 @@ import {
   smallButton,
   useNotice,
 } from '../../components/content/ui';
+import { SortableTh, toDate, useTableControls } from '../../components/table/useTableControls';
 
 interface SeoFormState {
   name: string;
@@ -196,6 +197,15 @@ function SeoScreen() {
       (e) => e.name.toLowerCase().includes(term) || e.metaTitle.toLowerCase().includes(term) || e.metaDescription.toLowerCase().includes(term)
     );
   }, [entries, search]);
+  // Header sorting over the filtered list (the search box above already filters here).
+  const table = useTableControls(visible, {
+    columns: {
+      page: (e) => e.name,
+      title: (e) => e.metaTitle,
+      description: (e) => e.metaDescription,
+      updated: (e) => toDate(e.updatedAt),
+    },
+  });
 
   const handleDelete = async () => {
     if (!deleting) return;
@@ -255,11 +265,11 @@ function SeoScreen() {
           <table className="admin-table">
             <thead>
               <tr>
-                <th>Page</th>
-                <th>Meta title</th>
-                <th>Meta description</th>
+                <SortableTh sortKey="page" sort={table.sort} onSort={table.toggleSort}>Page</SortableTh>
+                <SortableTh sortKey="title" sort={table.sort} onSort={table.toggleSort}>Meta title</SortableTh>
+                <SortableTh sortKey="description" sort={table.sort} onSort={table.toggleSort}>Meta description</SortableTh>
                 <th>Image</th>
-                <th>Updated</th>
+                <SortableTh sortKey="updated" sort={table.sort} onSort={table.toggleSort}>Updated</SortableTh>
                 <th>Actions</th>
               </tr>
             </thead>
@@ -271,7 +281,7 @@ function SeoScreen() {
                   {loadError ? 'SEO entries could not be loaded.' : entries.length === 0 ? 'No SEO entries yet.' : 'No entries match this search.'}
                 </EmptyRow>
               ) : (
-                visible.map((entry) => (
+                table.rows.map((entry) => (
                   <tr key={entry.id}>
                     <td>
                       <span className="badge badge-info" style={{ textTransform: 'none' }}>

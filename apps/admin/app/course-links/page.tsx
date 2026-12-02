@@ -24,6 +24,7 @@ import {
   labelStyle,
   smallButton,
 } from '../../components/catalogue/ui';
+import { SortableTh, useTableControls } from '../../components/table/useTableControls';
 
 function durationText(minutes: number | null): string {
   if (minutes === null || minutes === undefined) return '—';
@@ -45,6 +46,18 @@ function CourseLinksScreen() {
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState<CourseLinkStatus | ''>('');
   const [featuredFilter, setFeaturedFilter] = useState<'true' | 'false' | ''>('');
+  // Header sorting over the loaded page; the search box stays server-side.
+  const table = useTableControls(items, {
+    columns: {
+      course: (c) => c.title,
+      category: (c) => c.category,
+      instructor: (c) => c.instructorName,
+      price: (c) => (c.isFree ? 0 : c.pricePaise),
+      platform: (c) => c.platformName,
+      clicks: (c) => c.clickCount,
+      status: (c) => c.status,
+    },
+  });
 
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -153,13 +166,13 @@ function CourseLinksScreen() {
           <table className="admin-table">
             <thead>
               <tr>
-                <th>Course</th>
-                <th>Category</th>
-                <th>Instructor / Level</th>
-                <th>Price</th>
-                <th>Platform</th>
-                <th>Clicks</th>
-                <th>Status</th>
+                <SortableTh sortKey="course" sort={table.sort} onSort={table.toggleSort}>Course</SortableTh>
+                <SortableTh sortKey="category" sort={table.sort} onSort={table.toggleSort}>Category</SortableTh>
+                <SortableTh sortKey="instructor" sort={table.sort} onSort={table.toggleSort}>Instructor / Level</SortableTh>
+                <SortableTh sortKey="price" sort={table.sort} onSort={table.toggleSort}>Price</SortableTh>
+                <SortableTh sortKey="platform" sort={table.sort} onSort={table.toggleSort}>Platform</SortableTh>
+                <SortableTh sortKey="clicks" sort={table.sort} onSort={table.toggleSort}>Clicks</SortableTh>
+                <SortableTh sortKey="status" sort={table.sort} onSort={table.toggleSort}>Status</SortableTh>
                 {showActions && <th>Actions</th>}
               </tr>
             </thead>
@@ -167,7 +180,7 @@ function CourseLinksScreen() {
               {isLoading ? (
                 <SkeletonRows columns={columns} />
               ) : items.length > 0 ? (
-                items.map((c) => (
+                table.rows.map((c) => (
                   <tr key={c.id}>
                     <td>
                       <div style={{ display: 'flex', gap: '0.75rem', alignItems: 'center' }}>

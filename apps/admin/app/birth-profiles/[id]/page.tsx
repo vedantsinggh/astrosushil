@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { useParams } from 'next/navigation';
 import { apiFetch } from '../../../lib/api-client';
 import { StatusBadge } from '../../../components/StatusBadge';
+import { SortableTh, TableSearch, toDate, useTableControls } from '../../../components/table/useTableControls';
 
 interface BirthProfileDetailsResponse {
   profile: {
@@ -63,6 +64,15 @@ export default function BirthProfileDetailsPage() {
   const [data, setData] = useState<BirthProfileDetailsResponse | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const reportsTable = useTableControls(data?.reports, {
+    columns: {
+      id: (r) => r.id,
+      type: (r) => r.reportType,
+      status: (r) => r.status,
+      created: (r) => toDate(r.createdAt),
+      completed: (r) => toDate(r.completedAt),
+    },
+  });
 
   const fetchProfileDetails = async () => {
     setIsLoading(true);
@@ -272,21 +282,22 @@ export default function BirthProfileDetailsPage() {
         <h3 style={{ margin: '0 0 1rem 0', fontSize: '1rem', color: 'var(--text-primary)' }}>
           Reports Generated From Profile ({reports.length})
         </h3>
+        <TableSearch value={reportsTable.query} onChange={reportsTable.setQuery} placeholder="Search reports by ID, type or status..." resultCount={reportsTable.rows.length} totalCount={reports.length} />
         <div className="table-container">
           <table className="admin-table">
             <thead>
               <tr>
-                <th>Report ID</th>
-                <th>Type</th>
-                <th>Status</th>
-                <th>Created At</th>
-                <th>Completed At</th>
+                <SortableTh sortKey="id" sort={reportsTable.sort} onSort={reportsTable.toggleSort}>Report ID</SortableTh>
+                <SortableTh sortKey="type" sort={reportsTable.sort} onSort={reportsTable.toggleSort}>Type</SortableTh>
+                <SortableTh sortKey="status" sort={reportsTable.sort} onSort={reportsTable.toggleSort}>Status</SortableTh>
+                <SortableTh sortKey="created" sort={reportsTable.sort} onSort={reportsTable.toggleSort}>Created At</SortableTh>
+                <SortableTh sortKey="completed" sort={reportsTable.sort} onSort={reportsTable.toggleSort}>Completed At</SortableTh>
                 <th>Actions</th>
               </tr>
             </thead>
             <tbody>
-              {reports.length > 0 ? (
-                reports.map((r) => (
+              {reportsTable.rows.length > 0 ? (
+                reportsTable.rows.map((r) => (
                   <tr key={r.id}>
                     <td style={{ fontFamily: 'monospace', fontSize: '0.8rem', fontWeight: 600 }}>{r.id.slice(0, 8)}...</td>
                     <td><span className="badge badge-info">{r.reportType}</span></td>

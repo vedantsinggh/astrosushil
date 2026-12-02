@@ -26,6 +26,7 @@ import {
   SuccessBanner,
 } from '../../components/sales/ui';
 import { InvoiceRegisterPanel } from '../../components/sales/InvoiceRegisterPanel';
+import { SortableTh, TableSearch, useTableControls } from '../../components/table/useTableControls';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -91,6 +92,9 @@ function CounterPanel() {
   const [allocateError, setAllocateError] = useState<string | null>(null);
   const [isAllocating, setIsAllocating] = useState(false);
   const [allocateResult, setAllocateResult] = useState<AllocatePendingResult | null>(null);
+  const allocatedTable = useTableControls(allocateResult?.allocated, {
+    columns: { number: (row) => row.number, order: (row) => row.orderId },
+  });
 
   const load = useCallback(async () => {
     setIsLoading(true);
@@ -299,16 +303,18 @@ function CounterPanel() {
                 <p style={{ color: 'var(--text-secondary)', fontSize: '0.85rem' }}>Nothing needed a number.</p>
               )}
               {allocateResult.allocated.length > 0 && (
+                <>
+                <TableSearch value={allocatedTable.query} onChange={allocatedTable.setQuery} placeholder="Search invoice number or order ID..." resultCount={allocatedTable.rows.length} totalCount={allocateResult.allocated.length} />
                 <div className="table-container">
                   <table className="admin-table">
                     <thead>
                       <tr>
-                        <th>Invoice number</th>
-                        <th>Order</th>
+                        <SortableTh sortKey="number" sort={allocatedTable.sort} onSort={allocatedTable.toggleSort}>Invoice number</SortableTh>
+                        <SortableTh sortKey="order" sort={allocatedTable.sort} onSort={allocatedTable.toggleSort}>Order</SortableTh>
                       </tr>
                     </thead>
                     <tbody>
-                      {allocateResult.allocated.map((row) => (
+                      {allocatedTable.rows.map((row) => (
                         <tr key={row.orderId}>
                           <td style={{ fontWeight: 600 }}>{row.number}</td>
                           <td>
@@ -321,6 +327,7 @@ function CounterPanel() {
                     </tbody>
                   </table>
                 </div>
+                </>
               )}
               {allocateResult.stillPending.length > 0 && (
                 <p style={{ fontSize: '0.8rem', marginTop: '0.5rem' }}>

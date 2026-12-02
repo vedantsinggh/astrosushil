@@ -4,6 +4,7 @@ import React, { useState, useEffect } from 'react';
 import Link from 'next/link';
 import { apiFetch } from '../../lib/api-client';
 import { StatusBadge } from '../../components/StatusBadge';
+import { SortableTh, toDate, useTableControls } from '../../components/table/useTableControls';
 
 interface PaymentItem {
   id: string;
@@ -39,6 +40,18 @@ export default function PaymentsPage() {
   const [pagination, setPagination] = useState({ page: 1, pageSize: 25, total: 0, totalPages: 1 });
 
   const [search, setSearch] = useState('');
+  // Header sorting over the loaded page; the search box stays server-side.
+  const table = useTableControls(items, {
+    columns: {
+      user: (p) => p.user?.fullName || p.user?.email,
+      order: (p) => p.razorpayOrderId,
+      payment: (p) => p.razorpayPaymentId,
+      type: (p) => p.reportType,
+      amount: (p) => p.amount,
+      status: (p) => p.status,
+      created: (p) => toDate(p.createdAt),
+    },
+  });
   const [statusFilter, setStatusFilter] = useState('ALL');
   const [reportTypeFilter, setReportTypeFilter] = useState('');
   const [pageSizeSelect, setPageSizeSelect] = useState(25);
@@ -155,13 +168,13 @@ export default function PaymentsPage() {
           <table className="admin-table">
             <thead>
               <tr>
-                <th>User / Email</th>
-                <th>Razorpay Order ID</th>
-                <th>Payment ID</th>
-                <th>Report Type</th>
-                <th>Amount</th>
-                <th>Status</th>
-                <th>Created</th>
+                <SortableTh sortKey="user" sort={table.sort} onSort={table.toggleSort}>User / Email</SortableTh>
+                <SortableTh sortKey="order" sort={table.sort} onSort={table.toggleSort}>Razorpay Order ID</SortableTh>
+                <SortableTh sortKey="payment" sort={table.sort} onSort={table.toggleSort}>Payment ID</SortableTh>
+                <SortableTh sortKey="type" sort={table.sort} onSort={table.toggleSort}>Report Type</SortableTh>
+                <SortableTh sortKey="amount" sort={table.sort} onSort={table.toggleSort}>Amount</SortableTh>
+                <SortableTh sortKey="status" sort={table.sort} onSort={table.toggleSort}>Status</SortableTh>
+                <SortableTh sortKey="created" sort={table.sort} onSort={table.toggleSort}>Created</SortableTh>
                 <th>Actions</th>
               </tr>
             </thead>
@@ -175,7 +188,7 @@ export default function PaymentsPage() {
                   </tr>
                 ))
               ) : items.length > 0 ? (
-                items.map((p) => (
+                table.rows.map((p) => (
                   <tr key={p.id}>
                     <td>
                       <div style={{ fontWeight: 600, fontSize: '0.85rem' }}>{p.user?.fullName || 'Nameless User'}</div>

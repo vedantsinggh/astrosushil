@@ -3,6 +3,7 @@
 import React, { useState, useEffect } from 'react';
 import Link from 'next/link';
 import { apiFetch } from '../../lib/api-client';
+import { SortableTh, toDate, useTableControls } from '../../components/table/useTableControls';
 
 interface BirthProfileListItem {
   id: string;
@@ -37,6 +38,18 @@ export default function BirthProfilesPage() {
   const [items, setItems] = useState<BirthProfileListItem[]>([]);
   const [pagination, setPagination] = useState({ page: 1, pageSize: 25, total: 0, totalPages: 1 });
   const [search, setSearch] = useState('');
+  // Header sorting over the loaded page; the search box stays server-side.
+  const table = useTableControls(items, {
+    columns: {
+      name: (p) => p.name,
+      user: (p) => p.user?.fullName || p.user?.email,
+      dob: (p) => toDate(p.dateOfBirth),
+      tob: (p) => p.timeOfBirth,
+      place: (p) => p.placeName,
+      reports: (p) => p.reportsCount,
+      created: (p) => toDate(p.createdAt),
+    },
+  });
   const [pageSizeSelect, setPageSizeSelect] = useState(25);
 
   const [isLoading, setIsLoading] = useState(true);
@@ -139,13 +152,13 @@ export default function BirthProfilesPage() {
           <table className="admin-table">
             <thead>
               <tr>
-                <th>Profile Name</th>
-                <th>User / Email</th>
-                <th>Date of Birth</th>
-                <th>Time of Birth</th>
-                <th>Place</th>
-                <th>Reports Generated</th>
-                <th>Created</th>
+                <SortableTh sortKey="name" sort={table.sort} onSort={table.toggleSort}>Profile Name</SortableTh>
+                <SortableTh sortKey="user" sort={table.sort} onSort={table.toggleSort}>User / Email</SortableTh>
+                <SortableTh sortKey="dob" sort={table.sort} onSort={table.toggleSort}>Date of Birth</SortableTh>
+                <SortableTh sortKey="tob" sort={table.sort} onSort={table.toggleSort}>Time of Birth</SortableTh>
+                <SortableTh sortKey="place" sort={table.sort} onSort={table.toggleSort}>Place</SortableTh>
+                <SortableTh sortKey="reports" sort={table.sort} onSort={table.toggleSort}>Reports Generated</SortableTh>
+                <SortableTh sortKey="created" sort={table.sort} onSort={table.toggleSort}>Created</SortableTh>
                 <th>Actions</th>
               </tr>
             </thead>
@@ -159,7 +172,7 @@ export default function BirthProfilesPage() {
                   </tr>
                 ))
               ) : items.length > 0 ? (
-                items.map((p) => (
+                table.rows.map((p) => (
                   <tr key={p.id}>
                     <td style={{ fontWeight: 600, fontSize: '0.85rem' }}>{p.name}</td>
                     <td>

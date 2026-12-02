@@ -6,6 +6,7 @@ import { useRouter, useSearchParams } from 'next/navigation';
 import { apiFetch } from '../../lib/api-client';
 import { StatusBadge } from '../../components/StatusBadge';
 import { useAuth } from '../../lib/auth-context';
+import { SortableTh, TableSearch, toDate, useTableControls } from '../../components/table/useTableControls';
 
 interface UserListItem {
   id: string;
@@ -75,6 +76,18 @@ function LiveSessionsContent() {
   const [sessionsLoading, setSessionsLoading] = useState(true);
   const [sessionsError, setSessionsError] = useState<string | null>(null);
   const [statusFilter, setStatusFilter] = useState('');
+  // Client-side sort/search over the loaded sessions (the API returns the latest 20).
+  const sessionsTable = useTableControls(sessions, {
+    columns: {
+      client: (s) => s.clientName,
+      status: (s) => s.status,
+      started: (s) => toDate(s.startedAt),
+      duration: (s) => s.durationSeconds,
+      notes: (s) => s.notesCount,
+      observations: (s) => s.observationsCount,
+    },
+    searchText: (s) => `${s.clientName} ${s.clientEmail ?? ''} ${s.status}`,
+  });
 
   // New session wizard
   const [step, setStep] = useState<1 | 2>(1);
@@ -289,16 +302,17 @@ function LiveSessionsContent() {
             </div>
           )}
 
+          <TableSearch value={sessionsTable.query} onChange={sessionsTable.setQuery} placeholder="Filter loaded sessions by client or status..." resultCount={sessionsTable.rows.length} totalCount={sessions.length} />
           <div className="table-container">
             <table className="admin-table">
               <thead>
                 <tr>
-                  <th>Client</th>
-                  <th>Status</th>
-                  <th>Started</th>
-                  <th>Duration</th>
-                  <th>Notes</th>
-                  <th>Observations</th>
+                  <SortableTh sortKey="client" sort={sessionsTable.sort} onSort={sessionsTable.toggleSort}>Client</SortableTh>
+                  <SortableTh sortKey="status" sort={sessionsTable.sort} onSort={sessionsTable.toggleSort}>Status</SortableTh>
+                  <SortableTh sortKey="started" sort={sessionsTable.sort} onSort={sessionsTable.toggleSort}>Started</SortableTh>
+                  <SortableTh sortKey="duration" sort={sessionsTable.sort} onSort={sessionsTable.toggleSort}>Duration</SortableTh>
+                  <SortableTh sortKey="notes" sort={sessionsTable.sort} onSort={sessionsTable.toggleSort}>Notes</SortableTh>
+                  <SortableTh sortKey="observations" sort={sessionsTable.sort} onSort={sessionsTable.toggleSort}>Observations</SortableTh>
                   <th>Actions</th>
                 </tr>
               </thead>
@@ -317,8 +331,14 @@ function LiveSessionsContent() {
                       No sessions found. Click <strong>+ New Consultation</strong> to begin.
                     </td>
                   </tr>
+                ) : sessionsTable.rows.length === 0 ? (
+                  <tr>
+                    <td colSpan={7} style={{ textAlign: 'center', padding: '2.5rem', color: 'var(--text-muted)' }}>
+                      No loaded sessions match this filter.
+                    </td>
+                  </tr>
                 ) : (
-                  sessions.map((s) => (
+                  sessionsTable.rows.map((s) => (
                     <tr key={s.id}>
                       <td>
                         <div style={{ fontWeight: 600, fontSize: '0.875rem' }}>{s.clientName}</div>

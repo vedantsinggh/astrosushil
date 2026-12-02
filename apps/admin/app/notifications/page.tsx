@@ -7,6 +7,7 @@ import { CustomerOption } from '../../lib/api/sales';
 import { CustomerSearch } from '../../components/sales/CustomerSearch';
 import { ErrorBanner, InfoBox, PageHeader, SectionTitle, SuccessBanner } from '../../components/sales/ui';
 import { formatDateTime } from '../../components/sales/format';
+import { SortableTh, TableSearch, toDate, useTableControls } from '../../components/table/useTableControls';
 
 type Channel = 'PUSH' | 'IN_APP' | 'EMAIL' | 'SMS' | 'WHATSAPP';
 type Segment = 'ALL_CUSTOMERS' | 'APP_USERS' | 'REPORT_BUYERS' | 'CONSULTATION_BUYERS' | 'PRODUCT_BUYERS' | 'JOINED_BETWEEN';
@@ -80,6 +81,17 @@ export default function NotificationsPage() {
 
   const [availability, setAvailability] = useState<Availability | null>(null);
   const [history, setHistory] = useState<Campaign[]>([]);
+  const historyTable = useTableControls(history, {
+    columns: {
+      when: (c) => toDate(c.createdAt),
+      message: (c) => c.title,
+      kind: (c) => c.kind,
+      by: (c) => c.createdByName,
+      customers: (c) => c.recipients,
+      status: (c) => c.status,
+    },
+    searchText: (c) => `${c.title} ${c.body} ${c.kind} ${c.createdByName ?? ''} ${c.status}`,
+  });
   const [preview, setPreview] = useState<Preview | null>(null);
   const [busy, setBusy] = useState<'preview' | 'send' | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -309,28 +321,29 @@ export default function NotificationsPage() {
 
       <div className="card">
         <SectionTitle>Sent messages</SectionTitle>
+        <TableSearch value={historyTable.query} onChange={historyTable.setQuery} placeholder="Search sent messages..." resultCount={historyTable.rows.length} totalCount={history.length} />
         <div className="table-container" style={{ border: 'none', boxShadow: 'none' }}>
           <table className="admin-table">
             <thead>
               <tr>
-                <th>When</th>
-                <th>Message</th>
-                <th>Kind</th>
-                <th>By</th>
-                <th style={{ textAlign: 'right' }}>Customers</th>
+                <SortableTh sortKey="when" sort={historyTable.sort} onSort={historyTable.toggleSort}>When</SortableTh>
+                <SortableTh sortKey="message" sort={historyTable.sort} onSort={historyTable.toggleSort}>Message</SortableTh>
+                <SortableTh sortKey="kind" sort={historyTable.sort} onSort={historyTable.toggleSort}>Kind</SortableTh>
+                <SortableTh sortKey="by" sort={historyTable.sort} onSort={historyTable.toggleSort}>By</SortableTh>
+                <SortableTh sortKey="customers" sort={historyTable.sort} onSort={historyTable.toggleSort} style={{ textAlign: 'right' }}>Customers</SortableTh>
                 <th>Delivery</th>
-                <th>Status</th>
+                <SortableTh sortKey="status" sort={historyTable.sort} onSort={historyTable.toggleSort}>Status</SortableTh>
               </tr>
             </thead>
             <tbody>
-              {history.length === 0 && (
+              {historyTable.rows.length === 0 && (
                 <tr>
                   <td colSpan={7} style={{ textAlign: 'center', color: 'var(--text-muted)' }}>
-                    Nothing sent yet.
+                    {history.length === 0 ? 'Nothing sent yet.' : 'No sent messages match this search.'}
                   </td>
                 </tr>
               )}
-              {history.map((c) => (
+              {historyTable.rows.map((c) => (
                 <tr key={c.id}>
                   <td style={{ whiteSpace: 'nowrap', fontSize: '0.8rem' }}>{formatDateTime(c.createdAt)}</td>
                   <td>

@@ -4,6 +4,7 @@ import React, { useState, useEffect } from 'react';
 import Link from 'next/link';
 import { apiFetch } from '../../lib/api-client';
 import { StatusBadge } from '../../components/StatusBadge';
+import { SortableTh, toDate, useTableControls } from '../../components/table/useTableControls';
 
 interface UserListItem {
   id: string;
@@ -35,6 +36,20 @@ interface UsersResponse {
 export default function UsersPage() {
   const [items, setItems] = useState<UserListItem[]>([]);
   const [pagination, setPagination] = useState({ page: 1, pageSize: 25, total: 0, totalPages: 1 });
+
+  // Client-side header sorting over the loaded page (search stays server-side).
+  const table = useTableControls(items, {
+    columns: {
+      name: (u) => u.fullName || u.email,
+      id: (u) => u.id,
+      verified: (u) => (u.isEmailVerified ? 1 : 0),
+      role: (u) => u.role,
+      created: (u) => toDate(u.createdAt),
+      lastActive: (u) => toDate(u.lastActiveAt),
+      profiles: (u) => u.birthProfilesCount,
+      reports: (u) => u.reportsCount,
+    },
+  });
 
   // Filters & Search
   const [search, setSearch] = useState('');
@@ -172,14 +187,14 @@ export default function UsersPage() {
           <table className="admin-table">
             <thead>
               <tr>
-                <th>Name & Email</th>
-                <th>User ID</th>
-                <th>Account Status</th>
-                <th>Role</th>
-                <th>Created</th>
-                <th>Last Active</th>
-                <th>Profiles</th>
-                <th>Reports</th>
+                <SortableTh sortKey="name" sort={table.sort} onSort={table.toggleSort}>Name & Email</SortableTh>
+                <SortableTh sortKey="id" sort={table.sort} onSort={table.toggleSort}>User ID</SortableTh>
+                <SortableTh sortKey="verified" sort={table.sort} onSort={table.toggleSort}>Account Status</SortableTh>
+                <SortableTh sortKey="role" sort={table.sort} onSort={table.toggleSort}>Role</SortableTh>
+                <SortableTh sortKey="created" sort={table.sort} onSort={table.toggleSort}>Created</SortableTh>
+                <SortableTh sortKey="lastActive" sort={table.sort} onSort={table.toggleSort}>Last Active</SortableTh>
+                <SortableTh sortKey="profiles" sort={table.sort} onSort={table.toggleSort}>Profiles</SortableTh>
+                <SortableTh sortKey="reports" sort={table.sort} onSort={table.toggleSort}>Reports</SortableTh>
                 <th>Actions</th>
               </tr>
             </thead>
@@ -193,7 +208,7 @@ export default function UsersPage() {
                   </tr>
                 ))
               ) : items.length > 0 ? (
-                items.map((u) => (
+                table.rows.map((u) => (
                   <tr key={u.id}>
                     <td>
                       <div style={{ fontWeight: 600, fontSize: '0.85rem' }}>{u.fullName || 'Nameless User'}</div>

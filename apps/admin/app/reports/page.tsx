@@ -8,6 +8,7 @@ import { useAuth } from '../../lib/auth-context';
 import { ConfirmDialog } from '../../components/sales/ui';
 import { buildCsv, formatDateTime } from '../../components/sales/format';
 import { downloadFile, saveTextFile } from '../../lib/api/sales';
+import { SortableTh, toDate, useTableControls } from '../../components/table/useTableControls';
 
 interface ReportListItem {
   id: string;
@@ -177,6 +178,21 @@ export default function ReportsPage() {
     }
   };
 
+  // Header sorting over the loaded page only; search and the "Sort by" order stay server-side.
+  const table = useTableControls(items, {
+    columns: {
+      id: (r) => r.id,
+      profile: (r) => r.birthProfile?.name,
+      type: (r) => r.reportType,
+      language: (r) => r.language,
+      payment: (r) => (r.order ? r.order.paymentStatus || r.order.status : null),
+      status: (r) => (r.isStuck ? 'STUCK' : r.status),
+      progress: (r) => (r.originalStatus === 'COMPLETED' ? 100 : r.progress),
+      duration: (r) => r.generationDurationMs,
+      requested: (r) => toDate(r.createdAt),
+    },
+  });
+
   return (
     <div>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1.5rem' }}>
@@ -185,6 +201,14 @@ export default function ReportsPage() {
           <p className="page-subtitle">Every report bought on the website or in the app, with its generation status</p>
         </div>
         <div style={{ display: 'flex', gap: '0.75rem' }}>
+          {hasPermission('reports:create') && (
+            <Link href="/reports/new" className="btn btn-primary" style={{ fontSize: '0.85rem' }}>
+              Order report for customer
+            </Link>
+          )}
+          <Link href="/reports/orders" className="btn btn-secondary" style={{ fontSize: '0.85rem' }}>
+            Staff report orders
+          </Link>
           {hasPermission('pdf_reports:read') && (
             <Link href="/report-catalogue" className="btn btn-secondary" style={{ fontSize: '0.85rem' }}>
               PDF Reports Catalogue
@@ -318,15 +342,15 @@ export default function ReportsPage() {
           <table className="admin-table">
             <thead>
               <tr>
-                <th>Report ID</th>
-                <th>User / Profile</th>
-                <th>Type</th>
-                {items.some((i) => i.language !== undefined) && <th>Language</th>}
-                {items.some((i) => i.order !== undefined) && <th>Payment</th>}
-                <th>Status</th>
-                <th>Stage & Progress</th>
-                <th>Duration</th>
-                <th>Requested At</th>
+                <SortableTh sortKey="id" sort={table.sort} onSort={table.toggleSort}>Report ID</SortableTh>
+                <SortableTh sortKey="profile" sort={table.sort} onSort={table.toggleSort}>User / Profile</SortableTh>
+                <SortableTh sortKey="type" sort={table.sort} onSort={table.toggleSort}>Type</SortableTh>
+                {items.some((i) => i.language !== undefined) && <SortableTh sortKey="language" sort={table.sort} onSort={table.toggleSort}>Language</SortableTh>}
+                {items.some((i) => i.order !== undefined) && <SortableTh sortKey="payment" sort={table.sort} onSort={table.toggleSort}>Payment</SortableTh>}
+                <SortableTh sortKey="status" sort={table.sort} onSort={table.toggleSort}>Status</SortableTh>
+                <SortableTh sortKey="progress" sort={table.sort} onSort={table.toggleSort}>Stage & Progress</SortableTh>
+                <SortableTh sortKey="duration" sort={table.sort} onSort={table.toggleSort}>Duration</SortableTh>
+                <SortableTh sortKey="requested" sort={table.sort} onSort={table.toggleSort}>Requested At</SortableTh>
                 <th>Actions</th>
               </tr>
             </thead>
@@ -340,7 +364,7 @@ export default function ReportsPage() {
                   </tr>
                 ))
               ) : items.length > 0 ? (
-                items.map((r) => (
+                table.rows.map((r) => (
                   <tr key={r.id} style={{ backgroundColor: r.status === 'FAILED' ? '#FEF2F2' : r.isStuck ? '#FFFBEB' : undefined }}>
                     <td style={{ fontSize: '0.8rem', fontFamily: 'monospace', fontWeight: 600 }}>
                       {r.id.slice(0, 8)}...

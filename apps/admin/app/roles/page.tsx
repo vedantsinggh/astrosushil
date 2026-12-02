@@ -18,6 +18,7 @@ import {
   labelStyle,
   smallButton,
 } from '../../components/catalogue/ui';
+import { SortableTh, toDate, useTableControls } from '../../components/table/useTableControls';
 
 /** Why the server would refuse to delete this role, or null when a delete can be attempted. */
 function deleteBlocker(role: AdminRole, ownRoleId: string | null): string | null {
@@ -44,6 +45,17 @@ function RolesScreen() {
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState<RoleStatus | ''>('');
   const [ownRoleId, setOwnRoleId] = useState<string | null>(null);
+  // Header sorting over the loaded page; the search box stays server-side.
+  const table = useTableControls(items, {
+    columns: {
+      role: (r) => r.name,
+      type: (r) => (r.isSuperAdmin ? 'Super Admin' : r.isSystem ? 'System' : 'Custom'),
+      permissions: (r) => (r.isSuperAdmin ? Number.MAX_SAFE_INTEGER : r.permissionCount),
+      staff: (r) => r.staffCount ?? 0,
+      status: (r) => r.status,
+      created: (r) => toDate(r.createdAt),
+    },
+  });
 
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -166,12 +178,12 @@ function RolesScreen() {
           <table className="admin-table">
             <thead>
               <tr>
-                <th>Role</th>
-                <th>Type</th>
-                <th>Permissions</th>
-                <th>Staff</th>
-                <th>Status</th>
-                <th>Created</th>
+                <SortableTh sortKey="role" sort={table.sort} onSort={table.toggleSort}>Role</SortableTh>
+                <SortableTh sortKey="type" sort={table.sort} onSort={table.toggleSort}>Type</SortableTh>
+                <SortableTh sortKey="permissions" sort={table.sort} onSort={table.toggleSort}>Permissions</SortableTh>
+                <SortableTh sortKey="staff" sort={table.sort} onSort={table.toggleSort}>Staff</SortableTh>
+                <SortableTh sortKey="status" sort={table.sort} onSort={table.toggleSort}>Status</SortableTh>
+                <SortableTh sortKey="created" sort={table.sort} onSort={table.toggleSort}>Created</SortableTh>
                 <th>Actions</th>
               </tr>
             </thead>
@@ -179,7 +191,7 @@ function RolesScreen() {
               {isLoading ? (
                 <SkeletonRows columns={columns} rows={3} />
               ) : items.length > 0 ? (
-                items.map((role) => {
+                table.rows.map((role) => {
                   const isOwn = Boolean(ownRoleId && role.id === ownRoleId);
                   const cannotDelete = deleteBlocker(role, ownRoleId);
                   const cannotToggle = statusBlocker(role, ownRoleId);

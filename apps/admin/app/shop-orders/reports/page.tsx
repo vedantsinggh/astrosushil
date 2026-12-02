@@ -6,6 +6,7 @@ import { errorMessage, getShopOrderReports, ShopOrderReports } from '../../../li
 import { formatDateTime, formatDay, formatMinor, formatPaise, shortId, titleCase } from '../../../components/sales/format';
 import { StatusPill } from '../../../components/sales/badges';
 import { EmptyRow, ErrorBanner, PageHeader, RequirePermission, SectionTitle, smallButton, StatCard } from '../../../components/sales/ui';
+import { SortableTh, toDate, useTableControls } from '../../../components/table/useTableControls';
 
 function monthLabel(key: string): string {
   const [year, month] = key.split('-').map(Number);
@@ -79,6 +80,15 @@ function OrderReportsScreen() {
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [view, setView] = useState<'weekly' | 'monthly'>('weekly');
+  const recentTable = useTableControls(data?.recentOrders, {
+    columns: {
+      order: (o) => o.id,
+      customer: (o) => o.shippingAddress?.fullName || o.user?.fullName || o.user?.email,
+      amount: (o) => o.totalAmount,
+      status: (o) => o.orderStatus,
+      date: (o) => toDate(o.createdAt),
+    },
+  });
 
   const load = useCallback(async () => {
     setIsLoading(true);
@@ -184,16 +194,16 @@ function OrderReportsScreen() {
               <table className="admin-table">
                 <thead>
                   <tr>
-                    <th>Order</th>
-                    <th>Customer</th>
-                    <th>Amount</th>
-                    <th>Status</th>
-                    <th>Date</th>
+                    <SortableTh sortKey="order" sort={recentTable.sort} onSort={recentTable.toggleSort}>Order</SortableTh>
+                    <SortableTh sortKey="customer" sort={recentTable.sort} onSort={recentTable.toggleSort}>Customer</SortableTh>
+                    <SortableTh sortKey="amount" sort={recentTable.sort} onSort={recentTable.toggleSort}>Amount</SortableTh>
+                    <SortableTh sortKey="status" sort={recentTable.sort} onSort={recentTable.toggleSort}>Status</SortableTh>
+                    <SortableTh sortKey="date" sort={recentTable.sort} onSort={recentTable.toggleSort}>Date</SortableTh>
                   </tr>
                 </thead>
                 <tbody>
-                  {data.recentOrders.length > 0 ? (
-                    data.recentOrders.map((order) => (
+                  {recentTable.rows.length > 0 ? (
+                    recentTable.rows.map((order) => (
                       <tr key={order.id}>
                         <td>
                           <Link href={`/shop-orders/${order.id}`} style={{ fontFamily: 'monospace', fontSize: '0.8rem', fontWeight: 600 }}>

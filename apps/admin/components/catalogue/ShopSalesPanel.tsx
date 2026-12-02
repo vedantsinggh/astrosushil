@@ -7,6 +7,7 @@ import { apiErrorMessage } from '../../lib/api/uploads';
 import { ShopOrdersSummary, fetchShopOrdersSummary, formatPaise } from '../../lib/api/catalogue';
 import { StatusBadge } from '../StatusBadge';
 import { formatDateTime } from './ui';
+import { SortableTh, toDate, useTableControls } from '../table/useTableControls';
 
 function monthLabel(key: string): string {
   const [year, month] = key.split('-').map(Number);
@@ -42,6 +43,18 @@ export function ShopSalesPanel() {
   const [summary, setSummary] = useState<ShopOrdersSummary | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(allowed);
+  const monthsTable = useTableControls(summary?.monthlyRevenue, {
+    columns: { month: (m) => m.month, orders: (m) => m.orders, revenue: (m) => m.revenue },
+  });
+  const recentTable = useTableControls(summary?.recentOrders, {
+    columns: {
+      customer: (o) => o.user?.fullName || o.user?.email || o.user?.phoneNumber,
+      items: (o) => o.items.reduce((sum, item) => sum + item.quantity, 0),
+      total: (o) => o.totalAmount,
+      status: (o) => o.orderStatus || o.payment.status,
+      placed: (o) => toDate(o.createdAt),
+    },
+  });
 
   useEffect(() => {
     if (!allowed) return;
@@ -118,13 +131,13 @@ export function ShopSalesPanel() {
               <table className="admin-table">
                 <thead>
                   <tr>
-                    <th>Month</th>
-                    <th>Paid Orders</th>
-                    <th>Revenue</th>
+                    <SortableTh sortKey="month" sort={monthsTable.sort} onSort={monthsTable.toggleSort}>Month</SortableTh>
+                    <SortableTh sortKey="orders" sort={monthsTable.sort} onSort={monthsTable.toggleSort}>Paid Orders</SortableTh>
+                    <SortableTh sortKey="revenue" sort={monthsTable.sort} onSort={monthsTable.toggleSort}>Revenue</SortableTh>
                   </tr>
                 </thead>
                 <tbody>
-                  {months.map((m) => (
+                  {monthsTable.rows.map((m) => (
                     <tr key={m.month}>
                       <td>{monthLabel(m.month)}</td>
                       <td>{m.orders}</td>
@@ -149,16 +162,16 @@ export function ShopSalesPanel() {
               <table className="admin-table">
                 <thead>
                   <tr>
-                    <th>Customer</th>
-                    <th>Items</th>
-                    <th>Total</th>
-                    <th>Status</th>
-                    <th>Placed</th>
+                    <SortableTh sortKey="customer" sort={recentTable.sort} onSort={recentTable.toggleSort}>Customer</SortableTh>
+                    <SortableTh sortKey="items" sort={recentTable.sort} onSort={recentTable.toggleSort}>Items</SortableTh>
+                    <SortableTh sortKey="total" sort={recentTable.sort} onSort={recentTable.toggleSort}>Total</SortableTh>
+                    <SortableTh sortKey="status" sort={recentTable.sort} onSort={recentTable.toggleSort}>Status</SortableTh>
+                    <SortableTh sortKey="placed" sort={recentTable.sort} onSort={recentTable.toggleSort}>Placed</SortableTh>
                   </tr>
                 </thead>
                 <tbody>
-                  {summary.recentOrders.length > 0 ? (
-                    summary.recentOrders.map((order) => (
+                  {recentTable.rows.length > 0 ? (
+                    recentTable.rows.map((order) => (
                       <tr key={order.id}>
                         <td style={{ fontSize: '0.8rem' }}>{order.user?.fullName || order.user?.email || order.user?.phoneNumber || '—'}</td>
                         <td style={{ fontSize: '0.8rem' }}>{order.items.map((item) => `${item.name} × ${item.quantity}`).join(', ') || '—'}</td>

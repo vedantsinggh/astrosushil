@@ -4,6 +4,7 @@ import React, { useState, useEffect } from 'react';
 import Link from 'next/link';
 import { apiFetch } from '../../lib/api-client';
 import { StatusBadge } from '../../components/StatusBadge';
+import { SortableTh, toDate, useTableControls } from '../../components/table/useTableControls';
 
 interface SubscriptionItem {
   id: string;
@@ -41,6 +42,17 @@ export default function SubscriptionsPage() {
   const [pagination, setPagination] = useState({ page: 1, pageSize: 25, total: 0, totalPages: 1 });
 
   const [search, setSearch] = useState('');
+  // Header sorting over the loaded page; the search box stays server-side.
+  const table = useTableControls(items, {
+    columns: {
+      user: (s) => s.user?.fullName || s.user?.email,
+      plan: (s) => s.plan,
+      status: (s) => s.status,
+      started: (s) => toDate(s.startedAt),
+      expires: (s) => toDate(s.expiresAt),
+      amount: (s) => s.amount,
+    },
+  });
   const [statusFilter, setStatusFilter] = useState('ALL');
   const [planFilter, setPlanFilter] = useState('');
   const [pageSizeSelect, setPageSizeSelect] = useState(25);
@@ -157,12 +169,12 @@ export default function SubscriptionsPage() {
           <table className="admin-table">
             <thead>
               <tr>
-                <th>User / Email</th>
-                <th>Plan Name</th>
-                <th>Status</th>
-                <th>Started</th>
-                <th>Expires</th>
-                <th>Amount</th>
+                <SortableTh sortKey="user" sort={table.sort} onSort={table.toggleSort}>User / Email</SortableTh>
+                <SortableTh sortKey="plan" sort={table.sort} onSort={table.toggleSort}>Plan Name</SortableTh>
+                <SortableTh sortKey="status" sort={table.sort} onSort={table.toggleSort}>Status</SortableTh>
+                <SortableTh sortKey="started" sort={table.sort} onSort={table.toggleSort}>Started</SortableTh>
+                <SortableTh sortKey="expires" sort={table.sort} onSort={table.toggleSort}>Expires</SortableTh>
+                <SortableTh sortKey="amount" sort={table.sort} onSort={table.toggleSort}>Amount</SortableTh>
                 <th>Actions</th>
               </tr>
             </thead>
@@ -176,7 +188,7 @@ export default function SubscriptionsPage() {
                   </tr>
                 ))
               ) : items.length > 0 ? (
-                items.map((sub) => (
+                table.rows.map((sub) => (
                   <tr key={sub.id}>
                     <td>
                       <div style={{ fontWeight: 600, fontSize: '0.85rem' }}>{sub.user?.fullName || 'Nameless User'}</div>

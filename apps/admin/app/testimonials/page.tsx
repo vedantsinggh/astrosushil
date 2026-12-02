@@ -36,6 +36,7 @@ import {
   smallButton,
   useNotice,
 } from '../../components/content/ui';
+import { SortableTh, TableSearch, toDate, useTableControls } from '../../components/table/useTableControls';
 
 const PAGE_SIZE = 25;
 
@@ -314,6 +315,19 @@ function TestimonialsScreen() {
 
   const [isLoading, setIsLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
+  // Client-side sort/search over the loaded page only (filters above stay server-side).
+  const table = useTableControls(items, {
+    columns: {
+      name: (t) => t.name,
+      rating: (t) => t.rating,
+      message: (t) => t.message,
+      type: (t) => t.type,
+      pageOrder: (t) => `${t.page} ${t.order}`,
+      status: (t) => (t.isActive ? 1 : 0),
+      date: (t) => toDate(t.createdAt),
+    },
+    searchText: (t) => `${t.name} ${t.designation ?? ''} ${t.serviceName ?? ''} ${t.message} ${t.type} ${t.page}`,
+  });
   const { notice, showSuccess, showError, clear } = useNotice();
 
   const [editing, setEditing] = useState<Testimonial | 'new' | null>(null);
@@ -483,28 +497,29 @@ function TestimonialsScreen() {
       </div>
 
       <div className="card">
+        <TableSearch value={table.query} onChange={table.setQuery} placeholder="Filter this page by name, service or message..." resultCount={table.rows.length} totalCount={items.length} />
         <div className="table-container">
           <table className="admin-table">
             <thead>
               <tr>
                 <th>Photo</th>
-                <th>Name</th>
-                <th>Rating</th>
-                <th>Message</th>
-                <th>Type</th>
-                <th>Page / Order</th>
-                <th>Status</th>
-                <th>Date</th>
+                <SortableTh sortKey="name" sort={table.sort} onSort={table.toggleSort}>Name</SortableTh>
+                <SortableTh sortKey="rating" sort={table.sort} onSort={table.toggleSort}>Rating</SortableTh>
+                <SortableTh sortKey="message" sort={table.sort} onSort={table.toggleSort}>Message</SortableTh>
+                <SortableTh sortKey="type" sort={table.sort} onSort={table.toggleSort}>Type</SortableTh>
+                <SortableTh sortKey="pageOrder" sort={table.sort} onSort={table.toggleSort}>Page / Order</SortableTh>
+                <SortableTh sortKey="status" sort={table.sort} onSort={table.toggleSort}>Status</SortableTh>
+                <SortableTh sortKey="date" sort={table.sort} onSort={table.toggleSort}>Date</SortableTh>
                 <th>Actions</th>
               </tr>
             </thead>
             <tbody>
               {isLoading ? (
                 <SkeletonRows columns={columns} />
-              ) : items.length === 0 ? (
+              ) : table.rows.length === 0 ? (
                 <EmptyRow columns={columns}>{loadError ? 'Testimonials could not be loaded.' : 'No testimonials match these filters.'}</EmptyRow>
               ) : (
-                items.map((item) => (
+                table.rows.map((item) => (
                   <tr key={item.id}>
                     <td>
                       <Thumb url={item.image?.url} alt={item.name} size={40} />

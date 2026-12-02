@@ -28,6 +28,7 @@ import {
   SuccessBanner,
   tinyButton,
 } from '../../../components/sales/ui';
+import { SortableTh, TableSearch, toDate, useTableControls } from '../../../components/table/useTableControls';
 
 function PaymentConflictsScreen() {
   const { hasPermission } = useAuth();
@@ -38,6 +39,18 @@ function PaymentConflictsScreen() {
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  const table = useTableControls(rows, {
+    columns: {
+      customer: (b) => b.customer?.fullName || b.customerName,
+      consultation: (b) => b.consultation.title,
+      requested: (b) => (b.date ? `${b.date} ${b.startTime ?? ''}` : null),
+      paid: (b) => b.amountPaise ?? b.order?.amount ?? null,
+      status: (b) => b.status,
+      bookedOn: (b) => toDate(b.createdAt),
+    },
+    searchText: (b) =>
+      `${b.customer?.fullName || b.customerName} ${b.customer?.email || b.customerEmail || ''} ${b.customer?.phoneNumber || b.customerPhone || ''} ${b.consultation.title} ${b.status}`,
+  });
 
   const [slotTarget, setSlotTarget] = useState<Booking | null>(null);
   const [slotDate, setSlotDate] = useState('');
@@ -163,24 +176,25 @@ function PaymentConflictsScreen() {
       <SuccessBanner message={notice} onClose={() => setNotice(null)} />
 
       <div className="card">
+        <TableSearch value={table.query} onChange={table.setQuery} placeholder="Search customer, phone, e-mail or consultation..." resultCount={table.rows.length} totalCount={rows.length} />
         <div className="table-container">
           <table className="admin-table">
             <thead>
               <tr>
-                <th>Customer</th>
-                <th>Consultation</th>
-                <th>Requested time</th>
-                <th>Paid</th>
-                <th>Booking status</th>
-                <th>Booked on</th>
+                <SortableTh sortKey="customer" sort={table.sort} onSort={table.toggleSort}>Customer</SortableTh>
+                <SortableTh sortKey="consultation" sort={table.sort} onSort={table.toggleSort}>Consultation</SortableTh>
+                <SortableTh sortKey="requested" sort={table.sort} onSort={table.toggleSort}>Requested time</SortableTh>
+                <SortableTh sortKey="paid" sort={table.sort} onSort={table.toggleSort}>Paid</SortableTh>
+                <SortableTh sortKey="status" sort={table.sort} onSort={table.toggleSort}>Booking status</SortableTh>
+                <SortableTh sortKey="bookedOn" sort={table.sort} onSort={table.toggleSort}>Booked on</SortableTh>
                 <th>Actions</th>
               </tr>
             </thead>
             <tbody>
               {isLoading ? (
                 <SkeletonRows columns={7} />
-              ) : rows.length > 0 ? (
-                rows.map((b) => (
+              ) : table.rows.length > 0 ? (
+                table.rows.map((b) => (
                   <tr key={b.id}>
                     <td>
                       <div style={{ fontWeight: 600, fontSize: '0.85rem' }}>{b.customer?.fullName || b.customerName}</div>
@@ -223,7 +237,7 @@ function PaymentConflictsScreen() {
                   </tr>
                 ))
               ) : (
-                <EmptyRow columns={7}>No payment conflicts. Every paid consultation holds its slot.</EmptyRow>
+                <EmptyRow columns={7}>{rows.length > 0 ? 'No payment conflicts match this search.' : 'No payment conflicts. Every paid consultation holds its slot.'}</EmptyRow>
               )}
             </tbody>
           </table>

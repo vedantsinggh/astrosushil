@@ -6,6 +6,7 @@ import { useAuth } from '../../lib/auth-context';
 import { apiErrorMessage } from '../../lib/api/uploads';
 import { formatPaise, listReportCatalog, ReportCatalogEntry, updateReportCatalogEntry } from '../../lib/api/catalogue';
 import { Breadcrumbs, EmptyRow, Notice, PageHeader, PermissionGate, SkeletonRows } from '../../components/catalogue/ui';
+import { SortableTh, TableSearch, useTableControls } from '../../components/table/useTableControls';
 
 const LANGUAGE_NAMES: Record<string, string> = { en: 'English', hi: 'Hindi' };
 
@@ -43,6 +44,20 @@ function ReportCatalogueScreen() {
     const list = filter === 'website' ? items.filter((item) => item.websiteProduct) : items;
     return [...list].sort((a, b) => Number(!!b.websiteProduct) - Number(!!a.websiteProduct) || a.effective.name.localeCompare(b.effective.name));
   }, [items, filter]);
+  // Header sorting/search over the shown list (default order above is kept when no column is sorted).
+  const table = useTableControls(shown, {
+    columns: {
+      report: (item) => item.effective.name,
+      type: (item) => item.reportType,
+      price: (item) => item.effective.salePricePaise,
+      gst: (item) => item.effective.gstPaise,
+      total: (item) => item.effective.priceWithGstPaise,
+      languages: (item) => item.languages.map((code) => LANGUAGE_NAMES[code] ?? code).join(', '),
+      status: (item) => (item.effective.isActive ? 1 : 0),
+    },
+    searchText: (item) =>
+      `${item.effective.name} ${item.effective.slug ?? ''} ${item.reportType ?? ''} ${item.catalogId} ${item.languages.map((code) => LANGUAGE_NAMES[code] ?? code).join(' ')}`,
+  });
 
   const toggleActive = async (item: ReportCatalogEntry) => {
     setBusyId(item.catalogId);
@@ -92,26 +107,27 @@ function ReportCatalogueScreen() {
         </Notice>
       )}
 
+      <TableSearch value={table.query} onChange={table.setQuery} placeholder="Search reports by name, slug, type or language..." resultCount={table.rows.length} totalCount={shown.length} />
       <div className="table-container">
         <table className="admin-table">
           <thead>
             <tr>
-              <th>Report</th>
-              <th>Generated as</th>
-              <th style={{ textAlign: 'right' }}>Price</th>
-              <th style={{ textAlign: 'right' }}>GST</th>
-              <th style={{ textAlign: 'right' }}>Customer pays</th>
-              <th>Languages</th>
-              <th>Status</th>
+              <SortableTh sortKey="report" sort={table.sort} onSort={table.toggleSort}>Report</SortableTh>
+              <SortableTh sortKey="type" sort={table.sort} onSort={table.toggleSort}>Generated as</SortableTh>
+              <SortableTh sortKey="price" sort={table.sort} onSort={table.toggleSort} style={{ textAlign: 'right' }}>Price</SortableTh>
+              <SortableTh sortKey="gst" sort={table.sort} onSort={table.toggleSort} style={{ textAlign: 'right' }}>GST</SortableTh>
+              <SortableTh sortKey="total" sort={table.sort} onSort={table.toggleSort} style={{ textAlign: 'right' }}>Customer pays</SortableTh>
+              <SortableTh sortKey="languages" sort={table.sort} onSort={table.toggleSort}>Languages</SortableTh>
+              <SortableTh sortKey="status" sort={table.sort} onSort={table.toggleSort}>Status</SortableTh>
             </tr>
           </thead>
           <tbody>
             {isLoading ? (
               <SkeletonRows columns={columns} />
-            ) : shown.length === 0 ? (
+            ) : table.rows.length === 0 ? (
               <EmptyRow columns={columns}>No reports.</EmptyRow>
             ) : (
-              shown.map((item) => (
+              table.rows.map((item) => (
                 <tr key={item.catalogId}>
                   <td>
                     <Link href={`/report-catalogue/${encodeURIComponent(item.catalogId)}`} style={{ fontWeight: 600 }}>

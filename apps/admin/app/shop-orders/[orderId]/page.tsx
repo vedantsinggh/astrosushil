@@ -15,6 +15,7 @@ import {
 } from '../../../lib/api/sales';
 import { formatDateTime, formatMinor, formatPaise, shortId, titleCase } from '../../../components/sales/format';
 import { StatusPill } from '../../../components/sales/badges';
+import { SortableTh, useTableControls } from '../../../components/table/useTableControls';
 import {
   ConfirmDialog,
   dangerButton,
@@ -88,6 +89,17 @@ function ShopOrderDetailScreen() {
   const [partialAmountInr, setPartialAmountInr] = useState('');
   const [refundBusy, setRefundBusy] = useState(false);
   const [refundError, setRefundError] = useState<string | null>(null);
+  const itemsTable = useTableControls(order?.items, {
+    columns: {
+      item: (i) => `${i.name} ${i.variantName ?? ''}`,
+      qty: (i) => i.quantity,
+      mrp: (i) => i.mrp,
+      price: (i) => i.price,
+      gst: (i) => i.taxAmount,
+      coupon: (i) => i.discount,
+      total: (i) => i.total,
+    },
+  });
 
   const load = useCallback(async () => {
     setIsLoading(true);
@@ -237,17 +249,17 @@ function ShopOrderDetailScreen() {
               <table className="admin-table">
                 <thead>
                   <tr>
-                    <th>Item</th>
-                    <th>Qty</th>
-                    <th>MRP</th>
-                    <th>Price</th>
-                    <th>GST</th>
-                    <th>Coupon share</th>
-                    <th>Line total</th>
+                    <SortableTh sortKey="item" sort={itemsTable.sort} onSort={itemsTable.toggleSort}>Item</SortableTh>
+                    <SortableTh sortKey="qty" sort={itemsTable.sort} onSort={itemsTable.toggleSort}>Qty</SortableTh>
+                    <SortableTh sortKey="mrp" sort={itemsTable.sort} onSort={itemsTable.toggleSort}>MRP</SortableTh>
+                    <SortableTh sortKey="price" sort={itemsTable.sort} onSort={itemsTable.toggleSort}>Price</SortableTh>
+                    <SortableTh sortKey="gst" sort={itemsTable.sort} onSort={itemsTable.toggleSort}>GST</SortableTh>
+                    <SortableTh sortKey="coupon" sort={itemsTable.sort} onSort={itemsTable.toggleSort}>Coupon share</SortableTh>
+                    <SortableTh sortKey="total" sort={itemsTable.sort} onSort={itemsTable.toggleSort}>Line total</SortableTh>
                   </tr>
                 </thead>
                 <tbody>
-                  {order.items.map((item) => (
+                  {itemsTable.rows.map((item) => (
                     <tr key={item.id}>
                       <td>
                         <div style={{ display: 'flex', gap: '0.6rem', alignItems: 'center' }}>
