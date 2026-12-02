@@ -254,7 +254,8 @@ export default function MyProfile() {
           type="email"
           value={form.email}
           onChange={setField("email")}
-          // readOnly
+          // Only the name is saved by this form; e-mail is linked separately (OTP).
+          readOnly
         />
         <div className="relative">
           <label

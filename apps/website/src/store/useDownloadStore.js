@@ -2,7 +2,7 @@
 
 import { create } from "zustand";
 import axios from "axios";
-import { showError } from "../utils/toast";
+import { showError, extractErrorMessage } from "../utils/toast";
 
 import { API_BASE_URL as BASE_URL } from "../config/api";
 
@@ -30,7 +30,7 @@ export const useDownloadStore = create((set) => ({
         success: true,
       };
     } catch (err) {
-      const msg = err?.response?.data?.message || "Failed to fetch downloads";
+      const msg = extractErrorMessage(err, "Failed to fetch downloads");
 
       set({
         error: msg,
@@ -47,14 +47,22 @@ export const useDownloadStore = create((set) => ({
     }
   },
 
-  getSignedDownloadUrl: async (downloadId) => {
+  // `assetIndex` picks one file of a bundle; without it the purchase's own file is sent.
+  getSignedDownloadUrl: async (downloadId, assetIndex) => {
     try {
       const res = await axios.get(`${BASE_URL}/account/downloads/${downloadId}`, {
         withCredentials: true,
+        params: Number.isInteger(assetIndex) ? { assetIndex } : undefined,
       });
-      const url = res.data?.data?.url || res.data?.data?.file || res.data?.url;
+      const data = res.data?.data;
+      const url = data?.downloadUrl || data?.url || data?.file || res.data?.url;
       if (url) {
-        window.open(url, "_blank", "noopener,noreferrer");
+        // The link arrives after an await, so a browser may block the new tab: open it here then.
+        // ("noopener" would make window.open return null even when it opens, so cut the opener
+        // link by hand.)
+        const opened = window.open(url, "_blank");
+        if (opened) opened.opener = null;
+        else window.location.assign(url);
       }
       return { success: true, url };
     } catch (err) {

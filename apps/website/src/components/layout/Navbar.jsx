@@ -16,9 +16,11 @@ import { useCurrencyStore } from "../../store/useCurrencyStore";
 import { useSettingStore } from "../../store/usSettingStore";
 import { CartDropdown } from "../../pages/Cart/CartDropdown";
 
+// Hidden until the settings arrive: the strip is managed in the admin (Settings > Top bar), and a
+// hardcoded fallback kept announcing an event long after it was over.
 const DEFAULT_TOP_BAR = {
-  enabled: true,
-  text: "✨ Astro Sushil in Mumbai | 25th, 26th & 27th September 2026 ✨",
+  enabled: false,
+  text: "",
   bgColor: "#ffffff",
   textColor: "#ef4444",
   linkEnabled: false,
@@ -28,8 +30,6 @@ const DEFAULT_TOP_BAR = {
 const TopBar = () => {
   const settings = useSettingStore((s) => s.settings);
 
-  // Before settings load, fall back to the previous hardcoded strip so
-  // there's no flash of nothing on first paint.
   const topBar = { ...DEFAULT_TOP_BAR, ...settings?.topBar };
 
   if (!topBar.enabled || !topBar.text) return null;
@@ -210,6 +210,13 @@ const NAV_LINKS = [
   { label: "Blogs", href: "/blog/" },
 ];
 
+// "/about-us" and "/about-us/" are the same page.
+const samePath = (a, b) => a.replace(/\/+$/, "") === b.replace(/\/+$/, "");
+
+// The API's user has `fullName`; show its first word on the account button.
+const firstNameOf = (user) =>
+  user?.firstName || String(user?.fullName || "").trim().split(/\s+/)[0] || "";
+
 function useCartCount() {
   const cart = useCartStore((s) => s.cart);
   const items = cart?.items ?? (Array.isArray(cart) ? cart : []);
@@ -381,10 +388,10 @@ const Navbar = () => {
                 key={label}
                 to={href}
                 onClick={() => handleNavClick(label)}
-                aria-current={location.pathname === href ? "page" : undefined}
+                aria-current={samePath(location.pathname, href) ? "page" : undefined}
                 className={`relative text-[15px] xl:text-[18px] leading-[100%] tracking-wide transition-colors duration-200 pb-0.5 hover:text-gold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gold
                 ${
-                  location.pathname === href
+                  samePath(location.pathname, href)
                     ? "text-[#F4C542] border-b border-[#F4C542]"
                     : "text-white/90"
                 }`}
@@ -438,7 +445,7 @@ const Navbar = () => {
                     <User size={16} className="text-white" />
                   )}
                   <span className="text-[13px] font-medium text-white max-w-20 truncate">
-                    {user?.firstName || "Account"}
+                    {firstNameOf(user) || "Account"}
                   </span>
                 </button>
                 <Suspense fallback={null}>
@@ -536,10 +543,10 @@ const Navbar = () => {
               key={label}
               to={href}
               onClick={() => handleNavClick(label)}
-              aria-current={location.pathname === href ? "page" : undefined}
+              aria-current={samePath(location.pathname, href) ? "page" : undefined}
               className={`flex items-center px-6 py-3.5 text-[16px] border-b border-white/5 transition-colors duration-150 focus-visible:outline-none focus-visible:bg-white/10
                 ${
-                  location.pathname === href
+                  samePath(location.pathname, href)
                     ? "text-gold bg-gold/10 font-medium"
                     : "text-white/85 hover:text-gold hover:bg-white/5"
                 }`}
@@ -583,7 +590,7 @@ const Navbar = () => {
                   <User size={16} className="text-gold" />
                 )}
                 <span className="text-[13px] font-medium text-white max-w-20 truncate">
-                  {user?.firstName || "Account"}
+                  {firstNameOf(user) || "Account"}
                 </span>
               </button>
               <Suspense fallback={null}>

@@ -72,7 +72,7 @@ export default function BlogsList() {
         highlight="Blogs"
         subtitle="Learn astrology through practical articles, Kundli guides, horoscope insights, Vastu tips, numerology, and simple Vedic remedies. Every article is written to help you understand astrology in an easy and meaningful way."
         image="/Image/page-hero-bg.webp"
-        breadcrumbs={[{ label: "Blog", href: "/blogs" }]}
+        breadcrumbs={[{ label: "Blog", href: "/blog/" }]}
       />
 
       <main className="w-full bg-white">

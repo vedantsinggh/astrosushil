@@ -296,7 +296,7 @@ function PurchaseCard({ course }) {
               {course.currency === "INR" ? "₹" : "$"}
               {course.price?.toLocaleString("en-IN")}
             </span>
-            {course.originalPrice && course.originalPrice > course.price && (
+            {course.originalPrice > course.price && (
               <span className="text-black/35 text-base line-through font-body">
                 {course.currency === "INR" ? "₹" : "$"}
                 {course.originalPrice?.toLocaleString("en-IN")}
@@ -345,7 +345,7 @@ function PurchaseCard({ course }) {
         <p className="font-heading text-black/60 text-xs uppercase tracking-widest mb-1">
           This course includes
         </p>
-        {course.totalDurationMinutes && (
+        {course.totalDurationMinutes > 0 && (
           <StatPill
             icon={Clock}
             label={`${formatDuration(course.totalDurationMinutes)} of content`}
@@ -357,7 +357,7 @@ function PurchaseCard({ course }) {
         {course.level && (
           <StatPill icon={BarChart2} label={`Level: ${course.level}`} />
         )}
-        {course.rating && (
+        {course.rating > 0 && (
           <StatPill icon={Star} label={`Rating: ${course.rating} / 5`} />
         )}
         {course.category && (
@@ -494,7 +494,7 @@ export default function Coursedetails() {
                     <div className="w-px h-4 bg-black/15" aria-hidden="true" />
                   </>
                 )}
-                {course.totalDurationMinutes && (
+                {course.totalDurationMinutes > 0 && (
                   <StatPill
                     icon={Clock}
                     label={formatDuration(course.totalDurationMinutes)}

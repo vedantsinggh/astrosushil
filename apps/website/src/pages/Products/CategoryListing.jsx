@@ -244,7 +244,8 @@ export default function CategoryListing() {
     getProducts({ category: activeCategoryIds.join(","), type: productType, limit: 100 }).then((res) => {
       const ownIds = new Set(activeCategoryIds.map(String));
       const direct = (res?.data || []).filter((p) =>
-        ownIds.has(String(p.category?._id || p.category)),
+        // `categoryId` is the category row id; `category` is the product's legacy category code.
+        ownIds.has(String(p.categoryId ?? p.category?._id ?? p.category)),
       );
       setDirectProducts(direct);
     });

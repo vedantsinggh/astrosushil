@@ -17,7 +17,7 @@ import { useCartStore } from "../../store/useCartStore";
 import { useWishlistStore } from "../../store/useWishlistStore";
 import toast from "react-hot-toast";
 import { useCurrency } from "../../hooks/useCurrency";
-import { isVariantOutOfStock } from "../../utils/stock";
+import { isVariantOutOfStock, isProductOutOfStock } from "../../utils/stock";
 
 export default function ProductCard2({
   user,
@@ -105,7 +105,7 @@ export default function ProductCard2({
         ? selectedVariant
           ? isVariantOutOfStock(selectedVariant)
           : false
-        : stock <= 0;
+        : isProductOutOfStock({ stock });
 
   const handleAddToCart = async () => {
     if (isOutOfStock) return;
@@ -294,7 +294,8 @@ export default function ProductCard2({
                 <div className="flex flex-wrap gap-1.5">
                   {groupVariants.map((v) => {
                     const isSelected = selectedVariant?._id === v._id;
-                    const outOfStock = isVariantOutOfStock(v);
+                    // Only physical products track stock (digital variants carry 0).
+                    const outOfStock = type === "physical" && isVariantOutOfStock(v);
                     return (
                       <button
                         key={v._id}

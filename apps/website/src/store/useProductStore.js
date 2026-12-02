@@ -1,6 +1,6 @@
 import { create } from "zustand";
 import axios from "axios";
-import { showError } from "../utils/toast";
+import { showError, extractErrorMessage } from "../utils/toast";
 
 import { API_BASE_URL as BASE_URL } from "../config/api";
 
@@ -14,11 +14,18 @@ const PRODUCT_URL = `${BASE_URL}/products`;
 // ago. Only the most recently *issued* call is allowed to write state.
 let latestProductsRequestId = 0;
 
+// GET /products caps `limit` at 50 per request.
+const API_MAX_LIMIT = 50;
+// Safety stop for "fetch every page" (50 x 40 = 2000 products).
+const MAX_PAGES = 40;
+
 const normalizeVariant = (v) => {
   if (!v || typeof v !== "object") return v;
   return {
     ...v,
-    _id: v._id ?? v.id,
+    // `variantId` is the variant's row id: the id the cart stores on its lines, so cart lookups
+    // (increment/decrement) match. `id` is the variant code, which the API also accepts.
+    _id: v._id ?? v.variantId ?? v.id,
     mrp: v.mrp != null ? v.mrp / 100 : 0,
     price: v.price != null ? v.price / 100 : 0,
     priceWithGst:
@@ -66,21 +73,48 @@ export const useProductStore = create((set) => ({
     try {
       set({ loading: true, error: null });
 
-      const res = await axios.get(PRODUCT_URL, {
-        params,
-        withCredentials: true,
-      });
+      const fetchPage = (pageParams) =>
+        axios.get(PRODUCT_URL, { params: pageParams, withCredentials: true });
+      const extract = (res) => {
+        const raw = res.data?.data;
+        return Array.isArray(raw) ? raw : (raw?.products || raw?.items || []);
+      };
+
+      // The API returns at most API_MAX_LIMIT products per request. A caller asking for more
+      // ("all products") gets every page, fetched one after another.
+      const wantsMore = Number(params.limit) > API_MAX_LIMIT;
+      const firstParams = wantsMore ? { ...params, limit: API_MAX_LIMIT, page: 1 } : params;
+      const res = await fetchPage(firstParams);
 
       const meta = res.data?.meta || {};
       const raw = res.data?.data;
-      const list = (Array.isArray(raw) ? raw : (raw?.products || raw?.items || [])).map(normalizeProduct);
+      const pagination = raw?.pagination || {};
+      let rawList = extract(res);
+
+      if (wantsMore) {
+        const wanted = Math.min(Number(params.limit), pagination.total ?? Number(params.limit));
+        let nextPage = 2;
+        while (
+          pagination.hasMore &&
+          rawList.length < wanted &&
+          nextPage <= MAX_PAGES &&
+          requestId === latestProductsRequestId
+        ) {
+          const more = extract(await fetchPage({ ...firstParams, page: nextPage }));
+          if (more.length === 0) break;
+          rawList = rawList.concat(more);
+          nextPage += 1;
+        }
+      }
+
+      const list = rawList.map(normalizeProduct);
 
       if (requestId === latestProductsRequestId) {
         set({
           products: list,
-          total: raw?.total ?? meta.total ?? list.length,
-          page: raw?.page ?? meta.page ?? 1,
-          limit: raw?.limit ?? meta.limit ?? params.limit ?? 10,
+          total: pagination.total ?? raw?.total ?? meta.total ?? list.length,
+          page: wantsMore ? 1 : (pagination.page ?? raw?.page ?? meta.page ?? 1),
+          limit: wantsMore ? list.length : (pagination.limit ?? raw?.limit ?? meta.limit ?? params.limit ?? 10),
           facets: meta.facets ?? null,
         });
       }
@@ -98,8 +132,7 @@ export const useProductStore = create((set) => ({
       showError(err);
 
       const message =
-        err.response?.data?.message ||
-        "Failed to fetch products";
+        extractErrorMessage(err, "Failed to fetch products");
 
       set({ error: message, products: [], total: 0, facets: null });
 
@@ -136,8 +169,7 @@ export const useProductStore = create((set) => ({
       showError(err);
 
       const message =
-        err.response?.data?.message ||
-        "Failed to fetch product";
+        extractErrorMessage(err, "Failed to fetch product");
 
       set({ error: message });
 
@@ -172,8 +204,7 @@ export const useProductStore = create((set) => ({
       showError(err);
 
       const message =
-        err.response?.data?.message ||
-        "Failed to fetch product";
+        extractErrorMessage(err, "Failed to fetch product");
 
       set({ error: message });
 

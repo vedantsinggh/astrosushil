@@ -217,16 +217,16 @@ export default function Shop() {
                         badge={getBadge(product)}
                         title={product.name}
                         shortDescription={product.shortDescription}
-                        originalPrice={fmt(mrp)}
-                        salePrice={fmt(sale)}
+                        originalPrice={mrp}
+                        salePrice={sale}
                         gstType={product.gst?.type}
-                         usdPrice={usd}
-                          mrpUsdPrice={mrpUsd}
                         type={product.type}
                         rating={product.rating}
                         reviewsCount={product.reviewsCount}
                         hasVariants={product.hasVariants}
                         variants={product.variants ?? []}
+                        stock={product.stock}
+                        sku={product.sku}
                         onBook={() => navigate(`/product/${product.slug}`)}
                       />
                     </motion.div>

@@ -66,13 +66,13 @@ export default function CourseCard({
   originalPrice = 0,
   salePrice = 0,
   link,
+  isFree = false,
 }) {
   const { convert } = useCurrency();
-  console.log({
-    salePrice,
-    originalPrice,
-    convertedSale: convert(salePrice),
-  });
+  // No link: window.open(undefined) would open an empty tab.
+  const openLink = () => {
+    if (link) window.open(link, "_blank", "noopener,noreferrer");
+  };
   return (
     <div className="group flex flex-col overflow-hidden rounded-2xl border border-[#F4EEFF33] bg-white shadow-md transition-shadow duration-300 w-full  h-full">
       <div className="relative overflow-hidden aspect-video w-full bg-gray-100">
@@ -93,7 +93,7 @@ export default function CourseCard({
         <StarRating rating={rating} />
 
         <div
-          onClick={() => window.open(link, "_blank", "noopener,noreferrer")}
+          onClick={openLink}
           className="text-primary font-semibold text-base leading-snug line-clamp-2 cursor-pointer"
         >
           {title}
@@ -105,14 +105,18 @@ export default function CourseCard({
           </p>
         )}
 
-        {duration && (
+        {Number(duration) > 0 && (
           <div className="flex items-center gap-1.5 text-sm text-gray-500">
             <Clock size={16} />
             <span>Duration : {duration} minutes</span>
           </div>
         )}
 
-        {(originalPrice || salePrice) && (
+        {isFree && !(Number(salePrice) > 0) ? (
+          <div className="flex items-baseline gap-3 mt-auto pt-1">
+            <span className="text-black font-semibold text-base">Free</span>
+          </div>
+        ) : (Number(originalPrice) > 0 || Number(salePrice) > 0) && (
           <div className="flex items-baseline gap-3 mt-auto pt-1">
             {Number(originalPrice) > 0 && (
               <span className="text-gray-400 text-sm line-through">
@@ -134,7 +138,7 @@ export default function CourseCard({
       </div>
 
       <button
-        onClick={() => window.open(link, "_blank", "noopener,noreferrer")}
+        onClick={openLink}
         className="group w-1/2 cursor-pointer mt-2 flex items-center justify-between gap-2 rounded-r-full bg-primary pl-5 pr-2 py-2 text-sm font-semibold text-white tracking-wide active:scale-[0.98] transition-colors duration-700"
       >
         <span>Book Now</span>

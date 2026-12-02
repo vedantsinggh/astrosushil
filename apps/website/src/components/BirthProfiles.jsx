@@ -183,11 +183,15 @@ export function BirthProfilesSection({ savedBirthDetails, accountName }) {
     if (!res.success) toast.error(res.error);
   };
 
+  // Older website accounts stored gender capitalised ("Male") and the date sometimes as a full
+  // ISO timestamp; the birth-profile API accepts only male/female/other and YYYY-MM-DD.
+  const savedGender = String(savedBirthDetails?.gender || "").toLowerCase();
+  const savedDob = String(savedBirthDetails?.dob || "").slice(0, 10);
   const fromSaved = () =>
     setEditing({
       name: accountName || "",
-      gender: savedBirthDetails?.gender || "",
-      dateOfBirth: /^\d{4}-\d{2}-\d{2}$/.test(savedBirthDetails?.dob || "") ? savedBirthDetails.dob : "",
+      gender: ["male", "female", "other"].includes(savedGender) ? savedGender : "",
+      dateOfBirth: /^\d{4}-\d{2}-\d{2}$/.test(savedDob) ? savedDob : "",
       timeOfBirth: savedBirthDetails?.birthTime || "",
       placeName: savedBirthDetails?.birthPlace || "",
       isSelf: true,

@@ -115,7 +115,8 @@ export function ConsultationCard({
 export default function ConsultationSection() {
   const { convert } = useCurrency();
   const navigate = useNavigate();
-  const { consultations, loading, getConsultations } = useConsultationStore();
+  const { consultations, getConsultations } = useConsultationStore();
+  const loading = useConsultationStore((s) => s.consultationsLoading);
   const [SC, setSC] = useState(null);
 
   useEffect(() => {

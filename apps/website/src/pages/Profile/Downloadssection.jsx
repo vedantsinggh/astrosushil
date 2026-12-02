@@ -12,13 +12,16 @@ const ITEMS_PER_PAGE = 8;
 
 function DownloadCard({ item, index }) {
   const { getSignedDownloadUrl } = useDownloadStore();
+  // false, or the key of the file being fetched ("main" or a bundle file's index).
   const [downloading, setDownloading] = useState(false);
+  const isActive = !item.status || item.status === "ACTIVE";
+  const bundleAssets = item.hasBundleAssets && Array.isArray(item.bundleAssets) ? item.bundleAssets : [];
 
-  const handleDownload = async () => {
+  const handleDownload = async (assetIndex) => {
     const id = item.id ?? item._id;
     if (!id) return;
-    setDownloading(true);
-    await getSignedDownloadUrl(id);
+    setDownloading(assetIndex ?? "main");
+    await getSignedDownloadUrl(id, assetIndex);
     setDownloading(false);
   };
 
@@ -54,21 +57,40 @@ function DownloadCard({ item, index }) {
           </p>
 
           <p className="text-xs font-body text-black/40 mt-0.5">
-            Digital Product
+            {item.variantName ? `Digital Product · ${item.variantName}` : "Digital Product"}
           </p>
+          {!isActive && (
+            <p className="text-xs font-body text-red-500 mt-0.5">
+              Access {String(item.status).toLowerCase()}
+            </p>
+          )}
         </div>
 
         <motion.button
           type="button"
-          onClick={handleDownload}
-          disabled={downloading}
+          onClick={() => handleDownload()}
+          disabled={downloading !== false || !isActive}
           whileHover={{ scale: 1.02 }}
           whileTap={{ scale: 0.97 }}
           className="mt-auto flex items-center justify-center gap-2 w-full py-2.5 bg-primary text-white text-sm font-body font-semibold rounded-xl hover:bg-primary/90 transition-colors disabled:opacity-60 cursor-pointer"
         >
           <Download className="w-4 h-4" />
-          {downloading ? "Preparing..." : "Download"}
+          {downloading === "main" ? "Preparing..." : "Download"}
         </motion.button>
+
+        {/* A bundle's other files, one link each. */}
+        {isActive && bundleAssets.map((asset, idx) => (
+          <button
+            key={idx}
+            type="button"
+            onClick={() => handleDownload(idx)}
+            disabled={downloading !== false}
+            className="flex items-center justify-center gap-2 w-full py-2 border border-primary/30 text-primary text-xs font-body font-semibold rounded-xl hover:bg-primary/5 transition-colors disabled:opacity-60 cursor-pointer"
+          >
+            <Download className="w-3.5 h-3.5" />
+            {downloading === idx ? "Preparing..." : asset?.name || `File ${idx + 1}`}
+          </button>
+        ))}
       </div>
     </motion.div>
   );
@@ -80,6 +102,7 @@ export default function DownloadsSection() {
   const {
     downloads,
     loading,
+    error,
     getDownloads,
   } = useDownloadStore();
 
@@ -113,7 +136,18 @@ export default function DownloadsSection() {
 
   return (
     <section className="min-h-screen">
-      {paginated.length === 0 ? (
+      {error ? (
+        <div className="flex flex-col items-center justify-center text-center py-20 gap-3">
+          <p className="text-sm font-body text-red-500">{error}</p>
+          <button
+            type="button"
+            onClick={() => getDownloads()}
+            className="text-xs font-body text-primary underline cursor-pointer"
+          >
+            Retry
+          </button>
+        </div>
+      ) : paginated.length === 0 ? (
         <div className="flex flex-col items-center justify-center text-center py-20">
           <div className="w-16 h-16 rounded-full bg-primary/10 flex items-center justify-center mb-4">
             <Download className="w-7 h-7 text-primary/40" />
@@ -132,18 +166,20 @@ export default function DownloadsSection() {
           <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-2 lg:grid-cols-3 gap-4 mb-8">
             {paginated.map((item, i) => (
               <DownloadCard
-                key={item._id || i}
+                key={item.id || item._id || i}
                 item={item}
                 index={i}
               />
             ))}
           </div>
 
-          <Pagination
-            current={page}
-            total={totalPages}
-            onChange={handlePageChange}
-          />
+          {totalPages > 1 && (
+            <Pagination
+              current={page}
+              total={totalPages}
+              onChange={handlePageChange}
+            />
+          )}
         </>
       )}
     </section>

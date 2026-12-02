@@ -28,6 +28,10 @@ import { useSettingStore } from "../../store/usSettingStore";
 import { paiseToRupees } from "../../utils/money";
 import { useCurrency } from "../../hooks/useCurrency";
 import { useSearchParams } from "react-router-dom";
+import { useAuthStore } from "../../store/useAuthStore";
+import { useWishlistStore } from "../../store/useWishlistStore";
+import LoginRequiredModal from "../../utils/LoginRequiredModal";
+import toast from "react-hot-toast";
 
 const fmt = (n, cur = "₹") => `${cur}${Number(n).toLocaleString("en-IN")}`;
 
@@ -269,8 +273,25 @@ export default function ProductDetailPage() {
   }, [p, searchParams]);
 
   const [qty, setQty] = useState(1);
-  const [wished, setWished] = useState(false);
   const [addedCart, setAddedCart] = useState(false);
+  const [showLoginModal, setShowLoginModal] = useState(false);
+  const user = useAuthStore((s) => s.user);
+  const { toggleWishlist, getWishlist } = useWishlistStore();
+  const wished = useWishlistStore((s) => s.isWishlisted(p?.id));
+
+  useEffect(() => {
+    if (user) getWishlist();
+  }, [user]);
+
+  const handleWishToggle = async () => {
+    if (!user) {
+      setShowLoginModal(true);
+      return;
+    }
+    const result = await toggleWishlist({ _id: p.id }, "Product");
+    if (result === true) toast.success("Added to wishlist");
+    if (result === false) toast.success("Removed from wishlist");
+  };
   const inCart = isInCart(p?._id || p?.id);
   const cartQty = getProductQuantity(p?._id || p?.id);
 
@@ -288,8 +309,17 @@ export default function ProductDetailPage() {
   const activeStock = selectedVariant ? selectedVariant.stock : (p?.stock ?? 0);
   const isPhysical = p?.type === "physical";
   const isDigital = p?.type === "digital";
+  // A negative stock means stock is not tracked (unlimited).
+  const stockTracked = isPhysical && activeStock != null && activeStock >= 0;
+  const isOutOfStock = stockTracked && activeStock === 0;
+  const maxQty = stockTracked ? activeStock : 50;
 
   const handleAddCart = async () => {
+    if (!user) {
+      setShowLoginModal(true);
+      return;
+    }
+    if (isOutOfStock) return;
     const payload = {
       productId: p.id,
       quantity: qty,
@@ -299,7 +329,8 @@ export default function ProductDetailPage() {
       payload.variantId = selectedVariant.value;
     }
 
-    await addToCart(payload);
+    const result = await addToCart(payload);
+    if (!result?.success) return;
 
     setAddedCart(true);
 
@@ -308,6 +339,11 @@ export default function ProductDetailPage() {
     }, 2000);
   };
   const handleBuyNow = async () => {
+    if (!user) {
+      setShowLoginModal(true);
+      return;
+    }
+    if (isOutOfStock) return;
     const payload = {
       productId: p.id,
       quantity: qty,
@@ -318,7 +354,8 @@ export default function ProductDetailPage() {
     }
 
     if (!inCart) {
-      await addToCart(payload);
+      const result = await addToCart(payload);
+      if (!result?.success) return;
     }
 
     navigate("/checkout");
@@ -388,7 +425,7 @@ export default function ProductDetailPage() {
               <Gallery
                 images={p.images}
                 wished={wished}
-                onWishToggle={() => setWished((w) => !w)}
+                onWishToggle={handleWishToggle}
               />
             </motion.div>
 
@@ -485,7 +522,12 @@ export default function ProductDetailPage() {
               </div>
 
               {/* Low stock */}
-              {isPhysical && activeStock <= 20 && (
+              {isOutOfStock && (
+                <p className="text-red-600 text-xs font-body font-medium">
+                  Out of stock
+                </p>
+              )}
+              {stockTracked && activeStock > 0 && activeStock <= 20 && (
                 <p className="text-orange-600 text-xs font-body flex items-center gap-1.5">
                   <span className="w-2 h-2 rounded-full bg-orange-500 animate-pulse shrink-0" />
                   Only {activeStock} left in stock — order soon
@@ -507,6 +549,9 @@ export default function ProductDetailPage() {
                           setSearchParams((prev) => {
                             const params = new URLSearchParams(prev);
 
+                            // Variants can have different option names: clear them all so only
+                            // the chosen one is selected.
+                            p.variants.forEach((other) => params.delete(other.option));
                             params.set(v.option, v.optionValue);
 
                             return params;
@@ -554,8 +599,8 @@ export default function ProductDetailPage() {
                   </span>
                   <button
                     type="button"
-                    onClick={() => setQty((q) => Math.min(activeStock, q + 1))}
-                    disabled={qty >= activeStock}
+                    onClick={() => setQty((q) => Math.min(maxQty, q + 1))}
+                    disabled={qty >= maxQty}
                     aria-label="Increase quantity"
                     className="w-8 h-8 rounded-full mr-1 flex items-center justify-center text-white bg-primary hover:bg-gold transition-colors duration-700 focus-visible:outline-none cursor-pointer"
                   >
@@ -569,7 +614,8 @@ export default function ProductDetailPage() {
                 <button
                   type="button"
                   onClick={handleAddCart}
-                  className="flex-1 px-4 py-2 cursor-pointer rounded-lg font-medium bg-primary text-white font-body text-sm sm:text-base tracking-widest uppercase flex items-center justify-center gap-1.5 hover:bg-gold hover:text-white active:scale-[0.98] transition-all duration-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/50 min-w-27.5"
+                  disabled={isOutOfStock}
+                  className="disabled:opacity-50 disabled:cursor-not-allowed flex-1 px-4 py-2 cursor-pointer rounded-lg font-medium bg-primary text-white font-body text-sm sm:text-base tracking-widest uppercase flex items-center justify-center gap-1.5 hover:bg-gold hover:text-white active:scale-[0.98] transition-all duration-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/50 min-w-27.5"
                 >
                   <AnimatePresence mode="wait">
                     {addedCart ? (
@@ -596,7 +642,8 @@ export default function ProductDetailPage() {
                 <button
                   onClick={handleBuyNow}
                   type="button"
-                  className="flex-1 px-4 py-2 cursor-pointer rounded-lg bg-primary text-white border-2 font-body text-sm sm:text-base tracking-widest uppercase flex items-center justify-center gap-1.5 hover:bg-gold hover:text-white active:scale-[0.98] transition-all duration-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/50 min-w-25"
+                  disabled={isOutOfStock}
+                  className="disabled:opacity-50 disabled:cursor-not-allowed flex-1 px-4 py-2 cursor-pointer rounded-lg bg-primary text-white border-2 font-body text-sm sm:text-base tracking-widest uppercase flex items-center justify-center gap-1.5 hover:bg-gold hover:text-white active:scale-[0.98] transition-all duration-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/50 min-w-25"
                 >
                   {/* <Zap size={13} aria-hidden="true" />  */}
                   Buy Now
@@ -701,6 +748,13 @@ export default function ProductDetailPage() {
           </div>
         </div>
       </main>
+      <LoginRequiredModal
+        isOpen={showLoginModal}
+        onClose={() => setShowLoginModal(false)}
+        title="Login Required"
+        message="Please login to add items to your cart and continue shopping."
+        redirectTo="/dashboard/"
+      />
     </>
   );
 }

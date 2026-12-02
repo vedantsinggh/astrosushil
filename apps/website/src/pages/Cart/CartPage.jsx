@@ -20,6 +20,14 @@ import {
   Package,
 } from "lucide-react";
 import Seo from "../../components/Seo";
+import { useSettingStore } from "../../store/usSettingStore";
+import { paiseToRupees } from "../../utils/money";
+
+const LINE_PROBLEM_TEXT = {
+  PRODUCT_UNAVAILABLE: "No longer available. Please remove it.",
+  VARIANT_UNAVAILABLE: "This option is no longer available. Please remove it.",
+  OUT_OF_STOCK: "Not enough stock for this quantity.",
+};
 
 const fadeUp = {
   hidden: { opacity: 0, y: 24 },
@@ -187,6 +195,14 @@ const CartItem = ({ item, onIncrement, onDecrement, onRemove }) => {
           )}
           <span className="text-[10px] font-body text-black/30">/ unit</span>
         </div>
+        {item.variantName && (
+          <p className="text-[11px] font-body text-black/45">{item.variantName}</p>
+        )}
+        {item.problem && (
+          <p className="text-[11px] font-body font-medium text-red-500">
+            {LINE_PROBLEM_TEXT[item.problem] || "Unavailable"}
+          </p>
+        )}
 
         {/* Qty controls + line total */}
         <div className="flex items-center justify-between gap-2">
@@ -230,6 +246,11 @@ const CartPage = () => {
     decrementQuantity,
     removeFromCart,
   } = useCartStore();
+
+  // Free-delivery threshold from site settings (paise); no text when it is not set.
+  const freeShippingThreshold = useSettingStore(
+    (s) => paiseToRupees(s.settings?.shipping?.freeShippingThresholdPaise) || null,
+  );
 
   useEffect(() => {
     if (user) getCartItems();
@@ -342,7 +363,9 @@ const CartPage = () => {
               >
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 sm:gap-4">
                   {[
-                    { icon: <Truck className="w-4 h-4" />, label: "Free delivery", sub: `On orders above ${convert(499)}` },
+                    freeShippingThreshold
+                      ? { icon: <Truck className="w-4 h-4" />, label: "Free delivery", sub: `On orders above ${convert(freeShippingThreshold)}` }
+                      : { icon: <Truck className="w-4 h-4" />, label: "Delivery", sub: "Shipped to your address" },
                     { icon: <Shield className="w-4 h-4" />, label: "Secure payment", sub: "100% safe & encrypted" },
                     { icon: <Package className="w-4 h-4" />, label: "Tracked shipping", sub: "Real-time updates" },
                   ].map((f) => (

@@ -64,7 +64,10 @@ const ThankYouPage = lazy(() => import("@/components/ThankYouPage"));
 
 function DashboardRoute() {
   const isAuthenticated = useAuthStore((s) => s.isAuthenticated);
+  const authInitialized = useAuthStore((s) => s.authInitialized);
 
+  // Until the session check finishes a signed-in visitor would see the login form flash.
+  if (!authInitialized) return <Loader />;
   return isAuthenticated ? <UserDashboard /> : <LoginPage />;
 }
 

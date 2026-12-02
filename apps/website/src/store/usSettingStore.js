@@ -14,7 +14,7 @@ const FAQ_URL = `${BASE_URL}/faqs`;
 const MEDIA_URL = `${BASE_URL}/media`;
 const authHeader = () => ({ withCredentials: true });
 
-export const useSettingStore = create((set) => ({
+export const useSettingStore = create((set, get) => ({
   loading: false,
   error: null,
   blogs: [],
@@ -22,25 +22,19 @@ export const useSettingStore = create((set) => ({
 
   seo: null,
 
+  // SEO meta of one page. It neither touches the shared `loading`/`error` flags (a page without an
+  // SEO record answers 404, which is normal) nor keeps the previous page's meta: `seo` is cleared
+  // first and only set when the answer is still for the page last asked for.
+  seoPage: null,
   fetchSeoByPage: async (name) => {
+    set({ seo: null, seoPage: name });
     try {
-      set({ loading: true, error: null });
-
-      const res = await axios.get(`${SEO_URL}/${name}`);
-
-      set({
-        seo: res.data?.data || null,
-      });
-
-      return res.data?.data;
-    } catch (err) {
-      set({
-        error: err.response?.data?.message || "Failed to fetch seo data",
-      });
-
+      const res = await axios.get(`${SEO_URL}/${encodeURIComponent(name)}`);
+      const data = res.data?.data || null;
+      if (get().seoPage === name) set({ seo: data });
+      return data;
+    } catch {
       return null;
-    } finally {
-      set({ loading: false });
     }
   },
 
@@ -60,15 +54,36 @@ export const useSettingStore = create((set) => ({
     }
   },
 
+  // One blog post by slug. Uses its own flags: the shared `loading`/`error` are also driven by
+  // the settings, SEO and other calls running on the same page, so reading them here showed
+  // "Blog not found" while the post was still loading.
+  blogLoading: false,
+  blogError: null,
   fetchBlogBySlug: async (slug) => {
+    set({ blog: null, blogLoading: true, blogError: null });
     try {
-      set({ loading: true, error: null });
-      const res = await axios.get(`${BLOG_URL}/slug/${slug}`);
-      set({ blog: res.data.data });
+      const res = await axios.get(`${BLOG_URL}/slug/${encodeURIComponent(slug)}`);
+      const data = res.data?.data || null;
+      // The API sends `tags` (a list) and `author.avatar`; the page reads `tag` and `author.picture`.
+      set({
+        blog: data && {
+          ...data,
+          tag: data.tag ?? (Array.isArray(data.tags) ? data.tags[0] : undefined),
+          author: data.author && {
+            ...data.author,
+            picture: data.author.picture ?? data.author.avatar ?? null,
+          },
+        },
+      });
     } catch (err) {
-      set({ error: err.response?.data?.message || "Failed to fetch blog" });
+      set({
+        blogError:
+          err.response?.data?.error?.message ||
+          err.response?.data?.message ||
+          "Failed to fetch blog",
+      });
     } finally {
-      set({ loading: false });
+      set({ blogLoading: false });
     }
   },
   banners: [],
@@ -117,7 +132,10 @@ export const useSettingStore = create((set) => ({
       const res = await axios.get(TESTIMONIAL_URL, { params });
 
       set({
-        testimonials: res.data?.data?.items || [],
+        testimonials: (res.data?.data?.items || []).map((item) => ({
+          ...item,
+          _id: item._id ?? item.id,
+        })),
       });
     } catch (err) {
       set({
@@ -147,7 +165,14 @@ export const useSettingStore = create((set) => ({
       const res = await axios.post(INQUIRY_URL, payload, { withCredentials: true });
       return { success: true, data: res.data };
     } catch (err) {
-      const message = err.response?.data || "Failed to submit inquiry";
+      // API errors are { error: { code, message, details } }; a validation error's first detail
+      // names the field, which reads better than the generic "Invalid request data".
+      const apiError = err.response?.data?.error;
+      const message =
+        apiError?.details?.[0]?.message ||
+        apiError?.message ||
+        err.response?.data?.message ||
+        "Failed to submit inquiry";
       set({ error: message });
       return { success: false, error: message };
     } finally {

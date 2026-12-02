@@ -13,10 +13,12 @@ export const usePaymentStore = create((set, get) => {
   const handleApiError = (err, defaultMessage = "Something went wrong") => {
     const errorData = err?.response?.data;
 
+    // Only an HTTP request that got no response is a network error; a plain Error thrown here
+    // (for example the create-order failure re-thrown by processPayment) keeps its message.
     if (
-      err.code === "ERR_NETWORK" ||
-      err.message?.includes("Network Error") ||
-      !err.response
+      err?.code === "ERR_NETWORK" ||
+      err?.message?.includes("Network Error") ||
+      (err?.isAxiosError && !err.response)
     ) {
       return "Network error";
     }
@@ -232,7 +234,7 @@ export const usePaymentStore = create((set, get) => {
         if (!response.headers["content-type"]?.includes("application/pdf")) {
           const text = await response.data.text?.();
 
-          throw new Error("Invalid PDF response", text ? `: ${text}` : "");
+          throw new Error(`Invalid PDF response${text ? `: ${text}` : ""}`);
         }
 
         if (!response.data || response.data.size < 1000) {
@@ -256,11 +258,24 @@ export const usePaymentStore = create((set, get) => {
         return { success: true };
       } catch (err) {
         if (err.response) {
-          const errorData = err.response.data;
+          // The request asked for a blob, so an error body arrives as a Blob holding JSON.
+          let errorData = err.response.data;
+          if (errorData instanceof Blob) {
+            try {
+              const text = await errorData.text();
+              try {
+                errorData = JSON.parse(text);
+              } catch {
+                errorData = text;
+              }
+            } catch {
+              errorData = null;
+            }
+          }
           const msg =
-            typeof errorData === "string"
+            typeof errorData === "string" && errorData
               ? errorData
-              : errorData?.message || "Failed to download invoice";
+              : errorData?.error?.message || errorData?.message || "Failed to download invoice";
           set({ error: msg });
           return { success: false, error: msg };
         }

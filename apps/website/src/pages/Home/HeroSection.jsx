@@ -23,6 +23,22 @@ if (typeof document !== "undefined" && !document.getElementById("hero-css")) {
   document.head.appendChild(style);
 }
 
+// Banner buttons are set in the admin and may point to another site: Link only handles paths.
+function BannerLink({ to, children, ...rest }) {
+  if (/^(https?:)?\/\//i.test(to || "")) {
+    return (
+      <a href={to} target="_blank" rel="noopener noreferrer" {...rest}>
+        {children}
+      </a>
+    );
+  }
+  return (
+    <Link to={to || "/"} {...rest}>
+      {children}
+    </Link>
+  );
+}
+
 function preloadBannerImages(banners) {
   banners.slice(0, 1).forEach((b) => {
     if (b?.image) {
@@ -143,14 +159,14 @@ function DesktopHero({ banners }) {
               {slide?.buttons?.map(
                 (btn, i) =>
                   btn?.text && (
-                    <Link
+                    <BannerLink
                       to={btn.link}
                       key={i}
                       className="px-6 py-3 cursor-pointer rounded-xl transition-all duration-700 text-base font-medium text-white border border-gold hover:bg-gold"
                       aria-label={btn.text}
                     >
                       {btn.text}
-                    </Link>
+                    </BannerLink>
                   ),
               )}
             </div>
@@ -309,14 +325,14 @@ function MobileHero({ banners }) {
             {slide?.buttons?.map(
               (btn, i) =>
                 btn?.text && (
-                  <Link
+                  <BannerLink
                     key={i}
                     to={btn.link}
                     className="px-6 py-3 cursor-pointer rounded-xl transition-all duration-700 text-sm font-medium text-white border border-gold hover:bg-gold text-center"
                     aria-label={btn.text}
                   >
                     {btn.text}
-                  </Link>
+                  </BannerLink>
                 ),
             )}
           </div>

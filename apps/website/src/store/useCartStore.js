@@ -36,6 +36,16 @@ const normalizeCart = (data) => {
   return cart;
 };
 
+// Finds the cart line for a product and variant. A line whose variant id differs (the caller
+// holds the variant code, the cart the row id) still matches when it is the product's only line.
+const findCartLine = (items, productId, variantId) => {
+  const sameProduct = items.filter((i) => i.product === productId);
+  return (
+    sameProduct.find((i) => String(i.variantId || "") === String(variantId || "")) ||
+    (sameProduct.length === 1 ? sameProduct[0] : undefined)
+  );
+};
+
 export const useCartStore = create((set, get) => {
   const getAuthHeaders = () => ({ withCredentials: true });
 
@@ -57,10 +67,25 @@ export const useCartStore = create((set, get) => {
         });
 
         const res = await axios.get(CART_URL, getAuthHeaders());
+        const data = res.data?.data;
+        const cart = normalizeCart(data);
 
         set({
-          cart: normalizeCart(res.data?.data),
-          user: res.data?.data?.user || null,
+          cart,
+          user: data?.user || null,
+          // The coupon is saved on the cart: show the one the server holds, so a coupon applied
+          // earlier (or one that is no longer valid and must be removed) is visible here too.
+          appliedCoupon: data?.couponCode
+            ? {
+                code: data.couponCode,
+                discount: data.appliedCoupon ? cart.discount ?? 0 : 0,
+                type: "FLAT",
+                maxDiscount: null,
+              }
+            : null,
+          ...(data?.couponCode
+            ? { couponError: data.couponError?.message ?? null }
+            : {}),
         });
 
         return {
@@ -97,7 +122,7 @@ export const useCartStore = create((set, get) => {
         const data = res.data?.data;
 
         const appliedCoupon = {
-          code: data?.couponCode || code,
+          code: data?.appliedCoupon || data?.couponCode || code,
           discount: toRupees(data?.discount ?? data?.coupon?.discount ?? 0),
           type: data?.coupon?.type || "FLAT",
           maxDiscount: data?.coupon?.maxDiscount ?? null,
@@ -227,15 +252,7 @@ export const useCartStore = create((set, get) => {
     },
 
     incrementQuantity: async (productId, variantId) => {
-      const cartData = get().cart;
-
-      const items = cartData?.items || [];
-
-      const item = items.find(
-        (i) =>
-          i.product === productId &&
-          String(i.variantId || "") === String(variantId || ""),
-      );
+      const item = findCartLine(get().cart?.items || [], productId, variantId);
 
       if (!item) {
         return;
@@ -243,21 +260,13 @@ export const useCartStore = create((set, get) => {
 
       return await get().updateQuantity(
         productId,
-        variantId,
+        item.variantId ?? variantId,
         item.quantity + 1,
       );
     },
 
     decrementQuantity: async (productId, variantId) => {
-      const cartData = get().cart;
-
-      const items = cartData?.items || [];
-
-      const item = items.find(
-        (i) =>
-          i.product === productId &&
-          String(i.variantId || "") === String(variantId || ""),
-      );
+      const item = findCartLine(get().cart?.items || [], productId, variantId);
 
       if (!item) {
         return;
@@ -266,10 +275,10 @@ export const useCartStore = create((set, get) => {
       const newQty = item.quantity - 1;
 
       if (newQty <= 0) {
-        return await get().removeFromCart(productId, variantId);
+        return await get().removeFromCart(productId, item.variantId ?? variantId);
       }
 
-      return await get().updateQuantity(productId, variantId, newQty);
+      return await get().updateQuantity(productId, item.variantId ?? variantId, newQty);
     },
 
     clearCart: () => {
@@ -277,6 +286,8 @@ export const useCartStore = create((set, get) => {
         cart: [],
         user: null,
         error: null,
+        appliedCoupon: null,
+        couponError: null,
       });
     },
 

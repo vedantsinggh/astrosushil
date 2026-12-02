@@ -258,7 +258,10 @@ export default function OrderDetail() {
 
   // ✅ FIX: order.items use karo, order.products nahi
   const subtotal =
-    order?.items?.reduce((t, i) => t + i.price * i.quantity, 0) || 0;
+    order?.subTotal ??
+    (order?.items?.reduce((t, i) => t + i.price * i.quantity, 0) || 0);
+  const isPaid = (order?.payment?.status || order?.paymentStatus || "").toLowerCase() === "paid";
+  const deliveredOn = order?.deliveryDate || order?.deliveredAt || null;
 
   // ✅ FIX: totalAmount use karo
   const totalAmount = order?.totalAmount ?? order?.amount ?? 0;
@@ -348,12 +351,12 @@ export default function OrderDetail() {
                               item.image ||
                               product?.thumbnail ||
                               product?.images?.[0] ||
-                              "https://via.placeholder.com/100"
+                              "/Image/blog-placeholder.webp"
                             }
                             alt={item.name || product?.name || "Product"}
                             className="w-20 h-20 object-cover rounded-xl border border-gray-100"
                             onError={(e) => {
-                              e.target.src = "https://via.placeholder.com/100";
+                              e.target.src = "/Image/blog-placeholder.webp";
                             }}
                           />
                           {item.quantity > 1 && (
@@ -423,8 +426,17 @@ export default function OrderDetail() {
                       </span>
                     </div>
                   )}
+                  {/* GST added on top of prices that exclude it (part of the total). */}
+                  {order.tax > 0 && (
+                    <div className="flex justify-between text-sm text-gray-500">
+                      <span>GST</span>
+                      <span className="font-medium text-gray-700">
+                        ₹{order.tax?.toFixed(2)}
+                      </span>
+                    </div>
+                  )}
                   <div className="flex justify-between text-base font-bold text-gray-900 pt-2.5 border-t border-gray-200">
-                    <span>Total Paid</span>
+                    <span>{isPaid ? "Total Paid" : "Total"}</span>
                     <span className="text-primary text-lg">
                       ₹{totalAmount.toFixed(2)}
                     </span>
@@ -614,8 +626,8 @@ export default function OrderDetail() {
                     icon: <Truck className="w-4 h-4 text-blue-600" />,
                     label: "Delivery Date",
                     // ✅ deliveryDate response mein nahi hai, so fallback
-                    value: order.deliveryDate
-                      ? formatDate(order.deliveryDate)
+                    value: deliveredOn
+                      ? formatDate(deliveredOn)
                       : "To be updated",
                     bg: "bg-blue-50",
                   },
@@ -723,6 +735,7 @@ export default function OrderDetail() {
               animate="visible"
               className="space-y-3"
             >
+              {isPaid && (
               <motion.button
                 whileTap={{ scale: 0.97 }}
                 onClick={(e) => handleDownloadInvoice(orderRef, e)}
@@ -741,6 +754,7 @@ export default function OrderDetail() {
                   </>
                 )}
               </motion.button>
+              )}
 
               <motion.button
                 whileTap={{ scale: 0.97 }}

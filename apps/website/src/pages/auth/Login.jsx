@@ -2,13 +2,14 @@
 import { useState, useRef, useCallback, useEffect } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import { Phone, Mail, ArrowRight, RotateCcw } from "lucide-react";
-import { Link, useNavigate } from "react-router-dom";
+import { Link, useLocation, useNavigate } from "react-router-dom";
 import { useAuthStore } from "../../store/useAuthStore";
 import Seo from "../../components/Seo";
 import PhoneInput from "../../lib/phoneInput";
 
 const OTP_LENGTH = 6;
-const RESEND_CD = 30;
+// The API refuses a new code for the same identifier within 60 seconds.
+const RESEND_CD = 60;
 // Phone OTP login is temporarily disabled; flip to re-enable.
 const PHONE_LOGIN_ENABLED = true;
 
@@ -142,6 +143,7 @@ function OtpInput({ value, onChange }) {
 
 function LoginStep({ identifier, setIdentifier, onSubmit, loading }) {
   const [mode, setMode] = useState("phone");
+  const fromState = useLocation().state;
 
   const switchMode = (m) => {
     if (m === "phone" && !PHONE_LOGIN_ENABLED) return;
@@ -204,7 +206,7 @@ function LoginStep({ identifier, setIdentifier, onSubmit, loading }) {
             <PhoneInput
               country="in"
               value={identifier.startsWith("+") ? identifier.slice(1) : identifier}
-              onChange={(value) => setIdentifier("+" + value)}
+              onChange={(value) => setIdentifier(value ? "+" + value : "")}
               enableSearch
               containerStyle={{ width: "100%" }}
               inputStyle={{
@@ -265,6 +267,7 @@ function LoginStep({ identifier, setIdentifier, onSubmit, loading }) {
 
      <Link
   to="/register/"
+  state={fromState}
   className="mt-4 flex items-center justify-center gap-3 bg-primary px-5 py-2 rounded-xl hover:opacity-90 transition-opacity focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-gold"
 >
   <span className="text-base font-medium text-white">
@@ -366,6 +369,7 @@ function OtpStep({
 export default function LoginPage() {
   const { login, verifyOtp, loading } = useAuthStore();
   const navigate = useNavigate();
+  const location = useLocation();
 
   const [identifier, setIdentifier] = useState("");
   const [step, setStep] = useState("login");
@@ -398,9 +402,13 @@ export default function LoginPage() {
     });
     setVerifying(false);
     if (res.success) {
-      navigate("/");
+      // Back to the page that asked for a login. On /dashboard/ itself, stay: the dashboard
+      // replaces this form as soon as the session exists.
+      const from = location.state?.from;
+      if (from) navigate(from, { replace: true });
+      else if (!location.pathname.startsWith("/dashboard")) navigate("/");
     }
-  }, [otp, identifier, verifyOtp, navigate]);
+  }, [otp, identifier, verifyOtp, navigate, location]);
 
   const handleResend = useCallback(async () => {
     if (cooldown > 0) return;

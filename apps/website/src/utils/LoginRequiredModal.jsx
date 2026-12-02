@@ -2,7 +2,7 @@
 import { useEffect } from "react";
 import { createPortal } from "react-dom";
 import { X, LogIn, Lock } from "lucide-react";
-import { useNavigate } from "react-router-dom";
+import { useLocation, useNavigate } from "react-router-dom";
 import { motion, AnimatePresence } from "framer-motion";
 
 const backdropVariants = {
@@ -54,6 +54,7 @@ const LoginRequiredModal = ({
   redirectTo = "/dashboard/",
 }) => {
   const navigate = useNavigate();
+  const location = useLocation();
 
   useEffect(() => {
     if (!isOpen) return;
@@ -73,9 +74,12 @@ const LoginRequiredModal = ({
     return () => document.removeEventListener("keydown", handleEscape);
   }, [isOpen, onClose]);
 
+  // `from` returns the visitor to this page after signing in.
+  const fromState = { from: `${location.pathname}${location.search}` };
+
   const handleLoginClick = () => {
     onClose();
-    navigate(redirectTo);
+    navigate(redirectTo, { state: fromState });
   };
 
   const portalRoot = typeof document !== "undefined" ? document.body : null;
@@ -179,7 +183,7 @@ const LoginRequiredModal = ({
                   <button
                     onClick={() => {
                       onClose();
-                      navigate("/register/");
+                      navigate("/register/", { state: fromState });
                     }}
                     className="text-primary font-medium hover:underline"
                   >

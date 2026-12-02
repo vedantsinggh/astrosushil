@@ -70,7 +70,7 @@ function VideoCard({ item, delay }) {
   const [modalOpen, setModalOpen] = useState(false);
 
   // S3 mp4 → modal, YouTube → new tab
-  const isS3 = item.mediaUrl && !item.mediaUrl.includes("youtube");
+  const isS3 = item.mediaUrl && !/youtube\.com|youtu\.be/i.test(item.mediaUrl);
   const imgSrc = item.thumbnail || item.mediaUrl;
 
   const handlePlay = () => {

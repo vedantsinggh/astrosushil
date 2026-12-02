@@ -154,7 +154,7 @@ function AboutUs() {
         subtitle="Learn about Astro Sushil's journey, experience, and vision in Vedic astrology. Discover our commitment to helping people through accurate Kundli analysis, practical guidance, and authentic Vedic principles."
         breadcrumbs={[
           { label: "Home", href: "/" },
-          { label: "About Us", href: "/about" },
+          { label: "About Us", href: "/about-us/" },
         ]}
       />
       <AboutAstrologer />

@@ -43,6 +43,16 @@ const iCls =
 
 const EMPTY = { name: "", email: "", phone: "", message: "" };
 
+// Settings hold the number as typed in the admin: with or without the +91 country code.
+const telPhone = (value) => {
+  const raw = String(value || "").replace(/[\s()-]/g, "");
+  return raw.startsWith("+") ? raw : `+91${raw}`;
+};
+const displayPhone = (value) => {
+  const raw = String(value || "").trim();
+  return raw.startsWith("+") ? raw : `+91-${raw}`;
+};
+
 export default function ContactUs() {
   const navigate = useNavigate();
   const { createInquiry, loading, fetchSettings, settings } = useSettingStore();
@@ -69,11 +79,11 @@ export default function ContactUs() {
         settings?.contact?.phone && {
           icon: PhoneCall,
           title: "Have Any Question?",
-          value: `+91-${settings.contact.phone}`,
+          value: displayPhone(settings.contact.phone),
           sub: settings.contact.whatsapp
-            ? `+91-${settings.contact.whatsapp}`
+            ? displayPhone(settings.contact.whatsapp)
             : null,
-          href: `tel:+91${settings.contact.phone}`,
+          href: `tel:${telPhone(settings.contact.phone)}`,
         },
         settings?.contact?.email && {
           icon: Mail,
@@ -95,12 +105,21 @@ export default function ContactUs() {
 
   const validate = () => {
     const e = {};
+    // Same limits as the API's contact schema (POST /inquiry), so a form that passes here is accepted.
     if (!form.name.trim()) e.name = "Name is required";
-    if (!form.phone.trim() || !/^\+?[0-9\s-]{7,15}$/.test(form.phone))
+    else if (form.name.trim().length < 2)
+      e.name = "Name must be at least 2 characters";
+    else if (form.name.trim().length > 100)
+      e.name = "Name must be at most 100 characters";
+    if (!/^\+?[1-9]\d{6,14}$/.test(form.phone.replace(/[\s-]/g, "")))
       e.phone = "Valid phone number required";
-    if (form.email.trim() && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(form.email))
+    if (form.email.trim() && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(form.email.trim()))
       e.email = "Valid email required";
     if (!form.message.trim()) e.message = "Message is required";
+    else if (form.message.trim().length < 5)
+      e.message = "Message must be at least 5 characters";
+    else if (form.message.trim().length > 2000)
+      e.message = "Message must be at most 2000 characters";
     setErrors(e);
     return Object.keys(e).length === 0;
   };
@@ -110,10 +129,9 @@ export default function ContactUs() {
     const result = await createInquiry({
       name: form.name.trim(),
       email: form.email.trim(),
-      phone: form.phone.trim(),
+      phone: form.phone.replace(/[\s-]/g, ""),
       subject: "Contact Form",
       message: form.message.trim(),
-      source: "contact",
     });
 
     if (result.success) {
@@ -121,8 +139,8 @@ export default function ContactUs() {
       navigate("/contact-us/thank-you");
     } else {
       toast.error(
-        typeof result.error.message === "string"
-          ? result.error.message
+        typeof result.error === "string" && result.error
+          ? result.error
           : "Something went wrong",
       );
     }
@@ -137,7 +155,7 @@ export default function ContactUs() {
         subtitle="Need guidance or want to book a consultation? Reach out to our team for appointments, support, product enquiries, or any astrology-related assistance. We are here to help."
         image="/Image/page-hero-bg.webp"
         align="center"
-        breadcrumbs={[{ label: "Contact", href: "/contact" }]}
+        breadcrumbs={[{ label: "Contact", href: "/contact-us/" }]}
       />
 
       <main className="w-full bg-white">

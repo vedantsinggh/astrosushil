@@ -35,11 +35,13 @@ export function AddAddressModal({ isOpen, onClose, onAdd,  }) {
 
   const validate = () => {
     const e = {};
-    if (!form.name.trim()) e.name = "Name is required";
+    if (form.name.trim().length < 2) e.name = "Name is required";
     if (!/^\+?[1-9]\d{6,14}$/.test(form.phone)) e.phone = "Enter a valid phone number";
     if (!form.addressLine1.trim()) e.addressLine1 = "Address is required";
-    if (!form.city.trim()) e.city = "City is required";
-    if (!form.state.trim()) e.state = "State is required";
+    else if (form.addressLine1.trim().length < 5)
+      e.addressLine1 = "Address must be at least 5 characters";
+    if (form.city.trim().length < 2) e.city = "City is required";
+    if (form.state.trim().length < 2) e.state = "State is required";
     if (!/^\d{6}$/.test(form.pincode))
       e.pincode = "Enter valid 6-digit pincode";
     return e;
@@ -52,16 +54,17 @@ const handleSubmit = async () => {
     return;
   }
 
+  // Field names of POST /account/addresses (phoneNumber, postalCode are required there).
   const payload = {
-    fullName: form.name,
-    phone: form.phone,
+    fullName: form.name.trim(),
+    phoneNumber: form.phone,
 
-    addressLine1: form.addressLine1,
-    addressLine2: form.addressLine2,
+    addressLine1: form.addressLine1.trim(),
+    addressLine2: form.addressLine2.trim(),
 
-    city: form.city,
-    state: form.state,
-    pincode: form.pincode,
+    city: form.city.trim(),
+    state: form.state.trim(),
+    postalCode: form.pincode,
 
     type: form.type.toLowerCase(),
 

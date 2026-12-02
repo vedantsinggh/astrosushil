@@ -13,13 +13,14 @@ import {
   ArrowRight,
   RotateCcw,
 } from "lucide-react";
-import { Link, useNavigate } from "react-router-dom";
+import { Link, useLocation, useNavigate } from "react-router-dom";
 import { useAuthStore } from "../../store/useAuthStore";
 import Seo from "../../components/Seo";
 
 const GENDERS = ["Male", "Female", "Other"];
 const OTP_LENGTH = 6;
-const RESEND_CD = 30;
+// The API refuses a new code for the same number within 60 seconds.
+const RESEND_CD = 60;
 
 const EMPTY_FORM = {
   name: "",
@@ -45,7 +46,7 @@ const validators = {
   name: (v) => {
     if (!v.trim()) return "Name is required.";
     if (v.trim().length < 2) return "Name must be at least 2 characters.";
-    if (!/^[a-zA-Z\s'.,-]+$/.test(v))
+    if (!/^[\p{L}\p{M}\s'.,-]+$/u.test(v))
       return "Name contains invalid characters.";
     return "";
   },
@@ -287,6 +288,7 @@ function OtpInput({ value, onChange }) {
 // ─── Form step ─────────────────────────────────────────────────────────────────
 
 function FormStep({ form, errors, setField, setPhone, onSubmit, loading }) {
+  const fromState = useLocation().state;
   return (
     <motion.div
       key="form"
@@ -449,6 +451,7 @@ function FormStep({ form, errors, setField, setPhone, onSubmit, loading }) {
 
       <Link
   to="/dashboard/"
+  state={fromState}
   className="mt-4 flex items-center justify-center gap-3 bg-primary px-5 py-2 rounded-xl hover:opacity-90 transition-opacity focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-gold"
 >
   <span className="text-base font-medium text-white">
@@ -551,6 +554,9 @@ function OtpStep({
 export default function SignUpPage() {
   const { register, verifyOtp, loading } = useAuthStore();
   const navigate = useNavigate();
+  const location = useLocation();
+  // Where a protected page or the login prompt sent the visitor from.
+  const redirectTo = location.state?.from || "/";
 
   const [form, setForm] = useState(EMPTY_FORM);
   const [errors, setErrors] = useState(EMPTY_ERRORS);
@@ -613,7 +619,8 @@ export default function SignUpPage() {
     if (!validateAll()) return;
 
     const payload = {
-      firstName: form.name,
+      // The store sends `fullName` with the OTP so the new account gets its name.
+      fullName: form.name.trim(),
       email: form.email,
       phoneNumber: form.phone,
       gender: form.gender,
@@ -636,15 +643,15 @@ export default function SignUpPage() {
     const res = await verifyOtp({ identifier: form.phone, otp, type: "AUTH" });
     setVerifying(false);
 
-    if (res.success) navigate("/");
-  }, [otp, form.phone, verifyOtp, navigate]);
+    if (res.success) navigate(redirectTo, { replace: true });
+  }, [otp, form.phone, verifyOtp, navigate, redirectTo]);
 
   const handleResend = useCallback(async () => {
     if (cooldown > 0) return;
     setResending(true);
 
     const res = await register({
-      firstName: form.name,
+      fullName: form.name.trim(),
       email: form.email,
       phoneNumber: form.phone,
     });

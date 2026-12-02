@@ -1,7 +1,7 @@
 /* eslint-disable react-hooks/set-state-in-effect */
 /* eslint-disable no-unused-vars */
 /* eslint-disable react-hooks/exhaustive-deps */
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useMemo } from "react";
 import { useNavigate } from "react-router-dom";
 import { motion, AnimatePresence } from "framer-motion";
 import { useCurrency } from "../../hooks/useCurrency";
@@ -73,6 +73,14 @@ const getPaymentMethods = (codEnabled) => [
       ]
     : []),
 ];
+
+const toAddressView = (a) => ({
+  ...a,
+  _id: a._id ?? a.id,
+  phone: a.phone ?? a.phoneNumber,
+  pincode: a.pincode ?? a.postalCode,
+  type: typeof a.type === "string" ? a.type.toLowerCase() : a.type,
+});
 
 function AddressCard({ address, selected, onSelect }) {
   return (
@@ -258,7 +266,7 @@ function CouponRow({
       </div>
 
       <AnimatePresence>
-        {isApplied && (
+        {isApplied && !couponError && (
           <motion.p
             initial={{ opacity: 0, y: -4 }}
             animate={{ opacity: 1, y: 0 }}
@@ -273,7 +281,7 @@ function CouponRow({
       </AnimatePresence>
 
       <AnimatePresence>
-        {couponError && !isApplied && (
+        {couponError && (
           <motion.p
             initial={{ opacity: 0, y: -4 }}
             animate={{ opacity: 1, y: 0 }}
@@ -353,7 +361,9 @@ function PaymentMethodSelector({ selected, onChange, stepNumber, methods }) {
 export default function CheckoutPage2() {
   const { convert, currency, rates } = useCurrency();
   const [open, setOpen] = useState(false);
-  const { user, isAuthenticated, addresses = [], getAddresses, addAddress } = useAuthStore();
+  const { user, isAuthenticated, addresses: rawAddresses, getAddresses, addAddress } = useAuthStore();
+  // The address API returns `id`, `phoneNumber`, `postalCode` and an upper-case `type`.
+  const addresses = useMemo(() => (rawAddresses || []).map(toAddressView), [rawAddresses]);
 
   // ── Fetch settings to check codEnabled ──────────────────────────────────────
   const { settings, fetchSettings } = useSettingStore();
@@ -393,8 +403,12 @@ export default function CheckoutPage2() {
     }
     getCartItems();
     fetchSettings(); // ← fetch settings on mount
-    if (hasPhysicalProduct) getAddresses();
   }, [isAuthenticated]);
+
+  // The cart loads after mount, so addresses are fetched once it turns out to need shipping.
+  useEffect(() => {
+    if (isAuthenticated && hasPhysicalProduct) getAddresses();
+  }, [isAuthenticated, hasPhysicalProduct]);
 
   // ── If COD gets disabled after being selected, reset to razorpay ─────────────
   useEffect(() => {
@@ -411,7 +425,7 @@ export default function CheckoutPage2() {
     }
   }, [addresses, hasPhysicalProduct]);
 
-  const subtotal = getCartTotal();
+  const subtotal = cart?.subTotal ?? getCartTotal();
   const shipping = cart?.shipping ?? 0;
   const tax = cart?.tax ?? 0;
 
@@ -426,12 +440,12 @@ export default function CheckoutPage2() {
   const handleAddAddress = async (data) => {
     const result = await addAddress({
       fullName: data.name,
-      phone: data.phone,
+      phoneNumber: data.phone,
       addressLine1: data.addressLine1,
       addressLine2: data.addressLine2,
       city: data.city,
       state: data.state,
-      pincode: data.pincode,
+      postalCode: data.pincode,
       type: data.type?.toLowerCase() || "home",
       isDefault: false,
     });

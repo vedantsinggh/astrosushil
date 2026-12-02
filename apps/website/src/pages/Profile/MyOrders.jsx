@@ -68,13 +68,21 @@ const normalizeOrder = (o) => {
     productName,
     image: productImage,
     orderDate: o.createdAt,
-    deliveryDate: o.deliveryDate || null,
-    originalPrice: paiseToRupees(firstItem?.mrp || o.totalAmount || 0),
+    deliveryDate: o.deliveryDate || o.deliveredAt || null,
+    // Listed price of everything ordered (MRP x quantity), shown struck through when higher.
+    originalPrice: paiseToRupees(
+      (o.items || []).reduce(
+        (sum, item) => sum + (item.mrp ?? item.price ?? 0) * (item.quantity || 1),
+        0,
+      ) + (o.shipping || 0) + (o.tax || 0),
+    ),
     finalPrice: paiseToRupees(o.totalAmount ?? o.amount ?? 0),
     status: status.toLowerCase(),
     itemCount: o.items?.length ?? 1,
     paymentMethod: o.payment?.method || o.paymentMethod || "—",
     orderType: o.orderType,
+    // An invoice exists only once the order is paid.
+    isPaid: (o.payment?.status || o.paymentStatus || "").toLowerCase() === "paid",
   };
 };
 
@@ -168,6 +176,7 @@ function OrderCard({ order, onDownload, onView, downloading }) {
               <Eye size={13} />
               View Details
             </button>
+            {order.isPaid && (
             <button
               onClick={() => onDownload(order)}
               disabled={downloading === order._id}
@@ -180,6 +189,7 @@ function OrderCard({ order, onDownload, onView, downloading }) {
               )}
               Invoice
             </button>
+            )}
           </div>
         </div>
       </div>

@@ -27,7 +27,7 @@ function Blogsection() {
       aria-label="Featured Products"
     >
       <img
-        src={"Image/bg.webp"}
+        src={"/Image/bg.webp"}
         alt="Background"
         aria-hidden="true"
         className="absolute inset-0 w-full h-full object-cover"
@@ -56,7 +56,7 @@ function Blogsection() {
           </p>
 
           <button
-            onClick={() => navigate("/blog")}
+            onClick={() => navigate("/blog/")}
             className="hidden sm:block absolute bg-primary hover:bg-gold transition-colors duration-700 text-white top-0 right-0 view-more-btn rounded-full px-5 py-2 text-xs font-medium  cursor-pointer tracking-wide shadow-lg"
             aria-label="View all products"
           >
@@ -64,7 +64,7 @@ function Blogsection() {
           </button>
 
           <button
-            onClick={() => navigate("/blog")}
+            onClick={() => navigate("/blog/")}
             className="sm:hidden view-more-btn bg-primary hover:bg-gold transition-colors duration-700 text-white rounded-full px-6 py-2.5 text-xs font-medium tracking-wide shadow-lg mt-1"
             aria-label="View all products"
           >

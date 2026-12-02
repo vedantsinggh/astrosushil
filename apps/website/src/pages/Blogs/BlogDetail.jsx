@@ -6,6 +6,7 @@ import { motion, AnimatePresence } from "framer-motion";
 import { useSettingStore } from "../../store/usSettingStore";
 import Seo from "../../components/Seo";
 import PageHero from "@/components/HeroPage";
+import NotFound from "@/components/Notfound";
 
 const fadeUp = {
   hidden: { opacity: 0, y: 32 },
@@ -74,11 +75,25 @@ function estimateReadTime(content) {
 export default function BlogDetail() {
   const navigate = useNavigate();
   const { slug } = useParams();
-  const { blog, loading, error, fetchBlogBySlug } = useSettingStore();
+  const blog = useSettingStore((s) => s.blog);
+  const blogLoading = useSettingStore((s) => s.blogLoading);
+  const error = useSettingStore((s) => s.blogError);
+  const fetchBlogBySlug = useSettingStore((s) => s.fetchBlogBySlug);
 
   useEffect(() => {
     if (slug) fetchBlogBySlug(slug);
   }, [slug, fetchBlogBySlug]);
+
+  // Before the fetch for this slug has started (first render, or right after moving from another
+  // post) the store can still hold the previous post: treat that as loading, not as content.
+  const isCurrent =
+    blog && String(blog.slug).toLowerCase() === String(slug).toLowerCase();
+  const loading = blogLoading || (!isCurrent && !error);
+
+  if (error && /not found/i.test(error)) {
+    // `/:slug` also catches every mistyped single-segment URL: show the site's 404 page.
+    return <NotFound />;
+  }
 
   if (loading) {
     return (
@@ -111,7 +126,7 @@ export default function BlogDetail() {
             {error || "Blog not found"}
           </p>
           <button
-            onClick={() => navigate("/blog")}
+            onClick={() => navigate("/blog/")}
             className="px-8 py-3 bg-primary text-white rounded-full hover:bg-primary/80 transition-colors duration-700 text-sm font-medium"
           >
             ← Back to Blogs
@@ -139,8 +154,8 @@ export default function BlogDetail() {
         highlight="Blogs"
         breadcrumbs={[
           { label: "Home", href: "/" },
-          { label: "Blogs", href: "/blog" },
-          { label: "Blog Details", href: `/blog/${blog.slug}` },
+          { label: "Blogs", href: "/blog/" },
+          { label: "Blog Details", href: `/${blog.slug}` },
         ]}
       />
 
