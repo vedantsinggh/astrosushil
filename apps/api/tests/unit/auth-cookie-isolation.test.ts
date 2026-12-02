@@ -83,3 +83,20 @@ describe('admin vs website cookie isolation', () => {
     expect(userOut.cleared).toEqual([ACCESS_COOKIE, REFRESH_COOKIE]);
   });
 });
+
+describe('session cookie lifetime', () => {
+  it('keeps the access cookie as long as the refresh cookie, so refresh still works after the JWT expires', () => {
+    const maxAges: Record<string, number> = {};
+    const reply: any = {
+      setCookie(name: string, _value: string, options: { maxAge: number }) {
+        maxAges[name] = options.maxAge;
+        return reply;
+      },
+    };
+    const req = makeRequest({ url: '/api/v1/admin/auth/login', headers: { origin: 'http://localhost:3001' } });
+    const csrf = setBrowserSessionCookies(reply, req, { accessToken: 'acc', refreshToken: 'ref', expiresIn: '30m' }, 'admin');
+    expect(csrf).toBeTruthy();
+    expect(maxAges[ADMIN_ACCESS_COOKIE]).toBe(maxAges[ADMIN_REFRESH_COOKIE]);
+    expect(maxAges[ADMIN_ACCESS_COOKIE]).toBeGreaterThan(30 * 60);
+  });
+});

@@ -25,6 +25,37 @@ async function refreshBrowserCsrfToken(): Promise<string | null> {
   }
 }
 
+let refreshInFlight: Promise<boolean> | null = null;
+
+/**
+ * Rotates the refresh token once for every request that got a 401 at the same moment. The server
+ * treats a second use of a rotated refresh token as theft and revokes every session of the account,
+ * so parallel refreshes (a page loading several lists at once) used to log staff out.
+ */
+function refreshSession(): Promise<boolean> {
+  refreshInFlight ||= (async () => {
+    const oldCsrf = browserCsrfToken || await refreshBrowserCsrfToken();
+    if (!oldCsrf) return false;
+    try {
+      const refreshResponse = await fetch(`${API_BASE}/api/v1/auth/refresh`, {
+        method: 'POST',
+        credentials: 'include',
+        headers: { 'X-CSRF-Token': oldCsrf, 'X-Auth-Scope': 'admin' },
+      });
+      if (!refreshResponse.ok) {
+        browserCsrfToken = null;
+        return false;
+      }
+      const refreshData = await refreshResponse.json() as { csrfToken?: string };
+      browserCsrfToken = refreshData.csrfToken || null;
+      return true;
+    } catch {
+      return false;
+    }
+  })().finally(() => { refreshInFlight = null; });
+  return refreshInFlight;
+}
+
 export async function cookieAuthHeaders(method = 'GET', headers: Record<string, string> = {}): Promise<Record<string, string>> {
   const result = { 'X-Auth-Scope': 'admin', ...headers };
   if (!['GET', 'HEAD', 'OPTIONS'].includes(method.toUpperCase())) {
@@ -54,21 +85,9 @@ export async function apiFetch<T>(endpoint: string, options: ApiFetchOptions = {
   let response = await fetch(url, requestInit);
 
   if (response.status === 401 && !endpoint.includes('/auth/login') && !endpoint.includes('/auth/refresh')) {
-    const oldCsrf = browserCsrfToken || await refreshBrowserCsrfToken();
-    if (oldCsrf) {
-      const refreshResponse = await fetch(`${API_BASE}/api/v1/auth/refresh`, {
-        method: 'POST',
-        credentials: 'include',
-        headers: { 'X-CSRF-Token': oldCsrf, 'X-Auth-Scope': 'admin' },
-      });
-      if (refreshResponse.ok) {
-        const refreshData = await refreshResponse.json() as { csrfToken?: string };
-        browserCsrfToken = refreshData.csrfToken || null;
-        reqHeaders = await cookieAuthHeaders(method, requestInit.headers as Record<string, string>);
-        response = await fetch(url, { ...requestInit, headers: reqHeaders });
-      } else {
-        browserCsrfToken = null;
-      }
+    if (await refreshSession()) {
+      reqHeaders = await cookieAuthHeaders(method, requestInit.headers as Record<string, string>);
+      response = await fetch(url, { ...requestInit, headers: reqHeaders });
     }
   }
 
