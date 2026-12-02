@@ -8,6 +8,8 @@ import { useAstrologyStore } from "../../store/useAstrologyStore";
 import { trackPurchase } from "../../utils/analytics";
 import PhoneInput from "@/lib/phoneInput";
 import { SavedProfilePicker } from "../../components/BirthProfiles";
+import { useBirthProfileStore } from "../../store/useBirthProfileStore";
+import { toLocalDateKey } from "../../utils/date";
 import { getReportMeta, isReportPurchasable } from "../../data/reportCatalogMeta";
 
 const getPhoneInputStyle = (hasError) => ({
@@ -65,6 +67,7 @@ export default function BookingForm() {
     agreed: false,
     latitude: "",
     longitude: "",
+    timezone: "",
     brideFullName: "",
     brideEmail: "",
     brideWhatsapp: "",
@@ -75,6 +78,7 @@ export default function BookingForm() {
     bridePinCode: "",
     brideLatitude: "",
     brideLongitude: "",
+    brideTimezone: "",
     groomFullName: "",
     groomEmail: "",
     groomWhatsapp: "",
@@ -85,6 +89,7 @@ export default function BookingForm() {
     groomPinCode: "",
     groomLatitude: "",
     groomLongitude: "",
+    groomTimezone: "",
   });
   const [errors, setErrors] = useState({});
   const [btnState, setBtnState] = useState("idle"); // "idle" | "buying" | "verifying"
@@ -106,18 +111,35 @@ export default function BookingForm() {
     if (slug) getReportBySlug(slug);
   }, [slug]);
 
+  // Editions this report is sold in (the API refuses any other language).
+  const LANGUAGE_LABELS = { en: "English", hi: "Hindi" };
+  const reportLanguages =
+    Array.isArray(report?.languages) && report.languages.length > 0
+      ? report.languages.filter((l) => LANGUAGE_LABELS[l])
+      : ["en", "hi"];
+
+  // One edition only: it is the choice; a choice the report does not offer counts as none.
+  const reportLanguage =
+    reportLanguages.length === 1
+      ? reportLanguages[0]
+      : reportLanguages.includes(form.reportLanguage)
+        ? form.reportLanguage
+        : "";
+
+  // [latitude, longitude, timezone] fields of each place input.
   const locationFields = {
-    birthPlace: ["latitude", "longitude"],
-    brideBirthPlace: ["brideLatitude", "brideLongitude"],
-    groomBirthPlace: ["groomLatitude", "groomLongitude"],
+    birthPlace: ["latitude", "longitude", "timezone"],
+    brideBirthPlace: ["brideLatitude", "brideLongitude", "brideTimezone"],
+    groomBirthPlace: ["groomLatitude", "groomLongitude", "groomTimezone"],
   };
 
   const handlePlaceChange = (e) => {
     const name = e.target.name;
     const val = e.target.value;
-    const [latField, longField] = locationFields[name] || [
+    const [latField, longField, tzField] = locationFields[name] || [
       "latitude",
       "longitude",
+      "timezone",
     ];
 
     setActivePlaceField(name);
@@ -126,6 +148,7 @@ export default function BookingForm() {
       [name]: val,
       [latField]: "",
       [longField]: "",
+      [tzField]: "",
     }));
     setSuggestions([]);
     setShowDropdown(false);
@@ -145,9 +168,10 @@ export default function BookingForm() {
   };
 
   const handleSelect = (item) => {
-    const [latField, longField] = locationFields[activePlaceField] || [
+    const [latField, longField, tzField] = locationFields[activePlaceField] || [
       "latitude",
       "longitude",
+      "timezone",
     ];
 
     setForm((prev) => ({
@@ -155,6 +179,7 @@ export default function BookingForm() {
       [activePlaceField]: item.formattedAddress,
       [latField]: String(item.location.latitude),
       [longField]: String(item.location.longitude),
+      [tzField]: item.timezone || "",
     }));
     setShowDropdown(false);
     setSuggestions([]);
@@ -172,15 +197,20 @@ export default function BookingForm() {
   /** Fill one person of the form from a saved birth profile (prefix "" | "bride" | "groom"). */
   const fillFromProfile = (prefix) => (p) => {
     const key = (field) => (prefix ? prefix + field.charAt(0).toUpperCase() + field.slice(1) : field);
+    // The picker gives String(null) for a profile without coordinates: treat it as "no place".
+    const coord = (v) => (v == null || v === "null" || v === "undefined" ? "" : String(v));
+    // The profile's own timezone: the API needs it for coordinates it has not seen in a search.
+    const saved = useBirthProfileStore.getState().profiles.find((x) => x.id === p.id);
     setForm((prev) => ({
       ...prev,
-      [key("fullName")]: p.fullName,
-      [key("dob")]: p.dob,
-      [key("timeOfBirth")]: p.timeOfBirth,
-      [key("birthPlace")]: p.birthPlace,
-      [key("latitude")]: p.latitude,
-      [key("longitude")]: p.longitude,
-      ...(p.gender ? { [key("gender")]: p.gender } : {}),
+      [key("fullName")]: p.fullName || "",
+      [key("dob")]: p.dob || "",
+      [key("timeOfBirth")]: p.timeOfBirth || "",
+      [key("birthPlace")]: p.birthPlace || "",
+      [key("latitude")]: coord(p.latitude),
+      [key("longitude")]: coord(p.longitude),
+      [key("timezone")]: saved?.timezone || "",
+      ...(p.gender ? { [key("gender")]: String(p.gender).toLowerCase() } : {}),
     }));
     setErrors({});
   };
@@ -192,12 +222,21 @@ export default function BookingForm() {
 
   const validate = () => {
     const errs = {};
+    const today = toLocalDateKey(new Date());
+    // The same rules as the API, so a request never fails with a bare "Invalid request data".
+    const person = (p) => {
+      if (!form[p.name].trim()) errs[p.name] = "Required";
+      else if (form[p.name].trim().length > 100) errs[p.name] = "At most 100 characters";
+      if (!form[p.email].trim()) errs[p.email] = "Required";
+      else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(form[p.email].trim())) errs[p.email] = "Enter a valid email";
+      if (!form[p.whatsapp].trim()) errs[p.whatsapp] = "Required";
+      else if (form[p.whatsapp].replace(/\D/g, "").length < 10) errs[p.whatsapp] = "Enter a valid number";
+      if (!form[p.dob]) errs[p.dob] = "Required";
+      else if (form[p.dob] > today || form[p.dob] < "1900-01-01") errs[p.dob] = "Enter a valid date";
+    };
 
     if (isMatchMaking) {
-      if (!form.brideFullName.trim()) errs.brideFullName = "Required";
-      if (!form.brideEmail.trim()) errs.brideEmail = "Required";
-      if (!form.brideWhatsapp.trim()) errs.brideWhatsapp = "Required";
-      if (!form.brideDob) errs.brideDob = "Required";
+      person({ name: "brideFullName", email: "brideEmail", whatsapp: "brideWhatsapp", dob: "brideDob" });
       if (!form.brideTimeOfBirth) errs.brideTimeOfBirth = "Required";
       if (!form.brideBirthPlace.trim()) {
         errs.brideBirthPlace = "Required";
@@ -207,10 +246,7 @@ export default function BookingForm() {
 
       if (!form.brideGender) errs.brideGender = "Required";
       if (!form.bridePinCode.trim()) errs.bridePinCode = "Required";
-      if (!form.groomFullName.trim()) errs.groomFullName = "Required";
-      if (!form.groomEmail.trim()) errs.groomEmail = "Required";
-      if (!form.groomWhatsapp.trim()) errs.groomWhatsapp = "Required";
-      if (!form.groomDob) errs.groomDob = "Required";
+      person({ name: "groomFullName", email: "groomEmail", whatsapp: "groomWhatsapp", dob: "groomDob" });
       if (!form.groomTimeOfBirth) errs.groomTimeOfBirth = "Required";
       if (!form.groomBirthPlace.trim()) {
         errs.groomBirthPlace = "Required";
@@ -221,10 +257,7 @@ export default function BookingForm() {
       if (!form.groomGender) errs.groomGender = "Required";
       if (!form.groomPinCode.trim()) errs.groomPinCode = "Required";
     } else {
-      if (!form.fullName.trim()) errs.fullName = "Required";
-      if (!form.email.trim()) errs.email = "Required";
-      if (!form.whatsapp.trim()) errs.whatsapp = "Required";
-      if (!form.dob) errs.dob = "Required";
+      person({ name: "fullName", email: "email", whatsapp: "whatsapp", dob: "dob" });
       if (!form.timeOfBirth) errs.timeOfBirth = "Required";
       if (!form.birthPlace.trim()) {
         errs.birthPlace = "Required";
@@ -235,7 +268,7 @@ export default function BookingForm() {
       if (!form.pinCode.trim()) errs.pinCode = "Required";
     }
 
-    if (!form.reportLanguage) errs.reportLanguage = "Required";
+    if (!reportLanguage) errs.reportLanguage = "Required";
     if (!form.agreed) errs.agreed = "You must agree to the Terms & Conditions";
     return errs;
   };
@@ -286,7 +319,7 @@ export default function BookingForm() {
 
       if (isMatchMaking) {
         buyPayload.matchMakingDetails = {
-          reportLanguage: form.reportLanguage,
+          reportLanguage,
           bride: {
             fullName: form.brideFullName,
             email: form.brideEmail,
@@ -298,6 +331,7 @@ export default function BookingForm() {
             pinCode: form.bridePinCode,
             latitude: form.brideLatitude,
             longitude: form.brideLongitude,
+            ...(form.brideTimezone ? { timezone: form.brideTimezone } : {}),
           },
           groom: {
             fullName: form.groomFullName,
@@ -310,6 +344,7 @@ export default function BookingForm() {
             pinCode: form.groomPinCode,
             latitude: form.groomLatitude,
             longitude: form.groomLongitude,
+            ...(form.groomTimezone ? { timezone: form.groomTimezone } : {}),
           },
         };
       } else {
@@ -322,9 +357,10 @@ export default function BookingForm() {
           birthPlace: form.birthPlace,
           gender: form.gender,
           pinCode: form.pinCode,
-          reportLanguage: form.reportLanguage,
+          reportLanguage,
           latitude: form.latitude,
           longitude: form.longitude,
+          ...(form.timezone ? { timezone: form.timezone } : {}),
         };
       }
 
@@ -365,8 +401,6 @@ export default function BookingForm() {
             razorpay_order_id: response.razorpay_order_id,
             razorpay_payment_id: response.razorpay_payment_id,
             razorpay_signature: response.razorpay_signature,
-            reportId: report._id,
-            formData: form,
           });
 
           processingRef.current = false;
@@ -1187,15 +1221,18 @@ export default function BookingForm() {
               </label>
               <select
                 name="reportLanguage"
-                value={form.reportLanguage}
+                value={reportLanguage}
                 onChange={handleChange}
-                className={`w-full px-4 py-2.5 rounded-xl border text-sm bg-[#faf8f4] text-[#222] outline-none focus:border-primary transition-colors appearance-none ${errors.reportLanguage ? "border-red-400" : "border-secondary"} ${!form.reportLanguage ? "text-[#bbb]" : ""}`}
+                className={`w-full px-4 py-2.5 rounded-xl border text-sm bg-[#faf8f4] text-[#222] outline-none focus:border-primary transition-colors appearance-none ${errors.reportLanguage ? "border-red-400" : "border-secondary"} ${!reportLanguage ? "text-[#bbb]" : ""}`}
               >
                 <option value="" disabled>
                   Select language
                 </option>
-                <option value="en">English</option>
-                <option value="hi">Hindi</option>
+                {reportLanguages.map((lang) => (
+                  <option key={lang} value={lang}>
+                    {LANGUAGE_LABELS[lang]}
+                  </option>
+                ))}
               </select>
               {errors.reportLanguage && (
                 <p className="text-red-500 text-xs mt-1">
@@ -1233,7 +1270,9 @@ export default function BookingForm() {
               <span className="text-sm text-[#555]">
                 I agree to the{" "}
                 <a
-                  href="#"
+                  href="/terms-conditions/"
+                  target="_blank"
+                  rel="noopener noreferrer"
                   className="text-primary underline underline-offset-2 hover:text-gold transition-colors"
                 >
                   Terms and Conditions

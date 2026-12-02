@@ -66,9 +66,8 @@ export const useAstrologyStore = create(
       },
 
       generateKundli: async (params) => {
-        set({ formData: params });
-
-        console.log("Params", params);
+        // A new kundli: drop the previous person's chart so it is never shown for this one.
+        set({ formData: params, birthChart: null });
 
         const updatedParams = {
           latitude: params.latitude,
@@ -76,6 +75,9 @@ export const useAstrologyStore = create(
           dob: params.dob,
           hour: params.hour,
           min: params.min,
+          // IANA zone of the birth place from place search; without it the API may refuse the
+          // request (TIMEZONE_REQUIRED) when it has not cached the zone for these coordinates.
+          ...(params.timezone ? { timezone: params.timezone } : {}),
           label:
             "astro_details,basic_panchang,planets,manglik,kalsarpa_details,pitra_dosha_report,sadhesati_current_status,vimshottri_antar_vdasha",
         };
@@ -116,8 +118,6 @@ export const useAstrologyStore = create(
           updatedParams,
           "kundli",
         );
-
-        console.log("result", result);
 
         return result;
       },

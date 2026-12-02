@@ -56,7 +56,7 @@ function StepBar({ step, steps = STEPS }) {
                 {label}
               </span>
             </div>
-            {i < STEPS.length - 1 && (
+            {i < steps.length - 1 && (
               <div
                 className={`flex-1 h-px mx-2 transition-colors ${done ? "bg-green-300" : "bg-black/8"}`}
               />
@@ -222,6 +222,7 @@ function Step2({ form, setForm, errors }) {
           {type === "textarea" ? (
             <textarea
               rows={2}
+              maxLength={1000}
               placeholder={placeholder}
               value={form[key]}
               onChange={(e) =>
@@ -299,7 +300,8 @@ function Step3({ consultation, selectedDate, selectedSlot, form }) {
   const priceInr = modeObj?.price?.inr ?? consultation?.price?.inr ?? 0;
   const chargeInr = modeObj?.priceWithGst || consultation?.priceWithGst || priceInr;
   const formattedPrice = chargeInr > 0 ? convert(chargeInr) : "—";
-  const gstType = modeObj?.gst?.type ?? consultation?.gst?.type ?? "inclusive";
+  // The total is the price with GST (the API's priceWithGst), whatever the GST type.
+  const gstEnabled = (modeObj?.gst ?? consultation?.gst)?.enabled !== false;
   const mode = modeObj?.mode ?? consultation?.mode;
   const modeLbl = MODE_LABELS[mode] ?? mode ?? "—";
 
@@ -357,9 +359,11 @@ function Step3({ consultation, selectedDate, selectedSlot, form }) {
             {formattedPrice}
           </span>
         </div>
-        <p className="text-[10px] font-body text-black/35 text-right -mt-2">
-          {gstType === "inclusive" ? "Inclusive of GST" : "Includes GST added at checkout"}
-        </p>
+        {gstEnabled && (
+          <p className="text-[10px] font-body text-black/35 text-right -mt-2">
+            Inclusive of GST
+          </p>
+        )}
       </div>
       <p className="text-[11px] font-body text-black/45 text-center leading-relaxed">
         By confirming, you agree to our Terms &amp; No-Refund Policy. All
@@ -436,8 +440,8 @@ export default function BookingModal({ consultation, onClose, onConfirm }) {
     return blocked;
   };
 
-  const displaySlots =
-    localSlots.length > 0 ? localSlots : Array.isArray(slots) ? slots : [];
+  // Only the slots of the date selected now (the store keeps the previous date's on an error).
+  const displaySlots = localSlots;
 
   const selectedMode = consultation?.selectedMode;
   const resolvedMode = selectedMode?.mode ?? consultation?.mode;

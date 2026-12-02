@@ -87,15 +87,14 @@ export default function BirthChart({ planets = [] }) {
   const { formData, birthChart, generateBirthChart, loading } =
     useAstrologyStore();
 
-  console.log("FormData", formData);
-
   useEffect(() => {
     generateBirthChart({
-      latitude: formData?.latitude || "28.6139",
-      longitude: formData?.longitude || "77.2090",
+      latitude: formData?.latitude,
+      longitude: formData?.longitude,
       dob: formData?.dob,
       hour: parseInt(formData?.hour),
       min: parseInt(formData?.min),
+      ...(formData?.timezone ? { timezone: formData.timezone } : {}),
       label: "birth_chart",
     });
   }, []);

@@ -5,6 +5,8 @@ import { motion, AnimatePresence } from "framer-motion";
 import { Link, useNavigate } from "react-router-dom";
 import { useAstrologyStore } from "../../store/useAstrologyStore";
 import FaqSection from "../Faqs/Faqsection";
+import toast from "react-hot-toast";
+import { toLocalDateKey } from "../../utils/date";
 
 const WHY_CHOOSE_US = [
   {
@@ -162,7 +164,8 @@ function validateForm(form) {
     errors.name = "Name is required.";
   } else if (form.name.trim().length < 2) {
     errors.name = "Name must be at least 2 characters.";
-  } else if (!/^[a-zA-Z\s]+$/.test(form.name.trim())) {
+  } else if (!/^[\p{L}\p{M}\s.'-]+$/u.test(form.name.trim())) {
+    // Any script (Hindi names too), with spaces, dots, apostrophes and hyphens.
     errors.name = "Name can only contain letters and spaces.";
   }
 
@@ -175,6 +178,8 @@ function validateForm(form) {
     const selected = new Date(form.dob);
     if (selected > today) {
       errors.dob = "Date of birth cannot be in the future.";
+    } else if (form.dob < "1900-01-01") {
+      errors.dob = "Date of birth must be in 1900 or later.";
     }
   }
 
@@ -236,6 +241,7 @@ export function GenerateKundliForm() {
     place: "",
     latitude: "",
     longitude: "",
+    timezone: "",
   });
 
   const [errors, setErrors] = useState({});
@@ -258,7 +264,7 @@ export function GenerateKundliForm() {
 
   const handlePlaceChange = (e) => {
     const val = e.target.value;
-    const updated = { ...form, place: val, latitude: "", longitude: "" };
+    const updated = { ...form, place: val, latitude: "", longitude: "", timezone: "" };
     setForm(updated);
     setSuggestions([]);
     setShowDropdown(false);
@@ -284,6 +290,7 @@ export function GenerateKundliForm() {
       place: item.formattedAddress,
       latitude: String(item.location.latitude),
       longitude: String(item.location.longitude),
+      timezone: item.timezone || "",
     };
     setForm(updated);
     setShowDropdown(false);
@@ -306,8 +313,9 @@ export function GenerateKundliForm() {
     const params = {
       name: form.name,
       place: form.place,
-      latitude: form.latitude || "28.6139",
-      longitude: form.longitude || "77.2090",
+      latitude: form.latitude,
+      longitude: form.longitude,
+      timezone: form.timezone,
       dob: formatDob(form.dob),
       hour: parseInt(hour),
       min: parseInt(min),
@@ -317,9 +325,11 @@ export function GenerateKundliForm() {
 
     const res = await generateKundli(params);
     if (res.success) navigate("/kundli/report");
+    else toast.error(res.error || "Could not generate the kundli. Please try again.");
   };
 
-  const todayStr = new Date().toISOString().split("T")[0];
+  // Local date: toISOString() would give yesterday's date in IST before 05:30.
+  const todayStr = toLocalDateKey(new Date());
 
   return (
     <motion.div
@@ -384,6 +394,7 @@ export function GenerateKundliForm() {
               type="date"
               value={form.dob}
               onChange={set("dob")}
+              min="1900-01-01"
               max={todayStr}
               className={`${inputClass} ${fieldBorder(errors.dob, false)}`}
             />

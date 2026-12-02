@@ -1,13 +1,14 @@
 /* eslint-disable no-unused-vars */
-import { useState } from "react";
+import { useState, useRef } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { motion, AnimatePresence } from "framer-motion";
-import { Users, User } from "lucide-react";
+import { Users, User, MapPin, Loader2, Check } from "lucide-react";
 import PageHero from "../../components/HeroPage";
 import { toast } from "react-hot-toast";
 import { useAstrologyStore } from "../../store/useAstrologyStore";
 import FaqSection from "../Faqs/Faqsection";
 import Seo from "@/components/Seo";
+import { toLocalDateKey } from "../../utils/date";
 
 // ─── Animations ───────────────────────────────────────────────────────────────
 const fadeUp = {
@@ -31,14 +32,22 @@ const inputClass =
 const labelClass =
   "block text-sm font-medium text-primary mb-1.5 tracking-wide";
 
-const defaultBoy = { name: "", dob: "", time: "", place: "", gender: "male" };
+// latitude/longitude/timezone come from the place picked in the place search.
+const defaultBoy = { name: "", dob: "", time: "", place: "", latitude: "", longitude: "", timezone: "", gender: "male" };
 const defaultGirl = {
   name: "",
   dob: "",
   time: "",
   place: "",
+  latitude: "",
+  longitude: "",
+  timezone: "",
   gender: "female",
 };
+
+// Every section the API calculates for a match (see the match report page).
+const MATCH_LABELS =
+  "match_ashtakoot_points,match_birth_details,match_astro_details,match_percentage,match_manglik_report,match_planet_details";
 
 // ─── SEO content data ─────────────────────────────────────────────────────────
 const WHY_MATCHING_MATTERS = [
@@ -380,6 +389,43 @@ function MatchWhyChooseCard({ feature, delay }) {
 // ─── PersonForm ───────────────────────────────────────────────────────────────
 function PersonForm({ form, setForm }) {
   const set = (k) => (e) => setForm((p) => ({ ...p, [k]: e.target.value }));
+  const { getGeoDetails } = useAstrologyStore();
+  const [suggestions, setSuggestions] = useState([]);
+  const [geoLoading, setGeoLoading] = useState(false);
+  const [showDropdown, setShowDropdown] = useState(false);
+  const debounceRef = useRef(null);
+
+  // Typing a place clears the previous coordinates: only a place picked from the search counts.
+  const handlePlaceChange = (e) => {
+    const val = e.target.value;
+    setForm((p) => ({ ...p, place: val, latitude: "", longitude: "", timezone: "" }));
+    setSuggestions([]);
+    setShowDropdown(false);
+    if (debounceRef.current) clearTimeout(debounceRef.current);
+    if (val.trim().length < 2) return;
+    debounceRef.current = setTimeout(async () => {
+      setGeoLoading(true);
+      const res = await getGeoDetails({ place: val.trim() });
+      setGeoLoading(false);
+      if (res.success && Array.isArray(res.data) && res.data.length) {
+        setSuggestions(res.data);
+        setShowDropdown(true);
+      }
+    }, 400);
+  };
+
+  const handleSelect = (item) => {
+    setForm((p) => ({
+      ...p,
+      place: item.formattedAddress,
+      latitude: String(item.location.latitude),
+      longitude: String(item.location.longitude),
+      timezone: item.timezone || "",
+    }));
+    setShowDropdown(false);
+    setSuggestions([]);
+  };
+
   return (
     <div className="space-y-4">
       <div>
@@ -398,6 +444,8 @@ function PersonForm({ form, setForm }) {
           type="date"
           value={form.dob}
           onChange={set("dob")}
+          min="1900-01-01"
+          max={toLocalDateKey(new Date())}
           className={inputClass}
         />
       </div>
@@ -412,13 +460,42 @@ function PersonForm({ form, setForm }) {
       </div>
       <div>
         <label className={labelClass}>Birth Place</label>
-        <input
-          type="text"
-          value={form.place}
-          onChange={set("place")}
-          placeholder="e.g. Delhi, India"
-          className={inputClass}
-        />
+        <div className="relative">
+          <input
+            type="text"
+            value={form.place}
+            onChange={handlePlaceChange}
+            onBlur={() => setTimeout(() => setShowDropdown(false), 200)}
+            placeholder="Search city or place..."
+            autoComplete="off"
+            className={`${inputClass} pr-9`}
+          />
+          <div className="absolute right-3 top-1/2 -translate-y-1/2">
+            {geoLoading ? (
+              <Loader2 className="w-3.5 h-3.5 text-primary animate-spin" />
+            ) : form.latitude ? (
+              <Check className="w-3.5 h-3.5 text-green-500" />
+            ) : (
+              <MapPin className="w-3.5 h-3.5 text-black/25" />
+            )}
+          </div>
+          {showDropdown && suggestions.length > 0 && (
+            <ul className="absolute z-50 w-full mt-1.5 bg-white border border-[#e0d9f5] rounded-xl shadow-xl overflow-hidden max-h-56 overflow-y-auto">
+              {suggestions.map((item, i) => (
+                <li
+                  key={`${item.formattedAddress}-${i}`}
+                  onMouseDown={() => handleSelect(item)}
+                  className="px-4 py-2.5 flex items-start gap-2.5 hover:bg-secondary/40 cursor-pointer border-b border-[#f3f0fb] last:border-0 transition-colors"
+                >
+                  <MapPin className="w-3 h-3 text-primary/40 shrink-0 mt-0.5" />
+                  <span className="text-xs text-black/70 leading-relaxed">
+                    {item.formattedAddress}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
       </div>
     </div>
   );
@@ -460,6 +537,11 @@ function KundliMatchCard() {
         return false;
       }
 
+      if (!form.latitude || !form.longitude) {
+        toast.error(`Please select ${label.toLowerCase()}'s birth place from the suggestions.`);
+        return false;
+      }
+
       return true;
     };
 
@@ -483,108 +565,41 @@ function KundliMatchCard() {
     const girlTime = parseTime(girlForm.time);
 
     const params = {
-      male_lat: 28.6139,
-      male_long: 77.209,
+      male_lat: boyForm.latitude,
+      male_long: boyForm.longitude,
+      ...(boyForm.timezone ? { male_timezone: boyForm.timezone } : {}),
       male_dob: formatDob(boyForm.dob),
       male_hour: boyTime.hour,
       male_min: boyTime.min,
       male_name: boyForm.name.trim(),
 
-      female_lat: 19.076,
-      female_long: 72.8777,
+      female_lat: girlForm.latitude,
+      female_long: girlForm.longitude,
+      ...(girlForm.timezone ? { female_timezone: girlForm.timezone } : {}),
       female_dob: formatDob(girlForm.dob),
       female_hour: girlTime.hour,
       female_min: girlTime.min,
       female_name: girlForm.name.trim(),
 
-      label: "match_ashtakoot_points",
+      label: MATCH_LABELS,
     };
 
     const result = await generateMatchMaking(params);
 
     if (result.success && result.data?.data) {
+      // Names and birth data for the report page header (never sent back to the API).
+      useAstrologyStore.setState({
+        matchFormData: {
+          boy: { name: boyForm.name.trim(), dob: boyForm.dob, time: boyForm.time, place: boyForm.place },
+          girl: { name: girlForm.name.trim(), dob: girlForm.dob, time: girlForm.time, place: girlForm.place },
+        },
+      });
       toast.success("✨ Kundli matched successfully!");
       navigate("/kundli-match/report");
       return;
     }
 
-    // ── Fallback mock — set directly into store ───────────────────────────────
-    useAstrologyStore.setState({
-      matchMaking: {
-        match_ashtakoot_points: {
-          varna: {
-            description: "Natural Refinement / Work",
-            male_koot_attribute: "Shoodra",
-            female_koot_attribute: "Shoodra",
-            total_points: 1,
-            received_points: 1,
-          },
-          vashya: {
-            description: "Innate Giving / Attraction",
-            male_koot_attribute: "Maanav",
-            female_koot_attribute: "Maanav",
-            total_points: 2,
-            received_points: 2,
-          },
-          tara: {
-            description: "Comfort - Prosperity - Health",
-            male_koot_attribute: "Swati",
-            female_koot_attribute: "Dhanishtha",
-            total_points: 3,
-            received_points: 3,
-          },
-          yoni: {
-            description: "Intimate Physical compatibility",
-            male_koot_attribute: "Mahisha",
-            female_koot_attribute: "Singh",
-            total_points: 4,
-            received_points: 2,
-          },
-          maitri: {
-            description: "Friendship and mental bond",
-            male_koot_attribute: "Venus",
-            female_koot_attribute: "Saturn",
-            total_points: 5,
-            received_points: 5,
-          },
-          gan: {
-            description: "Temperament compatibility",
-            male_koot_attribute: "Dev",
-            female_koot_attribute: "Rakshasa",
-            total_points: 6,
-            received_points: 0,
-          },
-          bhakut: {
-            description: "Constructive ability / Society",
-            male_koot_attribute: "Libra",
-            female_koot_attribute: "Aquarius",
-            total_points: 7,
-            received_points: 0,
-          },
-          nadi: {
-            description: "Progeny / Genetic compatibility",
-            male_koot_attribute: "Ant",
-            female_koot_attribute: "Madhya",
-            total_points: 8,
-            received_points: 8,
-          },
-          total: {
-            total_points: 36,
-            received_points: 21,
-            minimum_required: 18,
-          },
-          conclusion: {
-            status: true,
-            report:
-              "The match has scored 21 points out of 36. This is a reasonably good score. Your rashi lords are friendly with each other, signifying mental compatibility and mutual affection. This is a favourable Ashtakoota match.",
-          },
-        },
-      },
-      formData: params,
-    });
-
-    toast.success("✨ Kundli matched successfully!");
-    navigate("/kundli-match/report");
+    toast.error(result.error || "Could not match the kundlis. Please try again.");
   };
 
   return (
@@ -1002,7 +1017,7 @@ function KundliMatchCard() {
         <p className="text-sm sm:text-lg text-black max-w-4xl mx-auto leading-relaxed mb-10">
           If you fell in love and your online{" "}
           <Link
-            to={"/personalized-astrology-reports/match-making-report"}
+            to={"/personalized-astrology-reports/marriage"}
             className="underline font-medium text-gold"
           >
             kundli matching report

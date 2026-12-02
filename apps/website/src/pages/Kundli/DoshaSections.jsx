@@ -4,10 +4,10 @@ import { useState } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import { useAstrologyStore } from "../../store/useAstrologyStore";
 
+// Kaal Sarp and Pitra dosha are no longer part of the free kundli (owner decision 2026-11-24:
+// the API returns nothing for them), so their tabs are not shown.
 const DOSHA_TABS = [
   { id: "mangal", label: "Mangal Dosha" },
-  { id: "kaal", label: "Kaal Sarp Dosha" },
-  { id: "pitra", label: "Pitra Dosha" },
   { id: "sadhesati", label: "Sadhesati" },
 ];
 
@@ -104,7 +104,13 @@ function SadhesatiTable({ data }) {
       <InfoRow label="Report" value={data.report ?? "—"} />
       <InfoRow
         label="Current Phase"
-        value={data.is_undergoing_sadhesati ?? "—"}
+        value={
+          data.is_undergoing_sadhesati == null
+            ? "—"
+            : data.is_undergoing_sadhesati
+              ? "Yes"
+              : "No"
+        }
       />
       <InfoRow label="Moon Sign" value={data.moon_sign ?? "—"} />
       <InfoRow label="Saturn Sign" value={data.saturn_sign ?? "—"} />
@@ -198,11 +204,12 @@ export default function DoshaSection({ data }) {
     sadhesati: <SadhesatiTable data={sadhesatiData} />,
   };
 
+  // Present only when the result says so (not merely because a section was returned).
   const entryCounts = {
-    mangal: mangalData ? 1 : 0,
-    kaal: kaalData ? 1 : 0,
-    pitra: pitraData ? 1 : 0,
-    sadhesati: sadhesatiData ? 1 : 0,
+    mangal: mangalData?.is_present ? 1 : 0,
+    kaal: kaalData?.present ? 1 : 0,
+    pitra: pitraData?.is_pitri_dosha_present ? 1 : 0,
+    sadhesati: sadhesatiData?.is_undergoing_sadhesati ? 1 : 0,
   };
 
   return (

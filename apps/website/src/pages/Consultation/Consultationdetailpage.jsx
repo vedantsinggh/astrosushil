@@ -23,7 +23,11 @@ import PageHero from "@/components/HeroPage";
 export default function ConsultationDetailPage() {
   const { convert } = useCurrency();
   const { id } = useParams();
-  const { consultation, loading, getConsultationById } = useConsultationStore();
+  const {
+    consultation,
+    consultationLoading: loading,
+    getConsultationById,
+  } = useConsultationStore();
 
   const [bookingOpen, setBookingOpen] = useState(false);
   const [successBooking, setSuccessBooking] = useState(null);

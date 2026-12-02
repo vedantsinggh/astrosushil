@@ -89,6 +89,9 @@ const toBackendDate = (date) => {
 };
 const toBackendSlot = (slot) => `${slot.startTime}-${slot.endTime}`;
 
+/** What the customer pays for a mode, in rupees: the price with GST (normalised by the store). */
+const modePrice = (m) => m?.priceWithGst ?? m?.price ?? 0;
+
 function StepIndicator({ step, steps = STEPS }) {
   return (
     <div className="flex items-center justify-center gap-0 mb-10">
@@ -120,7 +123,7 @@ function StepIndicator({ step, steps = STEPS }) {
                 {label}
               </span>
             </div>
-            {i < STEPS.length - 1 && (
+            {i < steps.length - 1 && (
               <div
                 className={`w-12 sm:w-20 h-0.5 mx-1 -mt-3.5 transition-colors duration-500 ${done ? "bg-primary" : "bg-gray-200"}`}
               />
@@ -241,7 +244,7 @@ function ModePill({ modeObj, selected, onClick }) {
       {MODE_LABELS[modeObj.mode] || modeObj.mode}
       {selected && (
         <span className="ml-1 font-bold">
-          · ₹{modeObj.price?.inr?.toLocaleString("en-IN")}
+          · {fmt(modePrice(modeObj))}
         </span>
       )}
     </button>
@@ -270,22 +273,26 @@ function Step1({
   const planOptions = filteredPlans.map((p) => ({
     value: p._id,
     label: p.title,
-    subtitle: `${p.duration} min`,
+    subtitle: p.duration > 0 ? `${p.duration} min` : "",
   }));
 
   const selectedPlan = filteredPlans.find((p) => p._id === selectedPlanId);
   const modes = selectedPlan?.modes || [];
 
-  // Reset plan when category changes
-  useEffect(() => {
+  // Changing the category or the service resets what depends on it. Done in the handlers, not in
+  // effects: an effect would also run when this step remounts (Back from step 2) and clear the
+  // customer's choice.
+  const changeCategory = (value) => {
+    if (value === selectedCategory) return;
+    setSelectedCategory(value);
     setSelectedPlanId("");
     setSelectedModeIdx(0);
-  }, [selectedCategory]);
-
-  // Reset mode when plan changes
-  useEffect(() => {
+  };
+  const changePlan = (value) => {
+    if (value === selectedPlanId) return;
+    setSelectedPlanId(value);
     setSelectedModeIdx(0);
-  }, [selectedPlanId]);
+  };
 
   return (
     <motion.div
@@ -302,7 +309,7 @@ function Step1({
         value={selectedCategory}
         placeholder="Select category"
         options={categories}
-        onChange={setSelectedCategory}
+        onChange={changeCategory}
       />
 
       <CustomDropdown
@@ -311,7 +318,7 @@ function Step1({
         value={selectedPlanId}
         placeholder="Select service"
         options={planOptions}
-        onChange={setSelectedPlanId}
+        onChange={changePlan}
         disabled={!selectedCategory}
       />
 
@@ -383,13 +390,19 @@ function Step1({
               </div>
               <div className="mt-3 flex items-center justify-between">
                 <span className="flex items-center gap-1.5 text-xs text-black/40">
-                  <Clock size={11} /> {selectedPlan.duration} min session
+                  {modes[selectedModeIdx]?.mode === "message" ? (
+                    <>
+                      <Clock size={11} /> Response within{" "}
+                      {selectedPlan.responseDays || 0} days
+                    </>
+                  ) : selectedPlan.duration > 0 ? (
+                    <>
+                      <Clock size={11} /> {selectedPlan.duration} min session
+                    </>
+                  ) : null}
                 </span>
                 <span className="font-bold text-primary text-xl">
-                  ₹
-                  {modes[selectedModeIdx]?.price?.inr?.toLocaleString(
-                    "en-IN",
-                  ) ?? "—"}
+                  {modes[selectedModeIdx] ? fmt(modePrice(modes[selectedModeIdx])) : "—"}
                 </span>
               </div>
             </div>
@@ -447,7 +460,7 @@ function Step2({
             animate={{ opacity: 1, y: 0 }}
           >
             <p className="text-xs font-semibold text-primary/60 uppercase tracking-widest mb-3">
-              Available Slots —{" "}
+              Available Slots (IST) —{" "}
               {selectedDate.toLocaleDateString("en-IN", {
                 weekday: "long",
                 day: "numeric",
@@ -537,6 +550,7 @@ function Step3({ form, setForm, errors }) {
           {type === "textarea" ? (
             <textarea
               rows={3}
+              maxLength={1000}
               placeholder={placeholder}
               value={form[key]}
               onChange={(e) =>
@@ -599,8 +613,9 @@ function Step3({ form, setForm, errors }) {
 }
 
 function Step4({ plan, activeMode, selectedDate, selectedSlot, form }) {
-  const price = activeMode?.priceWithGst || activeMode?.price?.inr;
-  const gstType = activeMode?.gst?.type ?? "inclusive";
+  const price = modePrice(activeMode);
+  // The total is the price with GST (the API's priceWithGst), whatever the GST type.
+  const gstEnabled = activeMode?.gst?.enabled !== false;
   const rows = [
     { label: "Service", value: plan?.title },
     { label: "Mode", value: MODE_LABELS[activeMode?.mode] ?? activeMode?.mode },
@@ -654,9 +669,11 @@ function Step4({ plan, activeMode, selectedDate, selectedSlot, form }) {
           <span className="font-bold text-primary">Total</span>
           <span className="font-bold text-primary text-2xl">{fmt(price)}</span>
         </div>
-        <p className="text-[10px] text-black/35 text-right -mt-2">
-          {gstType === "inclusive" ? "Inclusive of GST" : "Includes GST added at checkout"}
-        </p>
+        {gstEnabled && (
+          <p className="text-[10px] text-black/35 text-right -mt-2">
+            Inclusive of GST
+          </p>
+        )}
       </div>
 
       <div className="flex items-start gap-2.5 bg-primary/10 border border-primary/20 rounded-xl px-4 py-3">
@@ -730,10 +747,19 @@ export default function Bookappointment() {
     ? ["Choose Service", "Your Details", "Confirm"]
     : STEPS;
   const displayStep = isMessageConsultation && step > 1 ? step - 1 : step;
-  const resolvedPrice = activeMode?.priceWithGst || activeMode?.price?.inr;
+  const resolvedPrice = modePrice(activeMode);
 
-  const displaySlots =
-    localSlots.length > 0 ? localSlots : Array.isArray(slots) ? slots : [];
+  // Only the slots of the date selected now (the store keeps the previous date's on an error).
+  const displaySlots = localSlots;
+
+  // Another service or mode: its slots differ (length, availability), so pick the date again.
+  useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- reset dependent selection
+    setSelectedDate(null);
+    setSelectedSlot(null);
+    setLocalSlots([]);
+    setSlotMessage("");
+  }, [selectedPlanId, selectedModeIdx]);
 
   const handleDateSelect = async (date) => {
     setSelectedDate(date);

@@ -1,4 +1,6 @@
 import { useState, useRef } from "react";
+import { Link } from "react-router-dom";
+import { useAstrologyStore } from "../../store/useAstrologyStore";
 
 const loadScript = (src) =>
   new Promise((resolve, reject) => {
@@ -21,396 +23,6 @@ const captureEl = (el) =>
     windowHeight: el.scrollHeight,
   });
 
-const data = {
-  match_birth_details: {
-    male_astro_details: {
-      year: 2012,
-      month: 1,
-      day: 11,
-      hour: 13,
-      minute: 13,
-      latitude: 28.5355161,
-      longitude: 77.3910265,
-      timezone: 5.5,
-      sunrise: "7:14:14",
-      sunset: "17:41:59",
-    },
-    female_astro_details: {
-      year: 2011,
-      month: 2,
-      day: 14,
-      hour: 12,
-      minute: 13,
-      latitude: 28.7040592,
-      longitude: 77.10249019999999,
-      timezone: 5.5,
-      sunrise: "7:1:15",
-      sunset: "18:10:36",
-    },
-  },
-  match_ashtakoot_points: {
-    varna: {
-      description: "Natural Refinement / Work",
-      male_koot_attribute: "Vipra",
-      female_koot_attribute: "Shoodra",
-      total_points: 1,
-      received_points: 1,
-    },
-    vashya: {
-      description: "Innate Giving / Attraction",
-      male_koot_attribute: "Jalchar",
-      female_koot_attribute: "Maanav",
-      total_points: 2,
-      received_points: 0.5,
-    },
-    tara: {
-      description: "Comfort - Prosperity - Health",
-      male_koot_attribute: "Ashlesha",
-      female_koot_attribute: "Mrigshira",
-      total_points: 3,
-      received_points: 1.5,
-    },
-    yoni: {
-      description: "Intimate Physical",
-      male_koot_attribute: "Marjaar",
-      female_koot_attribute: "Sarp",
-      total_points: 4,
-      received_points: 1,
-    },
-    maitri: {
-      description: "Friendship",
-      male_koot_attribute: "Moon",
-      female_koot_attribute: "Mercury",
-      total_points: 5,
-      received_points: 1,
-    },
-    gan: {
-      description: "Temperament",
-      male_koot_attribute: "Rakshasa",
-      female_koot_attribute: "Dev",
-      total_points: 6,
-      received_points: 1,
-    },
-    bhakut: {
-      description: "Constructive Ability / Society",
-      male_koot_attribute: "Cancer",
-      female_koot_attribute: "Gemini",
-      total_points: 7,
-      received_points: 0,
-    },
-    nadi: {
-      description: "Progeny / Excess",
-      male_koot_attribute: "Ant",
-      female_koot_attribute: "Madhya",
-      total_points: 8,
-      received_points: 8,
-    },
-    total: { total_points: 36, received_points: 14, minimum_required: 18 },
-    conclusion: {
-      status: false,
-      report:
-        "Ashtakoota matching is only 14 points out of 36 points. Please consider all other things mentioned in kundali.",
-    },
-  },
-  match_astro_details: {
-    male_astro_details: {
-      ascendant: "Aries",
-      Varna: "Vipra",
-      Vashya: "Jalchar",
-      Yoni: "Marjaar",
-      Gan: "Rakshasa",
-      Nadi: "Ant",
-      SignLord: "Moon",
-      sign: "Cancer",
-      Naksahtra: "Ashlesha",
-      NaksahtraLord: "Mercury",
-      Charan: 2,
-      Yog: "Priti",
-      Karan: "Vanija",
-      Tithi: "Krishna Tritiya",
-      tatva: "Water",
-      paya: "Silver",
-    },
-    female_astro_details: {
-      ascendant: "Taurus",
-      Varna: "Shoodra",
-      Vashya: "Maanav",
-      Yoni: "Sarp",
-      Gan: "Dev",
-      Nadi: "Madhya",
-      SignLord: "Mercury",
-      sign: "Gemini",
-      Naksahtra: "Mrigshira",
-      NaksahtraLord: "Mars",
-      Charan: 4,
-      Yog: "Vishkumbha",
-      Karan: "Vanija",
-      Tithi: "Shukla-Ekadashi",
-      tatva: "Air",
-      paya: "Iron",
-    },
-  },
-  match_percentage: {
-    ashtakoota_percentage: 39,
-    manglik_match_percentage: 78,
-    rajju_match_percentage: 100,
-    vedha_match_percentage: 100,
-    match_percentage: 69,
-    is_match_good: true,
-  },
-  match_making_report: {
-    ashtakoota: { status: false, received_points: 14 },
-    manglik: { status: true, male_percentage: 18.75, female_percentage: 20.25 },
-    rajju_dosha: { status: false },
-    vedha_dosha: { status: false },
-    conclusion: {
-      match_report:
-        "Though the Ashtakoota matching points are quite less, the remaining factors are indicating positive results. Hence, you are advised to consult an astrologer before going ahead with this alliance.",
-    },
-  },
-  match_obstructions: {
-    is_present: false,
-    vedha_report:
-      "The Nakshatras of male and female does not belong to Vedha Kutir pair and therefore no Vedha dosha.",
-  },
-  match_dashakoot_points: {
-    dina: {
-      male_koot_attribute: "Ashlesha",
-      female_koot_attribute: "Mrigshira",
-      total_points: 3,
-      received_points: 0,
-    },
-    gana: {
-      male_koot_attribute: "Rakshasa",
-      female_koot_attribute: "Dev",
-      total_points: 4,
-      received_points: 0,
-    },
-    yoni: {
-      male_koot_attribute: "Marjaar",
-      female_koot_attribute: "Sarp",
-      total_points: 4,
-      received_points: 0,
-    },
-    rashi: {
-      male_koot_attribute: "Cancer",
-      female_koot_attribute: "Gemini",
-      total_points: 7,
-      received_points: 0,
-    },
-    rasyadhipati: {
-      male_koot_attribute: "Moon",
-      female_koot_attribute: "Mercury",
-      total_points: 5,
-      received_points: 1,
-    },
-    rajju: {
-      male_koot_attribute: "-",
-      female_koot_attribute: "-",
-      total_points: 5,
-      received_points: 5,
-    },
-    vedha: {
-      male_koot_attribute: "Ashlesha",
-      female_koot_attribute: "Mrigshira",
-      total_points: 2,
-      received_points: 2,
-    },
-    vashya: {
-      male_koot_attribute: "Jalchar",
-      female_koot_attribute: "Maanav",
-      total_points: 2,
-      received_points: 0.5,
-    },
-    mahendra: {
-      male_koot_attribute: "Ashlesha",
-      female_koot_attribute: "Mrigshira",
-      total_points: 2,
-      received_points: 0,
-    },
-    streeDeergha: {
-      male_koot_attribute: "Ashlesha",
-      female_koot_attribute: "Mrigshira",
-      total_points: 2,
-      received_points: 0,
-    },
-    total: { total_points: 36, received_points: 8.5, minimum_required: 18 },
-  },
-  match_manglik_report: {
-    male: {
-      manglik_status: "INEFFECTIVE",
-      percentage_manglik_present: 18.75,
-      is_mars_manglik_cancelled: true,
-      is_present: false,
-      manglik_report:
-        "Manglik Dosha is present, but it is very weak and has little to no impact. So, you are not considered Manglik.",
-    },
-    female: {
-      manglik_status: "INEFFECTIVE",
-      percentage_manglik_present: 20.25,
-      is_mars_manglik_cancelled: false,
-      is_present: false,
-      manglik_report:
-        "Manglik Dosha is present, but it is very weak and has little to no impact. So, you are not considered Manglik.",
-    },
-    conclusion: {
-      match: true,
-      report:
-        "The boy is not a Manglik; nor is the girl a Manglik. Mangal Dosha being absent in either horoscopes, there shall be no ill effect on their marriage. This match is recommended.",
-    },
-  },
-  match_planet_details: {
-    male_planet_details: [
-      {
-        name: "Sun",
-        sign: "Sagittarius",
-        nakshatra: "Purva Shadha",
-        house: 9,
-        isRetro: "false",
-        planet_awastha: "Mrit",
-      },
-      {
-        name: "Moon",
-        sign: "Cancer",
-        nakshatra: "Ashlesha",
-        house: 4,
-        isRetro: "false",
-        planet_awastha: "Kumara",
-      },
-      {
-        name: "Mars",
-        sign: "Leo",
-        nakshatra: "Uttra Phalguni",
-        house: 5,
-        isRetro: "false",
-        planet_awastha: "Mrit",
-      },
-      {
-        name: "Mercury",
-        sign: "Sagittarius",
-        nakshatra: "Mool",
-        house: 9,
-        isRetro: "false",
-        planet_awastha: "Kumara",
-      },
-      {
-        name: "Jupiter",
-        sign: "Aries",
-        nakshatra: "Ashwini",
-        house: 1,
-        isRetro: "false",
-        planet_awastha: "Kumara",
-      },
-      {
-        name: "Venus",
-        sign: "Aquarius",
-        nakshatra: "Dhanishtha",
-        house: 11,
-        isRetro: "false",
-        planet_awastha: "Bala",
-      },
-      {
-        name: "Saturn",
-        sign: "Libra",
-        nakshatra: "Chitra",
-        house: 7,
-        isRetro: "false",
-        planet_awastha: "Bala",
-      },
-      {
-        name: "Rahu",
-        sign: "Scorpio",
-        nakshatra: "Jyeshtha",
-        house: 8,
-        isRetro: "true",
-        planet_awastha: "Kumara",
-      },
-      {
-        name: "Ketu",
-        sign: "Taurus",
-        nakshatra: "Rohini",
-        house: 2,
-        isRetro: "true",
-        planet_awastha: "Kumara",
-      },
-    ],
-    female_planet_details: [
-      {
-        name: "Sun",
-        sign: "Aquarius",
-        nakshatra: "Dhanishtha",
-        house: 10,
-        isRetro: "false",
-        planet_awastha: "Bala",
-      },
-      {
-        name: "Moon",
-        sign: "Gemini",
-        nakshatra: "Mrigshira",
-        house: 2,
-        isRetro: "false",
-        planet_awastha: "Kumara",
-      },
-      {
-        name: "Mars",
-        sign: "Capricorn",
-        nakshatra: "Dhanishtha",
-        house: 9,
-        isRetro: "false",
-        planet_awastha: "Bala",
-      },
-      {
-        name: "Mercury",
-        sign: "Capricorn",
-        nakshatra: "Shravan",
-        house: 9,
-        isRetro: "false",
-        planet_awastha: "Kumara",
-      },
-      {
-        name: "Jupiter",
-        sign: "Pisces",
-        nakshatra: "Uttra Bhadrapad",
-        house: 11,
-        isRetro: "false",
-        planet_awastha: "Vridha",
-      },
-      {
-        name: "Venus",
-        sign: "Sagittarius",
-        nakshatra: "Purva Shadha",
-        house: 8,
-        isRetro: "false",
-        planet_awastha: "Yuva",
-      },
-      {
-        name: "Saturn",
-        sign: "Virgo",
-        nakshatra: "Hast",
-        house: 5,
-        isRetro: "true",
-        planet_awastha: "Kumara",
-      },
-      {
-        name: "Rahu",
-        sign: "Sagittarius",
-        nakshatra: "Mool",
-        house: 8,
-        isRetro: "true",
-        planet_awastha: "Bala",
-      },
-      {
-        name: "Ketu",
-        sign: "Gemini",
-        nakshatra: "Mrigshira",
-        house: 2,
-        isRetro: "true",
-        planet_awastha: "Bala",
-      },
-    ],
-  },
-};
-
 const ashtakootRows = [
   "varna",
   "vashya",
@@ -420,18 +32,6 @@ const ashtakootRows = [
   "gan",
   "bhakut",
   "nadi",
-];
-const dashakootRows = [
-  "dina",
-  "gana",
-  "yoni",
-  "rashi",
-  "rasyadhipati",
-  "rajju",
-  "vedha",
-  "vashya",
-  "mahendra",
-  "streeDeergha",
 ];
 const planetIcons = {
   Sun: "☀",
@@ -524,21 +124,28 @@ function RingChart({ pct, gold }) {
   );
 }
 
+/** "1995-03-21" -> "21 Mar 1995" (the date as entered, no timezone shift). */
+function formatDate(iso) {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso || "");
+  if (!m) return iso || "";
+  const months = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+  return `${Number(m[3])} ${months[Number(m[2]) - 1]} ${m[1]}`;
+}
+
 export default function KundliMatchReport() {
   const [saving, setSaving] = useState(false);
   const reportRef = useRef(null);
+  // The result of the match the visitor just ran (MathKundli.jsx), never sample data.
+  const matchMaking = useAstrologyStore((s) => s.matchMaking);
+  const people = useAstrologyStore((s) => s.matchFormData);
   const {
     match_birth_details,
     match_ashtakoot_points,
     match_astro_details,
     match_percentage: mp,
-    match_making_report,
-    match_obstructions,
-    match_dashakoot_points,
     match_manglik_report,
     match_planet_details,
-  } = data;
-
+  } = matchMaking || {};
   const handleSavePDF = async () => {
     setSaving(true);
     try {
@@ -601,6 +208,31 @@ export default function KundliMatchReport() {
     }
   };
 
+  if (!match_ashtakoot_points?.total) {
+    return (
+      <div className="min-h-[60vh] flex flex-col items-center justify-center px-5 text-center">
+        <h1 className="text-2xl text-primary font-heading mb-2">No Match Report Found</h1>
+        <p className="text-sm text-black/50 mb-6 max-w-md">
+          Enter the birth details of both partners to generate a kundli match report.
+        </p>
+        <Link
+          to="/kundli-matching/"
+          className="px-6 py-2.5 bg-primary text-white text-sm font-semibold rounded-xl hover:bg-gold transition-colors"
+        >
+          Match Kundli
+        </Link>
+      </div>
+    );
+  }
+
+  const ashtakootaPassed =
+    match_ashtakoot_points.conclusion?.status ??
+    match_ashtakoot_points.total.received_points >= match_ashtakoot_points.total.minimum_required;
+  const ashtakootaPct =
+    mp?.ashtakoota_percentage ??
+    Math.round((match_ashtakoot_points.total.received_points / match_ashtakoot_points.total.total_points) * 100);
+  const manglikMatch = match_manglik_report?.conclusion?.match;
+
   return (
     <div className="min-h-screen bg-[#eceaf4] font-['Outfit']">
       {/* Save PDF Button */}
@@ -634,10 +266,10 @@ export default function KundliMatchReport() {
                 ♂
               </div>
               <p className="font-['Philosopher'] text-white/90 text-xs tracking-widest uppercase mt-2">
-                Male
+                {people?.boy?.name || "Male"}
               </p>
               <p className="font-['Outfit'] text-white/50 text-[10px] mt-0.5">
-                11 Jan 2012
+                {formatDate(people?.boy?.dob)}
               </p>
             </div>
 
@@ -650,17 +282,18 @@ export default function KundliMatchReport() {
                 Match Report
               </h1>
               <p className="font-['Outfit'] text-[11px] text-purple-200/55 tracking-[0.14em] mt-2">
-                Ashtakoota · Dashakoot · Manglik · Doshas
+                Ashtakoota · Manglik · Planets
               </p>
               <div className="inline-flex items-center gap-2 mt-3 px-4 py-1.5 rounded-full bg-white/10 border border-white/15">
                 <span className="text-[#D4AF37] text-sm">★</span>
                 <span className="font-['Philosopher'] text-white text-sm tracking-wider">
-                  {mp.match_percentage}% Overall Match
+                  {match_ashtakoot_points.total.received_points}/
+                  {match_ashtakoot_points.total.total_points} Ashtakoota Points
                 </span>
                 <span
-                  className={`text-[10px] px-2 py-0.5 rounded-full font-['Philosopher'] tracking-wider ${mp.is_match_good ? "bg-emerald-400/20 text-emerald-300" : "bg-red-400/20 text-red-300"}`}
+                  className={`text-[10px] px-2 py-0.5 rounded-full font-['Philosopher'] tracking-wider ${ashtakootaPassed ? "bg-emerald-400/20 text-emerald-300" : "bg-red-400/20 text-red-300"}`}
                 >
-                  {mp.is_match_good ? "GOOD" : "POOR"}
+                  {ashtakootaPassed ? "PASSED" : "BELOW MINIMUM"}
                 </span>
               </div>
             </div>
@@ -671,10 +304,10 @@ export default function KundliMatchReport() {
                 ♀
               </div>
               <p className="font-['Philosopher'] text-white/90 text-xs tracking-widest uppercase mt-2">
-                Female
+                {people?.girl?.name || "Female"}
               </p>
               <p className="font-['Outfit'] text-white/50 text-[10px] mt-0.5">
-                14 Feb 2011
+                {formatDate(people?.girl?.dob)}
               </p>
             </div>
           </div>
@@ -690,37 +323,15 @@ export default function KundliMatchReport() {
 
         {/* BODY */}
         <div className="px-8 pt-7 pb-10 space-y-6">
-          {/* SCORE OVERVIEW */}
-          <div className="grid grid-cols-4 gap-3">
-            {[
-              {
-                label: "Ashtakoota",
-                pct: mp.ashtakoota_percentage,
-                gold: false,
-              },
-              {
-                label: "Manglik",
-                pct: mp.manglik_match_percentage,
-                gold: false,
-              },
-              { label: "Rajju", pct: mp.rajju_match_percentage, gold: true },
-              { label: "Vedha", pct: mp.vedha_match_percentage, gold: true },
-            ].map((s) => (
-              <div
-                key={s.label}
-                className="bg-white rounded-2xl border border-secondary shadow-sm overflow-hidden text-center"
-              >
-                <div
-                  className={`h-1 ${s.gold ? "bg-[#D4AF37]" : "bg-primary"}`}
-                />
-                <div className="p-4">
-                  <RingChart pct={s.pct} gold={s.gold} />
-                  <p className="font-['Philosopher'] text-[10.5px] text-primary tracking-wide uppercase">
-                    {s.label}
-                  </p>
-                </div>
-              </div>
-            ))}
+          {/* SCORE OVERVIEW: only the Ashtakoota share; no other percentage is calculated. */}
+          <div className="bg-white rounded-2xl border border-secondary shadow-sm overflow-hidden text-center max-w-48 mx-auto">
+            <div className="h-1 bg-primary" />
+            <div className="p-4">
+              <RingChart pct={Math.round(ashtakootaPct)} gold={false} />
+              <p className="font-['Philosopher'] text-[10.5px] text-primary tracking-wide uppercase">
+                Ashtakoota
+              </p>
+            </div>
           </div>
 
           {/* BIRTH DETAILS */}
@@ -732,13 +343,13 @@ export default function KundliMatchReport() {
                 {[
                   {
                     label: "Male",
-                    d: match_astro_details.male_astro_details,
-                    bd: match_birth_details.male_astro_details,
+                    d: match_astro_details?.male_astro_details || {},
+                    bd: match_birth_details?.male_astro_details || {},
                   },
                   {
                     label: "Female",
-                    d: match_astro_details.female_astro_details,
-                    bd: match_birth_details.female_astro_details,
+                    d: match_astro_details?.female_astro_details || {},
+                    bd: match_birth_details?.female_astro_details || {},
                   },
                 ].map(({ label, d, bd }) => (
                   <div
@@ -771,7 +382,7 @@ export default function KundliMatchReport() {
                             {k}
                           </span>
                           <span className="font-['Outfit'] text-[11px] text-[#3c3c52] font-medium">
-                            {v}
+                            {v ?? "—"}
                           </span>
                         </div>
                       ))}
@@ -893,101 +504,13 @@ export default function KundliMatchReport() {
             </div>
           </div>
 
-          {/* DASHAKOOT TABLE */}
-          <div className="bg-white rounded-2xl border border-secondary shadow-sm overflow-hidden">
-            <div className="h-1 bg-[#D4AF37]" />
-            <div className="p-5">
-              <SectionHeader icon="◎" title="Dashakoot Points" />
-              <div className="flex items-center justify-between mb-4 px-1">
-                <div>
-                  <span className="font-['Philosopher'] text-3xl text-primary">
-                    {match_dashakoot_points.total.received_points}
-                  </span>
-                  <span className="font-['Outfit'] text-primary/40 text-sm">
-                    /{match_dashakoot_points.total.total_points}
-                  </span>
-                </div>
-                <StatusPill ok={false} label="Below Minimum (18)" />
-              </div>
-              <div className="rounded-xl overflow-hidden border border-secondary">
-                <table className="w-full text-left">
-                  <thead>
-                    <tr className="bg-[#D4AF37]">
-                      {["Koot", "Male", "Female", "Score", "Max"].map((h) => (
-                        <th
-                          key={h}
-                          className="font-['Philosopher'] text-[10px] tracking-widest text-white/90 uppercase px-3 py-2.5"
-                        >
-                          {h}
-                        </th>
-                      ))}
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {dashakootRows.map((key, i) => {
-                      const row = match_dashakoot_points[key];
-                      const good = row.received_points >= row.total_points / 2;
-                      return (
-                        <tr
-                          key={key}
-                          className={`border-b border-secondary/60 ${i % 2 === 0 ? "bg-white" : "bg-[#faf9fd]"}`}
-                        >
-                          <td className="font-['Philosopher'] text-[11px] text-primary capitalize px-3 py-2.5">
-                            {key}
-                          </td>
-                          <td className="font-['Outfit'] text-[11px] text-[#3c3c52] px-3 py-2.5">
-                            {row.male_koot_attribute}
-                          </td>
-                          <td className="font-['Outfit'] text-[11px] text-[#3c3c52] px-3 py-2.5">
-                            {row.female_koot_attribute}
-                          </td>
-                          <td className="px-3 py-2.5">
-                            <span
-                              className={`font-['Philosopher'] text-[12px] ${good ? "text-primary" : "text-[#D4AF37]"}`}
-                            >
-                              {row.received_points}
-                            </span>
-                          </td>
-                          <td className="font-['Outfit'] text-[11px] text-primary/40 px-3 py-2.5">
-                            {row.total_points}
-                          </td>
-                        </tr>
-                      );
-                    })}
-                    <tr className="bg-[#f4eeff]/60">
-                      <td
-                        colSpan={3}
-                        className="font-['Philosopher'] text-[11px] text-primary uppercase tracking-wider px-3 py-2.5"
-                      >
-                        Total
-                      </td>
-                      <td className="font-['Philosopher'] text-[13px] text-primary px-3 py-2.5">
-                        {match_dashakoot_points.total.received_points}
-                      </td>
-                      <td className="font-['Philosopher'] text-[11px] text-primary/60 px-3 py-2.5">
-                        {match_dashakoot_points.total.total_points}
-                      </td>
-                    </tr>
-                  </tbody>
-                </table>
-              </div>
-              <div className="mt-3 px-1">
-                <ScoreBar
-                  received={match_dashakoot_points.total.received_points}
-                  total={match_dashakoot_points.total.total_points}
-                />
-              </div>
-            </div>
-          </div>
-
-          {/* MANGLIK + DOSHA */}
-          <div className="grid grid-cols-2 gap-4">
-            {/* Manglik */}
+          {/* MANGLIK (Rajju/Vedha and their percentages are not calculated, so not shown) */}
+          {match_manglik_report && (
             <div className="bg-white rounded-2xl border border-secondary shadow-sm overflow-hidden">
               <div className="h-1 bg-primary" />
               <div className="p-5">
                 <SectionHeader icon="♂" title="Manglik Report" />
-                <div className="space-y-3">
+                <div className="grid grid-cols-2 gap-4">
                   {[
                     { label: "Male", d: match_manglik_report.male },
                     { label: "Female", d: match_manglik_report.female },
@@ -1001,119 +524,40 @@ export default function KundliMatchReport() {
                           {label}
                         </span>
                         <StatusPill
-                          ok={!md.is_present}
-                          label={md.manglik_status}
+                          ok={!md?.is_present}
+                          label={md?.manglik_status ?? "—"}
                         />
                       </div>
-                      <div className="flex items-center gap-2">
-                        <div className="flex-1 h-1.5 rounded-full bg-secondary overflow-hidden">
-                          <div
-                            className="h-full rounded-full bg-primary"
-                            style={{
-                              width: `${md.percentage_manglik_present}%`,
-                            }}
-                          />
-                        </div>
-                        <span className="font-['Outfit'] text-[10px] text-primary/50">
-                          {md.percentage_manglik_present}%
-                        </span>
-                      </div>
-                      {md.is_mars_manglik_cancelled && (
+                      {md?.manglik_reason && (
+                        <p className="font-['Outfit'] text-[10.5px] text-[#3c3c52] mt-1.5 leading-relaxed">
+                          {md.manglik_reason}
+                        </p>
+                      )}
+                      {md?.is_mars_manglik_cancelled && (
                         <p className="font-['Outfit'] text-[10px] text-emerald-600 mt-1.5">
                           ✓ Mars Manglik cancelled
                         </p>
                       )}
-                      <p className="font-['Outfit'] text-[10.5px] text-primary/55talic mt-1.5 leading-relaxed">
-                        {md.manglik_report}
+                      <p className="font-['Outfit'] text-[10.5px] text-primary/55 italic mt-1.5 leading-relaxed">
+                        {md?.manglik_report}
                       </p>
                     </div>
                   ))}
-                  <div className="rounded-xl bg-emerald-50 border border-emerald-200 p-3">
-                    <p className="font-['Outfit'] text-[11px] text-emerald-700 leading-relaxed">
+                </div>
+                {match_manglik_report.conclusion?.report && (
+                  <div
+                    className={`rounded-xl border p-3 mt-3 ${manglikMatch ? "bg-emerald-50 border-emerald-200" : "bg-amber-50 border-amber-200"}`}
+                  >
+                    <p
+                      className={`font-['Outfit'] text-[11px] leading-relaxed ${manglikMatch ? "text-emerald-700" : "text-amber-700"}`}
+                    >
                       {match_manglik_report.conclusion.report}
                     </p>
                   </div>
-                </div>
+                )}
               </div>
             </div>
-
-            {/* Dosha */}
-            <div className="bg-white rounded-2xl border border-secondary shadow-sm overflow-hidden">
-              <div className="h-1 bg-[#D4AF37]" />
-              <div className="p-5">
-                <SectionHeader icon="◈" title="Dosha Report" />
-                <div className="space-y-3">
-                  {[
-                    {
-                      label: "Rajju Dosha",
-                      ok: !match_making_report.rajju_dosha.status,
-                      desc: "No Rajju dosha present. Compatible Nakshatra groups.",
-                    },
-                    {
-                      label: "Vedha Dosha",
-                      ok: !match_making_report.vedha_dosha.status,
-                      desc: match_obstructions.vedha_report,
-                    },
-                  ].map(({ label, ok, desc }) => (
-                    <div
-                      key={label}
-                      className={`rounded-xl border p-3 ${ok ? "bg-emerald-50 border-emerald-200" : "bg-red-50 border-red-200"}`}
-                    >
-                      <div className="flex items-center justify-between mb-1.5">
-                        <span className="font-['Philosopher'] text-[11px] text-primary uppercase tracking-wider">
-                          {label}
-                        </span>
-                        <StatusPill ok={ok} label={ok ? "Clear" : "Present"} />
-                      </div>
-                      <p className="font-['Outfit'] text-[10.5px] text-primary/55 italic leading-relaxed">
-                        {desc}
-                      </p>
-                    </div>
-                  ))}
-                  <div className="rounded-xl bg-[#f4eeff]/60 border border-secondary p-3 mt-1">
-                    <p className="font-['Philosopher'] text-[10.5px] text-primary uppercase tracking-wider mb-1.5">
-                      Overall Factors
-                    </p>
-                    <div className="space-y-1">
-                      {[
-                        {
-                          k: "Ashtakoota",
-                          v: `${match_making_report.ashtakoota.received_points}/36`,
-                          ok: false,
-                        },
-                        {
-                          k: "Manglik Match",
-                          v: `${mp.manglik_match_percentage}%`,
-                          ok: true,
-                        },
-                        {
-                          k: "Rajju Match",
-                          v: `${mp.rajju_match_percentage}%`,
-                          ok: true,
-                        },
-                        {
-                          k: "Vedha Match",
-                          v: `${mp.vedha_match_percentage}%`,
-                          ok: true,
-                        },
-                      ].map(({ k, v, ok }) => (
-                        <div key={k} className="flex justify-between">
-                          <span className="font-['Outfit'] text-[10.5px] text-primary/55">
-                            {k}
-                          </span>
-                          <span
-                            className={`font-['Philosopher'] text-[11px] ${ok ? "text-emerald-600" : "text-[#D4AF37]"}`}
-                          >
-                            {v}
-                          </span>
-                        </div>
-                      ))}
-                    </div>
-                  </div>
-                </div>
-              </div>
-            </div>
-          </div>
+          )}
 
           {/* PLANET POSITIONS */}
           <div className="bg-white rounded-2xl border border-secondary shadow-sm overflow-hidden">
@@ -1124,11 +568,11 @@ export default function KundliMatchReport() {
                 {[
                   {
                     label: "Male",
-                    planets: match_planet_details.male_planet_details,
+                    planets: match_planet_details?.male_planet_details || [],
                   },
                   {
                     label: "Female",
-                    planets: match_planet_details.female_planet_details,
+                    planets: match_planet_details?.female_planet_details || [],
                   },
                 ].map(({ label, planets }) => (
                   <div key={label}>
@@ -1173,11 +617,11 @@ export default function KundliMatchReport() {
                               </td>
                               <td className="px-2 py-1.5">
                                 <span
-                                  className={`text-[9px] font-['Philosopher'] tracking-wider px-1.5 py-0.5 rounded-full ${p.isRetro === "true" ? "bg-amber-50 text-amber-600 border border-amber-200" : "bg-secondary/50 text-primary/60"}`}
+                                  className={`text-[9px] font-['Philosopher'] tracking-wider px-1.5 py-0.5 rounded-full ${p.isRetro === true || p.isRetro === "true" ? "bg-amber-50 text-amber-600 border border-amber-200" : "bg-secondary/50 text-primary/60"}`}
                                 >
-                                  {p.isRetro === "true"
+                                  {p.isRetro === true || p.isRetro === "true"
                                     ? "℞"
-                                    : p.planet_awastha}
+                                    : (p.planet_awastha ?? "—")}
                                 </span>
                               </td>
                             </tr>
@@ -1191,7 +635,7 @@ export default function KundliMatchReport() {
             </div>
           </div>
 
-          {/* CONCLUSION */}
+          {/* CONCLUSION: the calculated results only */}
           <div className="bg-white rounded-2xl border border-secondary shadow-sm overflow-hidden">
             <div className="h-1 bg-[#D4AF37]" />
             <div className="p-5">
@@ -1199,14 +643,15 @@ export default function KundliMatchReport() {
               <div className="bg-[#f4eeff]/60 rounded-xl border border-secondary p-5 text-center">
                 <div className="inline-flex items-center gap-2 mb-3">
                   <span className="font-['Philosopher'] text-4xl text-[#D4AF37]">
-                    {mp.match_percentage}%
+                    {match_ashtakoot_points.total.received_points}/
+                    {match_ashtakoot_points.total.total_points}
                   </span>
                   <div className="text-left">
                     <p className="font-['Philosopher'] text-[10px] text-primary/50 uppercase tracking-widest">
-                      Overall
+                      Ashtakoota
                     </p>
                     <p className="font-['Philosopher'] text-[10px] text-primary/50 uppercase tracking-widest">
-                      Compatibility
+                      Points
                     </p>
                   </div>
                 </div>
@@ -1214,22 +659,18 @@ export default function KundliMatchReport() {
                   <div className="flex-1 h-2 rounded-full bg-secondary overflow-hidden">
                     <div
                       className="h-full rounded-full bg-primary"
-                      style={{ width: `${mp.match_percentage}%` }}
+                      style={{ width: `${Math.min(100, Math.max(0, ashtakootaPct))}%` }}
                     />
                   </div>
                 </div>
                 <p className="font-['Outfit'] text-sm text-[#3c3c52] leading-relaxed italic mb-4">
-                  {match_making_report.conclusion.match_report}
+                  {match_ashtakoot_points.conclusion?.report}
                 </p>
                 <div className="flex items-center justify-center gap-3 flex-wrap">
-                  {[
-                    { label: "Ashtakoota", ok: false },
-                    { label: "Manglik", ok: true },
-                    { label: "Rajju", ok: true },
-                    { label: "Vedha", ok: true },
-                  ].map(({ label, ok }) => (
-                    <StatusPill key={label} ok={ok} label={label} />
-                  ))}
+                  <StatusPill ok={ashtakootaPassed} label="Ashtakoota" />
+                  {manglikMatch != null && (
+                    <StatusPill ok={manglikMatch} label="Manglik" />
+                  )}
                 </div>
               </div>
               <div className="mt-4 flex items-center gap-3">

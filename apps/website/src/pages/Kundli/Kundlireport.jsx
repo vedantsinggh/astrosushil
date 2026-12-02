@@ -70,7 +70,10 @@ export default function KundliReport() {
     user: {
       name: formData?.name || "—",
       dob: formData?.dob || "—",
-      birthTime: formData?.hour + ":" + formData?.min || "—",
+      birthTime:
+        formData?.hour != null && formData?.min != null
+          ? `${String(formData.hour).padStart(2, "0")}:${String(formData.min).padStart(2, "0")}`
+          : "—",
       birthPlace: formData?.place || "—",
       latitude: formData?.latitude || "—",
       longitude: formData?.longitude || "—",

@@ -195,7 +195,7 @@ const useReportStore = create((set) => {
           getAuthHeaders(),
         );
 
-        showSuccess("Payment verified successfully");
+        showSuccess(res);
 
         return {
           success: true,
