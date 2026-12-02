@@ -257,7 +257,7 @@ export function ProductForm({ product, onSaved }: { product?: ShopProduct; onSav
     const found: string[] = [];
     const name = form.name.trim();
     if (name.length < 2 || name.length > 300) found.push('Product name must be 2 to 300 characters.');
-    if (form.shortDescription.trim().length > 2000) found.push('Short description must be at most 2000 characters.');
+    if (form.shortDescription.trim().length > 10000) found.push('Short description must be at most 10000 characters.');
     if (form.sku.trim().length > 100) found.push('SKU must be at most 100 characters.');
     if (form.hsnSac.trim() && !/^(\d{4}|\d{6}|\d{8})$/.test(form.hsnSac.trim())) found.push('HSN code must be 4, 6 or 8 digits.');
     if (form.metaTitle.trim().length > 300) found.push('Meta title must be at most 300 characters.');

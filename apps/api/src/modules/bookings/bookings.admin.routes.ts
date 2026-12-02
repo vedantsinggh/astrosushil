@@ -287,7 +287,7 @@ export async function bookingsAdminRoutes(fastify: FastifyInstance) {
         let offering: { durationMinutes: number } | undefined;
         if (consultationId) {
           await consultationTypesService.refresh({ force: true });
-          offering = consultationTypesService.resolveOffering(consultationId, null, { includeInactive: true }).type;
+          offering = consultationTypesService.resolveType(consultationId, { includeInactive: true });
         }
         return send(reply, await availabilityService.listAdminSlots(date, offering), 'Slots fetched successfully');
       },

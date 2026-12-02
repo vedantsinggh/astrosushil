@@ -27,7 +27,7 @@ interface ReportListItem {
   createdAt: string;
   completedAt: string | null;
   failedAt: string | null;
-  user: { id: string; email: string; fullName: string | null };
+  user: { id: string; email: string; fullName: string | null; phoneNumber?: string | null };
   /** Report summary fields returned by `GET /admin/reports`. */
   language?: string | null;
   order?: { id: string; status: string; paymentStatus?: string | null } | null;
@@ -349,6 +349,7 @@ export default function ReportsPage() {
                       <div style={{ fontWeight: 600, fontSize: '0.85rem' }}>{r.birthProfile?.name || 'Profile'}</div>
                       {r.user?.fullName && <div style={{ fontSize: '0.75rem' }}>Customer: {r.user.fullName}</div>}
                       <div style={{ color: 'var(--text-secondary)', fontSize: '0.75rem' }}>{r.user?.email}</div>
+                      <div style={{ fontSize: '0.75rem' }}>{r.user?.phoneNumber || "-"}</div>
                     </td>
                     <td>
                       <span className="badge badge-info">{r.reportType}</span>
@@ -370,8 +371,8 @@ export default function ReportsPage() {
                       )}
                     </td>
                     <td>
-                      <div style={{ fontSize: '0.8rem', fontWeight: 600 }}>{r.stage || 'QUEUED'}</div>
-                      <div style={{ fontSize: '0.75rem', color: 'var(--text-muted)' }}>{r.progress}%</div>
+                      <div style={{ fontSize: '0.8rem', fontWeight: 600 }}>{r.originalStatus === 'COMPLETED' ? 'COMPLETED' : (r.stage || r.originalStatus)}</div>
+                      <div style={{ fontSize: '0.75rem', color: 'var(--text-muted)' }}>{r.originalStatus === 'COMPLETED' ? 100 : r.progress}%</div>
                     </td>
                     <td style={{ color: 'var(--text-secondary)', fontSize: '0.8rem' }}>
                       {r.generationDurationMs ? `${(r.generationDurationMs / 1000).toFixed(1)}s` : '-'}

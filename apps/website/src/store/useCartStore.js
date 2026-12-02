@@ -5,6 +5,38 @@ import { showError, showSuccess } from "../utils/toast";
 import { API_BASE_URL as BASE_URL } from "../config/api";
 const CART_URL = `${BASE_URL}/cart`;
 
+const toRupees = (value) =>
+  value == null ? value : Number(value) / 100;
+
+const normalizeCart = (data) => {
+  if (!data || typeof data !== "object") return {};
+
+  const cart = { ...data };
+
+  for (const key of [
+    "subTotal", "discount", "shipping",
+    "tax", "taxIncluded", "totalAmount"
+  ]) {
+    if (key in cart) cart[key] = toRupees(cart[key]);
+  }
+
+  cart.items = (data.items || []).map((item) => {
+    const normalized = { ...item };
+
+    for (const key of [
+      "price", "mrp", "total", "discount", "taxAmount"
+    ]) {
+      if (key in normalized) {
+        normalized[key] = toRupees(normalized[key]);
+      }
+    }
+
+    return normalized;
+  });
+
+  return cart;
+};
+
 export const useCartStore = create((set, get) => {
   const getAuthHeaders = () => ({ withCredentials: true });
 
@@ -28,7 +60,7 @@ export const useCartStore = create((set, get) => {
         const res = await axios.get(CART_URL, getAuthHeaders());
 
         set({
-          cart: res.data?.data || {},
+          cart: normalizeCart(res.data?.data),
           user: res.data?.data?.user || null,
         });
 
@@ -67,7 +99,7 @@ export const useCartStore = create((set, get) => {
 
         const appliedCoupon = {
           code: data?.couponCode || code,
-          discount: data?.discount ?? data?.coupon?.discount ?? 0,
+          discount: toRupees(data?.discount ?? data?.coupon?.discount ?? 0),
           type: data?.coupon?.type || "FLAT",
           maxDiscount: data?.coupon?.maxDiscount ?? null,
         };

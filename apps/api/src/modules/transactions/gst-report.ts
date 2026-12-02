@@ -139,6 +139,9 @@ function rateLabelFor(record: GstSourceRecord): string {
   const { transaction: txn, order } = record;
   if (txn.type === 'ORDER') {
     const rates = [...new Set((order?.items ?? []).filter((item) => item.taxRate > 0).map((item) => item.taxRate))];
+    if (rates.length > 0 && order?.items.some((item) => item.taxRate === 0)) {
+      rates.unshift(0);
+    }
     if (rates.length === 1) return `${basisPointsToPercentLabel(rates[0])}%`;
     if (rates.length > 1) return `Mixed (${rates.map(basisPointsToPercentLabel).join('/')}%)`;
     if (txn.taxRateBp > 0) return `${basisPointsToPercentLabel(txn.taxRateBp)}%`;

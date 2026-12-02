@@ -67,7 +67,7 @@ const variantSchema = z.object({
 const productFields = {
   name: z.string().trim().min(2, 'Name required').max(300),
   hindiTitle: z.string().trim().max(300).nullable().optional(),
-  shortDescription: z.string().trim().max(2000).nullable().optional(),
+  shortDescription: z.string().trim().max(10000).nullable().optional(),
   description: z.string().max(100000).nullable().optional(),
   hindiDescription: z.string().max(100000).nullable().optional(),
   type: z.enum(['physical', 'digital', 'service']).optional(),

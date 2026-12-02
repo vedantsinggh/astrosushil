@@ -316,6 +316,32 @@ describe('GST report rows', () => {
     expect(row).toMatchObject({ placeOfSupply: 'Maharashtra', gstRateLabel: 'Mixed (18/5%)', gstType: 'Mixed', totalAmount: 239625, taxableAmount: 220890 });
   });
 
+  it('shows mixed zero and positive GST rates for product orders', () => {
+    const row = buildGstRow({
+      transaction: base({
+        type: 'ORDER',
+        baseAmountPaise: 2180882,
+        amountMinor: 2180882,
+        taxPaise: 35982,
+        taxRateBp: 0,
+      }),
+      user,
+      invoice: null,
+      order: {
+        paid: true,
+        deliveryState: null,
+        items: [
+          { taxRate: 1800, taxInclusive: false },
+          { taxRate: 0, taxInclusive: true },
+        ],
+      },
+    }, SELLER_STATE);
+
+    expect(row.gstRateLabel).toBe('Mixed (0/18%)');
+    expect(row.gstAmount).toBe(35982);
+    expect(row.totalAmount).toBe(2180882);
+  });
+
   it('a foreign-currency sale is reported in INR from its base amount', () => {
     const row = buildGstRow(
       { transaction: base({ amountMinor: 423, currency: 'USD' }), user, invoice: { number: 'INV-AS/120', status: 'ALLOCATED' }, order: null },
