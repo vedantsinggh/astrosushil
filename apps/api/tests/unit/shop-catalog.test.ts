@@ -264,10 +264,12 @@ describe('helpers', () => {
     expect(pageParams(0, 5000, 100)).toEqual({ page: 1, limit: 100, skip: 0 });
     expect(pageParams(3, 10)).toEqual({ page: 3, limit: 10, skip: 20 });
   });
-  it('treats a bare toDate as the end of that day', () => {
+  it('treats bare dates as whole IST days', () => {
     const range = dateRange('2026-11-01', '2026-11-24')!;
-    expect(range.gte!.toISOString()).toBe('2026-11-01T00:00:00.000Z');
-    expect(range.lte!.toISOString()).toBe('2026-11-24T23:59:59.999Z');
+    expect(range.gte!.toISOString()).toBe('2026-10-31T18:30:00.000Z');
+    expect(range.lte!.toISOString()).toBe('2026-11-24T18:29:59.999Z');
+    // A full timestamp (the shop-orders screen sends IST bounds itself) is kept as given.
+    expect(dateRange('2026-11-01T00:00:00+05:30', undefined)!.gte!.toISOString()).toBe('2026-10-31T18:30:00.000Z');
     expect(dateRange('not a date', undefined)).toBeUndefined();
   });
 });

@@ -4,6 +4,7 @@ import { checkPermission } from '../admin/rbac/check-permission';
 import { adminService } from '../admin/admin.service';
 import { ACCOUNT_BLOCKED_MESSAGE, invalidateAccountStatusCache, isAccountBlocked } from '../auth/account-status';
 import { AuthorizationError } from '../../errors/app-error';
+import { parseDateBound } from '../../utils/business-time';
 
 /**
  * HTTP helpers shared by the shop modules (categories, products admin, coupons, cart, wishlist,
@@ -113,20 +114,19 @@ export function pageParams(page: number | undefined, limit: number | undefined, 
   return { page: safePage, limit: safeLimit, skip: (safePage - 1) * safeLimit };
 }
 
-/** Inclusive date range from `fromDate` / `toDate` query values (website admin filters). */
+/**
+ * Inclusive date range from `fromDate` / `toDate` query values (website admin filters). A bare
+ * YYYY-MM-DD is an IST business day (00:00 to 23:59:59.999 IST); a full timestamp is used as is.
+ */
 export function dateRange(fromDate?: string, toDate?: string): { gte?: Date; lte?: Date } | undefined {
   const range: { gte?: Date; lte?: Date } = {};
   if (fromDate) {
-    const from = new Date(fromDate);
+    const from = parseDateBound(fromDate, 'start');
     if (!Number.isNaN(from.getTime())) range.gte = from;
   }
   if (toDate) {
-    const to = new Date(toDate);
-    if (!Number.isNaN(to.getTime())) {
-      // A bare date means "to the end of that day".
-      if (/^\d{4}-\d{2}-\d{2}$/.test(toDate)) to.setUTCHours(23, 59, 59, 999);
-      range.lte = to;
-    }
+    const to = parseDateBound(toDate, 'end');
+    if (!Number.isNaN(to.getTime())) range.lte = to;
   }
   return range.gte || range.lte ? range : undefined;
 }
