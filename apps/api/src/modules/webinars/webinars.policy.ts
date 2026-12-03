@@ -7,7 +7,171 @@ import type {
   WebinarPublicationStatus,
 } from '@prisma/client';
 import { ConflictError, ValidationError } from '../../errors/app-error';
-import type { WebinarAccessDecision, WebinarDiscoveryStatusFilter } from './webinars.types';
+import type { WebinarAccessDecision, WebinarDiscoveryStatusFilter, WebinarJoinAvailabilityDto } from './webinars.types';
+
+const APPROVED_ZOOM_PATH_RE = /^\/(j|w|s|my)\/[A-Za-z0-9._-]+/i;
+const APPROVED_RECORDING_HOSTS = [
+  'youtube.com',
+  'www.youtube.com',
+  'youtu.be',
+  'vimeo.com',
+  'player.vimeo.com',
+  'zoom.us',
+  'cloudflarestream.com',
+];
+
+export function isApprovedZoomUrl(rawUrl: string): boolean {
+  try {
+    const parsed = new URL(rawUrl.trim());
+    if (parsed.protocol !== 'https:') return false;
+    const host = parsed.hostname.toLowerCase();
+    const isZoomHost =
+      host === 'zoom.us' ||
+      host.endsWith('.zoom.us') ||
+      host === 'zoom.gov' ||
+      host.endsWith('.zoom.gov');
+    if (!isZoomHost) return false;
+    return APPROVED_ZOOM_PATH_RE.test(parsed.pathname);
+  } catch {
+    return false;
+  }
+}
+
+export function assertValidZoomMeetingUrl(url: string | null | undefined): void {
+  if (!url) return;
+  if (!isApprovedZoomUrl(url)) {
+    throw new ValidationError(
+      'Zoom meeting URL must be a valid HTTPS Zoom link (e.g. https://zoom.us/j/...)',
+      [{ field: 'zoomMeetingUrl', message: 'Must be an HTTPS Zoom meeting URL' }]
+    );
+  }
+}
+
+export function isApprovedRecordingUrl(rawUrl: string): boolean {
+  try {
+    const parsed = new URL(rawUrl.trim());
+    if (parsed.protocol !== 'https:') return false;
+    const host = parsed.hostname.toLowerCase();
+    if (
+      APPROVED_RECORDING_HOSTS.some((allowed) => host === allowed || host.endsWith(`.${allowed}`)) ||
+      host.endsWith('.r2.cloudflarestorage.com') ||
+      host.endsWith('.amazonaws.com')
+    ) {
+      return true;
+    }
+    const configuredBase = process.env.STORAGE_PUBLIC_BASE_URL;
+    if (configuredBase) {
+      try {
+        const baseHost = new URL(configuredBase).hostname.toLowerCase();
+        if (host === baseHost) return true;
+      } catch {
+        // Ignore malformed env
+      }
+    }
+    return false;
+  } catch {
+    return false;
+  }
+}
+
+export function assertValidRecordingUrl(url: string | null | undefined): void {
+  if (!url) return;
+  if (!isApprovedRecordingUrl(url)) {
+    throw new ValidationError(
+      'Recording URL must use HTTPS and belong to an approved hosting provider (Zoom, YouTube, Vimeo, Cloudflare Stream, or configured storage)',
+      [{ field: 'recordingUrl', message: 'Unapproved recording URL or insecure scheme' }]
+    );
+  }
+}
+
+export function getJoinWindowConfig(): { openBeforeMinutes: number; closeAfterMinutes: number } {
+  const openRaw = Number(process.env.WEBINAR_JOIN_OPEN_BEFORE_MINUTES);
+  const closeRaw = Number(process.env.WEBINAR_JOIN_CLOSE_AFTER_MINUTES);
+  return {
+    openBeforeMinutes: Number.isFinite(openRaw) && openRaw >= 0 ? Math.floor(openRaw) : 30,
+    closeAfterMinutes: Number.isFinite(closeRaw) && closeRaw >= 0 ? Math.floor(closeRaw) : 30,
+  };
+}
+
+export function evaluateJoinAvailability(
+  webinar: Pick<Webinar, 'scheduledStartAt' | 'durationMinutes' | 'lifecycleStatus' | 'zoomMeetingUrl'>,
+  now: Date = new Date()
+): WebinarJoinAvailabilityDto {
+  const { openBeforeMinutes, closeAfterMinutes } = getJoinWindowConfig();
+  const opensAt = new Date(webinar.scheduledStartAt.getTime() - openBeforeMinutes * 60_000);
+  const closesAt = new Date(
+    webinar.scheduledStartAt.getTime() + (webinar.durationMinutes + closeAfterMinutes) * 60_000
+  );
+
+  if (webinar.lifecycleStatus === 'CANCELLED') {
+    return {
+      status: 'CANCELLED',
+      canJoin: false,
+      opensAt: opensAt.toISOString(),
+      closesAt: closesAt.toISOString(),
+      message: 'This webinar has been cancelled.',
+    };
+  }
+
+  if (webinar.lifecycleStatus === 'COMPLETED') {
+    return {
+      status: 'COMPLETED',
+      canJoin: false,
+      opensAt: opensAt.toISOString(),
+      closesAt: closesAt.toISOString(),
+      message: 'This webinar has already ended.',
+    };
+  }
+
+  if (!webinar.zoomMeetingUrl) {
+    return {
+      status: 'UNAVAILABLE',
+      canJoin: false,
+      opensAt: opensAt.toISOString(),
+      closesAt: closesAt.toISOString(),
+      message: 'The meeting link is not configured yet.',
+    };
+  }
+
+  if (webinar.lifecycleStatus === 'LIVE') {
+    return {
+      status: 'JOINABLE',
+      canJoin: true,
+      opensAt: opensAt.toISOString(),
+      closesAt: closesAt.toISOString(),
+      message: 'Webinar is live now. You can join.',
+    };
+  }
+
+  // SCHEDULED
+  if (now.getTime() < opensAt.getTime()) {
+    return {
+      status: 'NOT_YET_AVAILABLE',
+      canJoin: false,
+      opensAt: opensAt.toISOString(),
+      closesAt: closesAt.toISOString(),
+      message: `Joining opens ${openBeforeMinutes} minutes before the scheduled start time.`,
+    };
+  }
+
+  if (now.getTime() > closesAt.getTime()) {
+    return {
+      status: 'COMPLETED',
+      canJoin: false,
+      opensAt: opensAt.toISOString(),
+      closesAt: closesAt.toISOString(),
+      message: 'The joining window for this scheduled session has closed.',
+    };
+  }
+
+  return {
+    status: 'JOINABLE',
+    canJoin: true,
+    opensAt: opensAt.toISOString(),
+    closesAt: closesAt.toISOString(),
+    message: 'Joining window is open.',
+  };
+}
 
 /**
  * Allowed explicit lifecycle transitions.

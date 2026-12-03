@@ -347,6 +347,7 @@ class _WebinarDetailScreenState extends ConsumerState<WebinarDetailScreen> {
                                 Navigator.of(context).push(
                                   MaterialPageRoute(
                                     builder: (_) => WebinarRecordingScreen(
+                                      webinarId: webinar.id,
                                       webinarTitle: webinar.title,
                                       recording: rec,
                                     ),

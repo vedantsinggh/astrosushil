@@ -27,6 +27,9 @@ export const LOG_REDACT_KEYS = [
   'OPENROUTER_API_KEY',
   'geminiApiKey',
   'cookie',
+  'zoomMeetingUrl',
+  'recordingUrl',
+  'signedUrl',
 ];
 
 /**

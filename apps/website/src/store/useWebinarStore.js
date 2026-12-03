@@ -67,6 +67,13 @@ export const useWebinarStore = create((set) => ({
     return res.data?.data ?? null;
   },
 
+  requestRecordingAccess: async (idOrSlug, recordingId) => {
+    const res = await axios.get(`${BASE_URL}/webinars/${encodeURIComponent(idOrSlug)}/recording`, {
+      params: recordingId ? { recordingId } : undefined,
+    });
+    return res.data?.data ?? null;
+  },
+
   initiateWebinarPurchase: async (idOrSlug, idempotencyKey) => {
     const res = await axios.post(`${BASE_URL}/webinars/${encodeURIComponent(idOrSlug)}/purchase`, {
       ...(idempotencyKey ? { idempotencyKey } : {}),

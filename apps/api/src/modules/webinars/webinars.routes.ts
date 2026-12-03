@@ -1,6 +1,7 @@
 import { FastifyInstance } from 'fastify';
 import { sendOk } from '../products/shop-http';
 import {
+  GetWebinarRecordingQuerySchema,
   ListWebinarSeriesQuerySchema,
   ListWebinarsQuerySchema,
   PurchaseWebinarBodySchema,
@@ -47,6 +48,28 @@ export async function webinarsRoutes(fastify: FastifyInstance) {
       const { id } = WebinarIdOrSlugParamSchema.parse(request.params);
       const joinData = await webinarEntitlementService.getJoinLink(request.user.id, id);
       return sendOk(reply, joinData, 'Webinar join link retrieved successfully');
+    }
+  );
+
+  /**
+   * GET /api/v1/webinars/:id/recording
+   * Protected recording access endpoint: verifies entitlement/free access and issues
+   * short-lived signed URLs for private storage recordings.
+   */
+  fastify.get(
+    '/:id/recording',
+    {
+      onRequest: [fastify.authenticate],
+    },
+    async (request, reply) => {
+      const { id } = WebinarIdOrSlugParamSchema.parse(request.params);
+      const { recordingId } = GetWebinarRecordingQuerySchema.parse(request.query);
+      const recordingData = await webinarEntitlementService.getRecordingAccess(
+        request.user.id,
+        id,
+        recordingId
+      );
+      return sendOk(reply, recordingData, 'Webinar recording access granted');
     }
   );
 

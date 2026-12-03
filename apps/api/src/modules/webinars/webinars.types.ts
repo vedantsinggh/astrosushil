@@ -91,8 +91,17 @@ export interface WebinarAccessDecision {
   entitlementSource: EntitlementSource | null;
 }
 
+export interface WebinarJoinAvailabilityDto {
+  status: 'NOT_YET_AVAILABLE' | 'JOINABLE' | 'COMPLETED' | 'CANCELLED' | 'UNAVAILABLE';
+  canJoin: boolean;
+  opensAt: string;
+  closesAt: string;
+  message: string;
+}
+
 export interface UserWebinarDto extends PublicWebinarDto {
   access: WebinarAccessDecision;
+  joinAvailability: WebinarJoinAvailabilityDto;
   zoomMeetingUrl: string | null;
   recordings: WebinarRecordingDto[];
 }

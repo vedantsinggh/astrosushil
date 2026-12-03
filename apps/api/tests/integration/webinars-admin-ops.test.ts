@@ -176,8 +176,8 @@ describe('Webinar Admin Operations Integration Tests (Phase 3)', () => {
       headers: adminSession.headers,
       payload: {
         title: 'Session Replay',
-        recordingUrl: 'https://cdn.example.com/replay.mp4',
-        recordingType: 'MP4',
+        recordingUrl: 'https://www.youtube.com/watch?v=testReplay123',
+        recordingType: 'YOUTUBE',
         visibility: 'ENTITLED_ONLY',
       },
     });

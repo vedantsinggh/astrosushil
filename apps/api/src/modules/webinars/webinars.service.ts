@@ -9,6 +9,7 @@ import {
   assertSalesDeadlineValid,
   assertValidLifecycleTransition,
   assertValidTimezone,
+  evaluateJoinAvailability,
   evaluateWebinarAccess,
   mapDiscoveryStatusToLifecycle,
 } from './webinars.policy';
@@ -466,7 +467,7 @@ export const webinarsService = {
           .map((rec) => ({
             id: rec.id,
             title: rec.title,
-            recordingUrl: rec.recordingUrl,
+            recordingUrl: rec.storageKey ? null : rec.recordingUrl,
             recordingType: rec.recordingType,
             visibility: rec.visibility,
             createdAt: rec.createdAt.toISOString(),
@@ -475,6 +476,7 @@ export const webinarsService = {
         return {
           ...toPublicWebinarDto(webinar),
           access,
+          joinAvailability: evaluateJoinAvailability(webinar),
           zoomMeetingUrl: access.hasAccess ? webinar.zoomMeetingUrl : null,
           recordings,
         };
@@ -497,7 +499,7 @@ export const webinarsService = {
       .map((rec) => ({
         id: rec.id,
         title: rec.title,
-        recordingUrl: rec.recordingUrl,
+        recordingUrl: rec.storageKey ? null : rec.recordingUrl,
         recordingType: rec.recordingType,
         visibility: rec.visibility,
         createdAt: rec.createdAt.toISOString(),
@@ -506,6 +508,7 @@ export const webinarsService = {
     return {
       ...toPublicWebinarDto(webinar),
       access,
+      joinAvailability: evaluateJoinAvailability(webinar),
       zoomMeetingUrl: access.hasAccess ? webinar.zoomMeetingUrl : null,
       recordings,
     };

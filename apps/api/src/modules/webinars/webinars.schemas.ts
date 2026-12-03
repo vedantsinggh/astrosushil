@@ -4,7 +4,7 @@ import {
   WebinarLifecycleStatus,
   WebinarPublicationStatus,
 } from '@prisma/client';
-import { isValidIanaTimezone } from './webinars.policy';
+import { isApprovedRecordingUrl, isApprovedZoomUrl, isValidIanaTimezone } from './webinars.policy';
 
 const accessTypeFilterSchema = z
   .string()
@@ -93,7 +93,13 @@ export const CreateWebinarSchema = z
       .min(1)
       .default('Asia/Kolkata')
       .refine(isValidIanaTimezone, 'Invalid IANA timezone'),
-    zoomMeetingUrl: z.string().trim().url('Zoom meeting URL must be a valid URL').nullable().optional(),
+    zoomMeetingUrl: z
+      .string()
+      .trim()
+      .url('Zoom meeting URL must be a valid URL')
+      .refine(isApprovedZoomUrl, 'Zoom meeting URL must be an HTTPS Zoom link (e.g. https://zoom.us/j/...)')
+      .nullable()
+      .optional(),
     accessType: z.nativeEnum(WebinarAccessType).default('FREE'),
     pricePaise: z.number().int().min(0).default(0),
     currency: z
@@ -152,7 +158,13 @@ export const UpdateWebinarSchema = z.object({
     .min(1)
     .refine(isValidIanaTimezone, 'Invalid IANA timezone')
     .optional(),
-  zoomMeetingUrl: z.string().trim().url('Zoom meeting URL must be a valid URL').nullable().optional(),
+  zoomMeetingUrl: z
+    .string()
+    .trim()
+    .url('Zoom meeting URL must be a valid URL')
+    .refine(isApprovedZoomUrl, 'Zoom meeting URL must be an HTTPS Zoom link (e.g. https://zoom.us/j/...)')
+    .nullable()
+    .optional(),
   accessType: z.nativeEnum(WebinarAccessType).optional(),
   pricePaise: z.number().int().min(0).optional(),
   currency: z
@@ -239,10 +251,23 @@ export const RecordingUuidParamSchema = z.object({
   recordingId: z.string().uuid('Valid recording ID required'),
 });
 
+const safeRecordingUrl = z
+  .string()
+  .trim()
+  .url('Must be a valid URL')
+  .refine(
+    isApprovedRecordingUrl,
+    'Recording URL must use HTTPS and belong to an approved hosting provider'
+  );
+
+export const GetWebinarRecordingQuerySchema = z.object({
+  recordingId: z.string().uuid('Valid recordingId UUID required').optional(),
+});
+
 export const CreateWebinarRecordingSchema = z
   .object({
     title: z.string().trim().min(2, 'Recording title is required').max(200),
-    recordingUrl: safeHttpUrl.nullable().optional(),
+    recordingUrl: safeRecordingUrl.nullable().optional(),
     storageKey: z.string().trim().min(1).nullable().optional(),
     recordingType: z.enum(['MP4', 'HLS', 'YOUTUBE', 'ZOOM_CLOUD', 'STORAGE_FILE']).default('STORAGE_FILE'),
     visibility: z.enum(['PUBLIC', 'ENTITLED_ONLY', 'PRIVATE']).default('ENTITLED_ONLY'),
@@ -259,7 +284,7 @@ export const CreateWebinarRecordingSchema = z
 
 export const UpdateWebinarRecordingSchema = z.object({
   title: z.string().trim().min(2).max(200).optional(),
-  recordingUrl: safeHttpUrl.nullable().optional(),
+  recordingUrl: safeRecordingUrl.nullable().optional(),
   storageKey: z.string().trim().min(1).nullable().optional(),
   recordingType: z.enum(['MP4', 'HLS', 'YOUTUBE', 'ZOOM_CLOUD', 'STORAGE_FILE']).optional(),
   visibility: z.enum(['PUBLIC', 'ENTITLED_ONLY', 'PRIVATE']).optional(),

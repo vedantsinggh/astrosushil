@@ -7,8 +7,9 @@ import {
 } from '@prisma/client';
 import { ConflictError, ForbiddenError, NotFoundError } from '../../errors/app-error';
 import { prisma } from '../../services/prisma.service';
+import { getUploadedFileSignedUrl } from '../../services/storage/storage-refs';
 import { logger } from '../../utils/logger';
-import { evaluateWebinarAccess } from './webinars.policy';
+import { evaluateJoinAvailability, evaluateWebinarAccess, isApprovedZoomUrl } from './webinars.policy';
 import { webinarsRepository } from './webinars.repository';
 import type { WebinarAccessDecision } from './webinars.types';
 
@@ -68,7 +69,7 @@ export const webinarEntitlementService = {
 
   /**
    * Returns the protected Zoom join link only when the authenticated user is authorized
-   * and the webinar is active (SCHEDULED or LIVE) with a configured Zoom URL.
+   * and the webinar is within the configured joining availability window.
    */
   async getJoinLink(userId: string, webinarIdOrSlug: string) {
     const webinar = await webinarsRepository.findPublicWebinarByIdOrSlug(webinarIdOrSlug);
@@ -83,17 +84,84 @@ export const webinarEntitlementService = {
           : 'You do not have access to join this webinar.'
       );
     }
-    if (webinar.lifecycleStatus === 'COMPLETED') {
-      throw new ConflictError('This webinar has already ended.');
+
+    const availability = evaluateJoinAvailability(webinar);
+    if (!availability.canJoin) {
+      throw new ConflictError(availability.message);
     }
-    if (!webinar.zoomMeetingUrl) {
-      throw new ConflictError('The meeting link is not available yet. Please check back shortly before the session.');
+    if (!webinar.zoomMeetingUrl || !isApprovedZoomUrl(webinar.zoomMeetingUrl)) {
+      throw new ConflictError('A valid Zoom meeting link is not available.');
     }
+
     return {
       webinarId: webinar.id,
       title: webinar.title,
       lifecycleStatus: webinar.lifecycleStatus,
+      availability,
       zoomMeetingUrl: webinar.zoomMeetingUrl,
+    };
+  },
+
+  /**
+   * Authorizes and resolves playback URLs (including short-lived signed URLs for private storage)
+   * for recordings belonging to a specific webinar.
+   */
+  async getRecordingAccess(userId: string, webinarIdOrSlug: string, recordingId?: string) {
+    const webinar = await webinarsRepository.findPublicWebinarByIdOrSlug(webinarIdOrSlug);
+    if (!webinar) {
+      throw new NotFoundError('Webinar not found');
+    }
+
+    const authz = await this.canUserAccessWebinar(userId, webinar.id);
+    if (!authz.canAccess) {
+      throw new ForbiddenError(
+        authz.decision.reason === 'CANCELLED'
+          ? 'Recordings are unavailable for cancelled webinars.'
+          : 'You do not have access to recordings for this webinar.'
+      );
+    }
+
+    const recordings = await prisma.webinarRecording.findMany({
+      where: {
+        webinarId: webinar.id,
+        visibility: { in: ['PUBLIC', 'ENTITLED_ONLY'] },
+        ...(recordingId ? { id: recordingId } : {}),
+      },
+      orderBy: { createdAt: 'asc' },
+    });
+
+    if (recordings.length === 0) {
+      throw new NotFoundError('No available recording found for this webinar');
+    }
+
+    const ttlSeconds = 300;
+    const expiresAt = new Date(Date.now() + ttlSeconds * 1000).toISOString();
+
+    const resolved = await Promise.all(
+      recordings.map(async (rec) => {
+        let playbackUrl = rec.recordingUrl;
+        let isSigned = false;
+        if (rec.storageKey) {
+          playbackUrl = await getUploadedFileSignedUrl(rec.storageKey, ttlSeconds);
+          isSigned = true;
+        }
+        return {
+          id: rec.id,
+          title: rec.title,
+          recordingType: rec.recordingType,
+          visibility: rec.visibility,
+          playbackUrl,
+          isSigned,
+          expiresAt: isSigned ? expiresAt : null,
+        };
+      })
+    );
+
+    return {
+      webinarId: webinar.id,
+      title: webinar.title,
+      recording: resolved[0],
+      recordings: resolved,
     };
   },
 

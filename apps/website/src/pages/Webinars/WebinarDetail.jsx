@@ -22,6 +22,7 @@ export default function WebinarDetail() {
   const {
     fetchWebinarDetail,
     requestJoinLink,
+    requestRecordingAccess,
     initiateWebinarPurchase,
     verifyWebinarPayment,
   } = useWebinarStore();
@@ -32,6 +33,7 @@ export default function WebinarDetail() {
   const [joining, setJoining] = useState(false);
   const [purchasing, setPurchasing] = useState(false);
   const [joinFallbackUrl, setJoinFallbackUrl] = useState(null);
+  const [playbackUrls, setPlaybackUrls] = useState({});
 
   const refreshDetail = useCallback(async () => {
     if (!slugOrId || !authInitialized) return;
@@ -261,26 +263,45 @@ export default function WebinarDetail() {
                   <Film size={18} className="text-primary" /> Available Recordings
                 </h3>
                 <div className="space-y-4">
-                  {webinar.recordings.map((rec) => (
-                    <div key={rec.id} className="p-4 rounded-xl bg-gray-50 border border-black/5 space-y-2">
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="font-semibold text-sm text-gray-900">{rec.title}</span>
-                        <span className="text-xs px-2 py-0.5 rounded bg-gray-200 text-gray-700">{rec.recordingType}</span>
+                  {webinar.recordings.map((rec) => {
+                    const resolvedUrl = playbackUrls[rec.id] || rec.recordingUrl;
+                    return (
+                      <div key={rec.id} className="p-4 rounded-xl bg-gray-50 border border-black/5 space-y-2">
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="font-semibold text-sm text-gray-900">{rec.title}</span>
+                          <span className="text-xs px-2 py-0.5 rounded bg-gray-200 text-gray-700">{rec.recordingType}</span>
+                        </div>
+                        {resolvedUrl && (rec.recordingType === "MP4" || rec.recordingType === "STORAGE_FILE") ? (
+                          <video controls className="w-full rounded-lg max-h-72 bg-black" src={resolvedUrl} />
+                        ) : resolvedUrl ? (
+                          <a
+                            href={resolvedUrl}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="inline-flex items-center gap-1.5 text-sm font-semibold text-primary hover:underline"
+                          >
+                            <PlayCircle size={16} /> Watch Recording <ExternalLink size={14} />
+                          </a>
+                        ) : isAuthenticated && hasAccess ? (
+                          <button
+                            type="button"
+                            onClick={async () => {
+                              try {
+                                const recData = await requestRecordingAccess(webinar.id, rec.id);
+                                const url = recData?.recording?.playbackUrl;
+                                if (url) setPlaybackUrls((prev) => ({ ...prev, [rec.id]: url }));
+                              } catch (recErr) {
+                                toast.error(recErr.response?.data?.error?.message || "Unable to load recording.");
+                              }
+                            }}
+                            className="inline-flex items-center gap-1.5 text-sm font-semibold text-primary hover:underline cursor-pointer"
+                          >
+                            <PlayCircle size={16} /> Load Recording
+                          </button>
+                        ) : null}
                       </div>
-                      {rec.recordingUrl && (rec.recordingType === "MP4" || rec.recordingType === "STORAGE_FILE") ? (
-                        <video controls className="w-full rounded-lg max-h-72 bg-black" src={rec.recordingUrl} />
-                      ) : rec.recordingUrl ? (
-                        <a
-                          href={rec.recordingUrl}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="inline-flex items-center gap-1.5 text-sm font-semibold text-primary hover:underline"
-                        >
-                          <PlayCircle size={16} /> Watch Recording <ExternalLink size={14} />
-                        </a>
-                      ) : null}
-                    </div>
-                  ))}
+                    );
+                  })}
                 </div>
               </div>
             )}
@@ -315,14 +336,20 @@ export default function WebinarDetail() {
                 </Link>
               ) : canJoin ? (
                 <div className="space-y-2">
-                  <button
-                    type="button"
-                    disabled={joining}
-                    onClick={handleJoin}
-                    className="w-full py-3 px-4 rounded-full bg-emerald-600 text-white font-semibold text-sm hover:bg-emerald-700 transition cursor-pointer disabled:opacity-60"
-                  >
-                    {joining ? "Preparing Zoom Link…" : "Join Webinar"}
-                  </button>
+                  {webinar.joinAvailability && !webinar.joinAvailability.canJoin ? (
+                    <div className="p-3 rounded-xl bg-amber-50 text-amber-900 text-xs font-semibold">
+                      {webinar.joinAvailability.message}
+                    </div>
+                  ) : (
+                    <button
+                      type="button"
+                      disabled={joining}
+                      onClick={handleJoin}
+                      className="w-full py-3 px-4 rounded-full bg-emerald-600 text-white font-semibold text-sm hover:bg-emerald-700 transition cursor-pointer disabled:opacity-60"
+                    >
+                      {joining ? "Preparing Zoom Link…" : "Join Webinar"}
+                    </button>
+                  )}
                   {joinFallbackUrl && (
                     <a
                       href={joinFallbackUrl}

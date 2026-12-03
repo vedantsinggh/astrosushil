@@ -105,6 +105,19 @@ class WebinarsService {
     return WebinarJoinResponse.fromJson(data);
   }
 
+  Future<String> requestRecordingPlaybackUrl(
+    String webinarIdOrSlug, {
+    String? recordingId,
+  }) async {
+    final response = await _apiClient.get(
+      '/webinars/$webinarIdOrSlug/recording',
+      queryParameters: recordingId != null ? {'recordingId': recordingId} : null,
+    );
+    final data = response['data'] as Map<String, dynamic>? ?? {};
+    final rec = data['recording'] as Map<String, dynamic>? ?? {};
+    return (rec['playbackUrl'] ?? '').toString();
+  }
+
   Future<Map<String, dynamic>> initiatePurchase(String idOrSlug,
       {String? idempotencyKey}) async {
     final response = await _apiClient.post(

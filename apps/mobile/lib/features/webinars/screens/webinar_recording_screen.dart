@@ -1,44 +1,54 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../shared/theme/app_colors.dart';
 import '../../../shared/theme/app_typography.dart';
 import '../models/webinar_models.dart';
+import '../providers/webinars_provider.dart';
 import '../services/webinars_service.dart';
 
-class WebinarRecordingScreen extends StatefulWidget {
+class WebinarRecordingScreen extends ConsumerStatefulWidget {
+  final String webinarId;
   final String webinarTitle;
   final WebinarRecording recording;
 
   const WebinarRecordingScreen({
     super.key,
+    required this.webinarId,
     required this.webinarTitle,
     required this.recording,
   });
 
   @override
-  State<WebinarRecordingScreen> createState() => _WebinarRecordingScreenState();
+  ConsumerState<WebinarRecordingScreen> createState() =>
+      _WebinarRecordingScreenState();
 }
 
-class _WebinarRecordingScreenState extends State<WebinarRecordingScreen> {
+class _WebinarRecordingScreenState extends ConsumerState<WebinarRecordingScreen> {
   bool _opening = false;
 
   Future<void> _openRecording() async {
-    final url = widget.recording.recordingUrl;
-    if (url == null || url.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Recording URL is not available.')),
-      );
-      return;
-    }
     setState(() => _opening = true);
-    final res = await WebinarsService.launchExternalMeetingUrl(url);
-    if (mounted) {
-      setState(() => _opening = false);
-      if (!res.launched) {
+    try {
+      final playbackUrl = await ref
+          .read(webinarsServiceProvider)
+          .requestRecordingPlaybackUrl(
+            widget.webinarId,
+            recordingId: widget.recording.id,
+          );
+      final res = await WebinarsService.launchExternalMeetingUrl(playbackUrl);
+      if (!res.launched && mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-              content: Text(res.errorMessage ?? 'Unable to open recording.')),
+          SnackBar(content: Text(res.errorMessage ?? 'Unable to open recording.')),
         );
       }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Recording unavailable: $e')),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _opening = false);
     }
   }
 
@@ -65,27 +75,22 @@ class _WebinarRecordingScreenState extends State<WebinarRecordingScreen> {
                 borderRadius: BorderRadius.circular(16),
               ),
               child: const Center(
-                child: Icon(Icons.play_circle_fill,
-                    size: 64, color: AppColors.goldLight),
+                child: Icon(Icons.play_circle_fill, size: 64, color: AppColors.goldLight),
               ),
             ),
             const SizedBox(height: 16),
-            Text(rec.title,
-                style: AppTypography.headlineLarge
-                    .copyWith(color: AppColors.primary)),
+            Text(rec.title, style: AppTypography.headlineLarge.copyWith(color: AppColors.primary)),
             const SizedBox(height: 6),
-            Text('Webinar: ${widget.webinarTitle}',
-                style: AppTypography.bodyMedium),
+            Text('Webinar: ${widget.webinarTitle}', style: AppTypography.bodyMedium),
             const SizedBox(height: 6),
-            Text('Format: ${rec.recordingType} · Access: ${rec.visibility}',
-                style: AppTypography.bodySmall),
+            Text('Format: ${rec.recordingType} · Access: ${rec.visibility}', style: AppTypography.bodySmall),
             const SizedBox(height: 24),
             SizedBox(
               width: double.infinity,
               child: ElevatedButton.icon(
                 onPressed: _opening ? null : _openRecording,
                 icon: const Icon(Icons.open_in_new),
-                label: Text(_opening ? 'Opening…' : 'Play Recording'),
+                label: Text(_opening ? 'Authorizing…' : 'Play Recording'),
                 style: ElevatedButton.styleFrom(
                   backgroundColor: AppColors.primary,
                   foregroundColor: Colors.white,
