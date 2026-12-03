@@ -78,7 +78,7 @@ function toPublicWebinarDto(webinar: WebinarWithSeries): PublicWebinarDto {
   };
 }
 
-function toAdminWebinarDto(webinar: AdminWebinarRecord): AdminWebinarDto {
+function toAdminWebinarDto(webinar: AdminWebinarRecord, includeZoomUrl = true): AdminWebinarDto {
   return {
     ...toPublicWebinarDto(webinar),
     series: webinar.seriesSessions.map((s) => ({
@@ -88,7 +88,7 @@ function toAdminWebinarDto(webinar: AdminWebinarRecord): AdminWebinarDto {
       sessionOrder: s.sessionOrder,
     })),
     bannerImageKey: webinar.bannerImageKey,
-    zoomMeetingUrl: webinar.zoomMeetingUrl,
+    zoomMeetingUrl: includeZoomUrl ? webinar.zoomMeetingUrl : null,
     cancelledAt: webinar.cancelledAt ? webinar.cancelledAt.toISOString() : null,
     createdById: webinar.createdById,
     entitlementCount: webinar._count.entitlements,
@@ -208,7 +208,7 @@ export const webinarsService = {
     });
 
     return {
-      items: items.map(toAdminWebinarDto),
+      items: items.map((w) => toAdminWebinarDto(w, false)),
       pagination: buildPagination(query.page, query.limit, total),
     };
   },

@@ -189,6 +189,82 @@ export const PurchaseWebinarBodySchema = z.object({
   idempotencyKey: z.string().trim().min(4).max(128).optional(),
 });
 
+const safeHttpUrl = z
+  .string()
+  .trim()
+  .url('Must be a valid URL')
+  .refine((u) => /^https?:\/\//i.test(u), 'Only http:// and https:// URLs are allowed');
+
+export const UpdateWebinarSeriesSchema = z.object({
+  title: z.string().trim().min(3).max(200).optional(),
+  slug: z
+    .string()
+    .trim()
+    .min(2)
+    .max(160)
+    .regex(/^[a-z0-9-]+$/, 'Slug may only contain lowercase letters, numbers, and hyphens')
+    .optional(),
+  description: z.string().trim().min(1).max(10000).optional(),
+  bannerImageUrl: safeHttpUrl.nullable().optional(),
+  bannerImageKey: z.string().trim().min(1).nullable().optional(),
+});
+
+export const ReorderSeriesSessionsSchema = z.object({
+  sessionIds: z.array(z.string().uuid('Valid session ID required')).min(1),
+});
+
+export const SeriesSessionParamsSchema = z.object({
+  id: z.string().uuid('Valid series ID required'),
+  sessionId: z.string().uuid('Valid session ID required'),
+});
+
+export const AdminListPurchasesQuerySchema = z.object({
+  webinarId: z.string().uuid().optional(),
+  paymentStatus: z.enum(['PENDING', 'CAPTURED', 'FAILED', 'REFUNDED', 'PARTIALLY_REFUNDED']).optional(),
+  entitlementStatus: z.enum(['ACTIVE', 'EXPIRED', 'REVOKED']).optional(),
+  from: z.string().optional(),
+  to: z.string().optional(),
+  page: z.coerce.number().int().min(1).default(1),
+  limit: z.coerce.number().int().min(1).max(100).default(20),
+});
+
+export const AdminListRecordingsQuerySchema = z.object({
+  webinarId: z.string().uuid().optional(),
+  visibility: z.enum(['PUBLIC', 'ENTITLED_ONLY', 'PRIVATE']).optional(),
+  page: z.coerce.number().int().min(1).default(1),
+  limit: z.coerce.number().int().min(1).max(100).default(20),
+});
+
+export const RecordingUuidParamSchema = z.object({
+  recordingId: z.string().uuid('Valid recording ID required'),
+});
+
+export const CreateWebinarRecordingSchema = z
+  .object({
+    title: z.string().trim().min(2, 'Recording title is required').max(200),
+    recordingUrl: safeHttpUrl.nullable().optional(),
+    storageKey: z.string().trim().min(1).nullable().optional(),
+    recordingType: z.enum(['MP4', 'HLS', 'YOUTUBE', 'ZOOM_CLOUD', 'STORAGE_FILE']).default('STORAGE_FILE'),
+    visibility: z.enum(['PUBLIC', 'ENTITLED_ONLY', 'PRIVATE']).default('ENTITLED_ONLY'),
+  })
+  .superRefine((data, ctx) => {
+    if (!data.recordingUrl && !data.storageKey) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['recordingUrl'],
+        message: 'Either recordingUrl or storageKey is required',
+      });
+    }
+  });
+
+export const UpdateWebinarRecordingSchema = z.object({
+  title: z.string().trim().min(2).max(200).optional(),
+  recordingUrl: safeHttpUrl.nullable().optional(),
+  storageKey: z.string().trim().min(1).nullable().optional(),
+  recordingType: z.enum(['MP4', 'HLS', 'YOUTUBE', 'ZOOM_CLOUD', 'STORAGE_FILE']).optional(),
+  visibility: z.enum(['PUBLIC', 'ENTITLED_ONLY', 'PRIVATE']).optional(),
+});
+
 export type ListWebinarsQuery = z.infer<typeof ListWebinarsQuerySchema>;
 export type AdminListWebinarsQuery = z.infer<typeof AdminListWebinarsQuerySchema>;
 export type ListWebinarSeriesQuery = z.infer<typeof ListWebinarSeriesQuerySchema>;
