@@ -19,6 +19,7 @@ import '../../features/birth_profile/providers/birth_profile_provider.dart';
 import '../../features/birth_profile/screens/create_birth_profile_screen.dart';
 import '../../features/courses/screens/course_detail_screen.dart';
 import '../../features/courses/screens/courses_hub_screen.dart';
+import '../../features/webinars/screens/webinars_list_screen.dart';
 import '../../features/home_content/widgets/home_content_sections.dart';
 import '../../features/jyoti/screens/jyoti_chat_screen.dart';
 import '../../features/shop/screens/shop_catalog_screen.dart';
@@ -187,14 +188,18 @@ class _HomeTabContentView extends ConsumerWidget {
             children: [
               for (final p in profilesState.profiles)
                 AstroListRow(
-                  leading: _ProfileInitial(name: p.name, selected: p.id == activeProfile?.id),
+                  leading: _ProfileInitial(
+                      name: p.name, selected: p.id == activeProfile?.id),
                   title: p.name,
-                  subtitle: '${p.dateOfBirth} • ${p.placeName.isNotEmpty ? p.placeName : "Vedic Chart"}',
+                  subtitle:
+                      '${p.dateOfBirth} • ${p.placeName.isNotEmpty ? p.placeName : "Vedic Chart"}',
                   trailing: p.id == activeProfile?.id
-                      ? const Icon(Icons.check_circle_rounded, color: AppColors.successText)
+                      ? const Icon(Icons.check_circle_rounded,
+                          color: AppColors.successText)
                       : null,
                   onTap: () {
-                    ref.read(selectedBirthProfileIdProvider.notifier).state = p.id;
+                    ref.read(selectedBirthProfileIdProvider.notifier).state =
+                        p.id;
                     Navigator.of(ctx).pop();
                   },
                 ),
@@ -211,7 +216,8 @@ class _HomeTabContentView extends ConsumerWidget {
                 onTap: () {
                   Navigator.of(ctx).pop();
                   Navigator.of(context).push(
-                    MaterialPageRoute(builder: (_) => const CreateBirthProfileScreen()),
+                    MaterialPageRoute(
+                        builder: (_) => const CreateBirthProfileScreen()),
                   );
                 },
               ),
@@ -222,7 +228,8 @@ class _HomeTabContentView extends ConsumerWidget {
     );
   }
 
-  void _openSushilExplainer(BuildContext context, WidgetRef ref, BirthProfileModel? activeProfile, AstroChartModel? chart) {
+  void _openSushilExplainer(BuildContext context, WidgetRef ref,
+      BirthProfileModel? activeProfile, AstroChartModel? chart) {
     final locale = ref.read(localeProvider);
     final hasProfile = activeProfile != null;
 
@@ -375,6 +382,15 @@ class _HomeTabContentView extends ConsumerWidget {
         onTap: () => _navigateToCourses(context),
       ),
       HomeServiceItem(
+        id: 'webinars',
+        tint: AstroTint.violet,
+        label: 'Webinars',
+        icon: Icons.live_tv_outlined,
+        onTap: () => Navigator.of(context).push(
+          MaterialPageRoute(builder: (_) => const WebinarsListScreen()),
+        ),
+      ),
+      HomeServiceItem(
         id: 'gupta-nadi',
         tint: AstroTint.amber,
         label: l10n.homeTileGuptaNadi,
@@ -390,9 +406,12 @@ class _HomeTabContentView extends ConsumerWidget {
       ),
     ];
 
-    final gridLabels = [...astrologyItems, ...serviceItems].map((i) => i.label).toList();
+    final gridLabels =
+        [...astrologyItems, ...serviceItems].map((i) => i.label).toList();
 
-    final greeting = displayName.isNotEmpty ? '${l10n.welcomeGuest}, $displayName' : l10n.welcomeGuest;
+    final greeting = displayName.isNotEmpty
+        ? '${l10n.welcomeGuest}, $displayName'
+        : l10n.welcomeGuest;
 
     return CustomScrollView(
       slivers: [
@@ -417,49 +436,51 @@ class _HomeTabContentView extends ConsumerWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-              // 2. Active birth profile ("Change" opens the switcher).
-              HomeGreeting(
-                displayName: displayName,
-                activeProfile: activeProfile,
-                onChangeProfileTap: () => _showProfileSwitchBottomSheet(context, ref),
-              ),
-              if (activeProfile != null) const SizedBox(height: 16),
+                // 2. Active birth profile ("Change" opens the switcher).
+                HomeGreeting(
+                  displayName: displayName,
+                  activeProfile: activeProfile,
+                  onChangeProfileTap: () =>
+                      _showProfileSwitchBottomSheet(context, ref),
+                ),
+                if (activeProfile != null) const SizedBox(height: 16),
 
-              // 3. The one hero: today's horoscope for the Moon sign.
-              HomeHoroscopeCard(
-                preview: prediction,
-                hasProfile: hasProfile,
-                onReadTap: () => _navigateToRashiBhavishya(context),
-                onCreateProfileTap: () => _createProfile(context),
-                onRetryTap: () => ref.invalidate(homeRashiPreviewProvider),
-              ),
-              const SizedBox(height: 14),
+                // 3. The one hero: today's horoscope for the Moon sign.
+                HomeHoroscopeCard(
+                  preview: prediction,
+                  hasProfile: hasProfile,
+                  onReadTap: () => _navigateToRashiBhavishya(context),
+                  onCreateProfileTap: () => _createProfile(context),
+                  onRetryTap: () => ref.invalidate(homeRashiPreviewProvider),
+                ),
+                const SizedBox(height: 14),
 
-              // 4. Today's Panchang (slim).
-              HomePanchangCard(onTap: () => _navigateToPanchanga(context)),
-              const SizedBox(height: 32),
+                // 4. Today's Panchang (slim).
+                HomePanchangCard(onTap: () => _navigateToPanchanga(context)),
+                const SizedBox(height: 32),
 
-              // 5. Astrology tools grid + link to every tool.
-              HomeSectionTitle(l10n.homeSectionAstrology),
-              const SizedBox(height: 12),
-              HomeServiceGrid(items: astrologyItems, sizingLabels: gridLabels),
-              const SizedBox(height: 12),
-              HomeLinkRow(
-                key: const ValueKey('home-service-all-tools'),
-                label: l10n.exploreAllTools,
-                icon: Icons.apps_rounded,
-                onTap: () => _navigateToAstrologyHub(context),
-              ),
-              const SizedBox(height: 32),
+                // 5. Astrology tools grid + link to every tool.
+                HomeSectionTitle(l10n.homeSectionAstrology),
+                const SizedBox(height: 12),
+                HomeServiceGrid(
+                    items: astrologyItems, sizingLabels: gridLabels),
+                const SizedBox(height: 12),
+                HomeLinkRow(
+                  key: const ValueKey('home-service-all-tools'),
+                  label: l10n.exploreAllTools,
+                  icon: Icons.apps_rounded,
+                  onTap: () => _navigateToAstrologyHub(context),
+                ),
+                const SizedBox(height: 32),
 
-              // 6. Featured consultations, reports and shop, then videos,
-              //    testimonials and blog (each hidden when empty).
-              const HomeContentSections(),
+                // 6. Featured consultations, reports and shop, then videos,
+                //    testimonials and blog (each hidden when empty).
+                const HomeContentSections(),
 
-              // 7. Guidance, learning and shop.
-              HomeSectionTitle(l10n.homeSectionServices),
-              const SizedBox(height: 12),
-              HomeServiceGrid(items: serviceItems, sizingLabels: gridLabels),
+                // 7. Guidance, learning and shop.
+                HomeSectionTitle(l10n.homeSectionServices),
+                const SizedBox(height: 12),
+                HomeServiceGrid(items: serviceItems, sizingLabels: gridLabels),
               ],
             ),
           ),
@@ -473,7 +494,9 @@ class _HomeTabContentView extends ConsumerWidget {
   String _todayLabel(BuildContext context) {
     final now = DateTime.now();
     try {
-      return DateFormat.MMMMEEEEd(Localizations.localeOf(context).toLanguageTag()).format(now);
+      return DateFormat.MMMMEEEEd(
+              Localizations.localeOf(context).toLanguageTag())
+          .format(now);
     } catch (_) {
       return MaterialLocalizations.of(context).formatMediumDate(now);
     }
