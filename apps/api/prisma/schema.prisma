@@ -2205,9 +2205,10 @@ model Webinar {
   createdAt           DateTime                 @default(now())
   updatedAt           DateTime                 @updatedAt
 
-  seriesSessions WebinarSeriesSession[]
-  entitlements   WebinarEntitlement[]
-  recordings     WebinarRecording[]
+  seriesSessions   WebinarSeriesSession[]
+  entitlements     WebinarEntitlement[]
+  recordings       WebinarRecording[]
+  notificationJobs WebinarNotificationJob[]
 
   @@index([publicationStatus, lifecycleStatus, scheduledStartAt])
   @@index([accessType, publicationStatus])
@@ -2292,5 +2293,46 @@ model WebinarRecording {
 
   @@index([webinarId, visibility])
   @@map("webinar_recordings")
+}
+
+enum WebinarNotificationJobType {
+  ANNOUNCEMENT
+  PURCHASE_CONFIRMATION
+  REMINDER_24H
+  REMINDER_15M
+  RESCHEDULED
+  CANCELLED
+  RECORDING_AVAILABLE
+}
+
+enum WebinarNotificationJobStatus {
+  PENDING
+  PROCESSING
+  SENT
+  CANCELLED
+  FAILED
+}
+
+model WebinarNotificationJob {
+  id             String                       @id @default(uuid())
+  webinarId      String
+  userId         String?
+  jobType        WebinarNotificationJobType
+  status         WebinarNotificationJobStatus @default(PENDING)
+  scheduledFor   DateTime
+  idempotencyKey String                       @unique
+  payload        Json?
+  attempts       Int                          @default(0)
+  lastError      String?
+  processedAt    DateTime?
+  cancelledAt    DateTime?
+  createdAt      DateTime                     @default(now())
+  updatedAt      DateTime                     @updatedAt
+
+  webinar Webinar @relation(fields: [webinarId], references: [id], onDelete: Cascade)
+
+  @@index([status, scheduledFor])
+  @@index([webinarId, jobType, status])
+  @@map("webinar_notification_jobs")
 }
 // ===== end webinars =====

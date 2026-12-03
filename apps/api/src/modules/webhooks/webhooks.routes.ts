@@ -10,6 +10,7 @@ import { shopOrdersService } from '../shop-orders/shop-orders.service';
 import { webReportsService } from '../web-astrology/web-reports.service';
 import { transactionsService } from '../transactions/transactions.service';
 import { webinarEntitlementService } from '../webinars/webinar-entitlement.service';
+import { webinarNotificationsService } from '../webinars/webinar-notifications.service';
 import { OrderStatus, PaymentStatus, RefundStatus, BookingStatus, SlotStatus, ConsultationMode, FulfillmentStatus, FulfillmentUnitStatus, OrderItemType, EntitlementSource, EntitlementStatus, SalePaymentMethod } from '@prisma/client';
 
 /**
@@ -255,6 +256,11 @@ export async function webhooksRoutes(fastify: FastifyInstance, _options: Fastify
                 // the payment. Never throws.
                 if (hasProductItems) {
                   await shopOrdersService.notifyOrderStatus(order.id);
+                }
+                for (const item of order.items) {
+                  if (item.itemType === OrderItemType.WEBINAR) {
+                    webinarNotificationsService.onWebinarPurchased(order.userId, item.catalogId).catch(() => {});
+                  }
                 }
               }
 

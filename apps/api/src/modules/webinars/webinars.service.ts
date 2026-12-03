@@ -14,6 +14,7 @@ import {
   mapDiscoveryStatusToLifecycle,
 } from './webinars.policy';
 import { webinarEntitlementService } from './webinar-entitlement.service';
+import { webinarNotificationsService } from './webinar-notifications.service';
 import { webinarsRepository } from './webinars.repository';
 import type {
   AddSeriesSessionInput,
@@ -253,6 +254,9 @@ export const webinarsService = {
     });
 
     await audit(actor, 'WEBINAR_CREATE', `webinar:${created.id}`, `Created webinar '${created.title}' (${created.accessType})`);
+    if (created.publicationStatus === 'PUBLISHED') {
+      await webinarNotificationsService.onWebinarPublished(created);
+    }
     return toAdminWebinarDto(created);
   },
 
@@ -316,6 +320,14 @@ export const webinarsService = {
     });
 
     await audit(actor, 'WEBINAR_UPDATE', `webinar:${id}`, `Updated webinar '${updated.title}'`);
+    if (input.lifecycleStatus === 'CANCELLED' && existing.lifecycleStatus !== 'CANCELLED') {
+      await webinarNotificationsService.onWebinarCancelled(updated);
+    } else if (
+      input.scheduledStartAt &&
+      input.scheduledStartAt.getTime() !== existing.scheduledStartAt.getTime()
+    ) {
+      await webinarNotificationsService.onWebinarRescheduled(updated);
+    }
     return toAdminWebinarDto(updated);
   },
 
@@ -360,6 +372,7 @@ export const webinarsService = {
     });
 
     await audit(actor, 'WEBINAR_PUBLISH', `webinar:${id}`, `Published webinar '${updated.title}'`);
+    await webinarNotificationsService.onWebinarPublished(updated);
     return toAdminWebinarDto(updated);
   },
 
@@ -377,6 +390,7 @@ export const webinarsService = {
     });
 
     await audit(actor, 'WEBINAR_CANCEL', `webinar:${id}`, `Cancelled webinar '${updated.title}'`);
+    await webinarNotificationsService.onWebinarCancelled(updated);
     return toAdminWebinarDto(updated);
   },
 

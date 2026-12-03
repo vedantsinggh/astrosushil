@@ -13,6 +13,7 @@ import { calculateSale } from './money/tax';
 import { CheckoutQuote, quoteCheckout } from './money/checkout';
 import { settleOrderPaid } from './money/settlement';
 import { webinarEntitlementService } from '../webinars/webinar-entitlement.service';
+import { webinarNotificationsService } from '../webinars/webinar-notifications.service';
 import { transactionsService } from '../transactions/transactions.service';
 import { shopOrdersService } from '../shop-orders/shop-orders.service';
 import { couponsService } from '../coupons/coupons.service';
@@ -548,6 +549,11 @@ export class CommerceService {
 
     // Non-blocking notification dispatch
     try {
+      for (const item of updatedOrder.items) {
+        if (item.itemType === OrderItemType.WEBINAR) {
+          await webinarNotificationsService.onWebinarPurchased(user.id, item.catalogId);
+        }
+      }
       await notificationService.sendNotification({
         userId: user.id,
         type: 'PAYMENT_SUCCESS',

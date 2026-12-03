@@ -5,6 +5,7 @@ import { deleteUploadedObject, validateUploadedRef } from '../../services/storag
 import { parseDateBound } from '../../utils/business-time';
 import { AdminActor, audit, slugify, uniqueSlug } from '../products/shop-http';
 import { webinarsRepository } from './webinars.repository';
+import { webinarNotificationsService } from './webinar-notifications.service';
 import type {
   AdminListPurchasesQuerySchema,
   AdminListRecordingsQuerySchema,
@@ -552,6 +553,7 @@ export const webinarsAdminOpsService = {
     });
 
     await audit(actor, 'WEBINAR_RECORDING_CREATE', `webinar_recording:${created.id}`, `Added recording '${created.title}' to webinar ${webinarId}`);
+    await webinarNotificationsService.onRecordingAvailable(webinarId, created.id, created.visibility);
     return created;
   },
 
