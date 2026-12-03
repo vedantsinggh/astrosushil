@@ -239,6 +239,23 @@ describe('Webinar Payments & Entitlement Security Integration Tests (Phase 2)', 
     expect(entitledAccess.json().data.webinar.access.hasAccess).toBe(true);
     expect(entitledAccess.json().data.webinar.zoomMeetingUrl).toBe('https://zoom.us/j/webinar-phase2-secret');
 
+    // Protected join endpoint: 401 unauth, 403 unentitled User B, 200 entitled User A
+    const unauthJoin = await app.inject({ method: 'GET', url: `/api/v1/webinars/${webinar.id}/join` });
+    expect(unauthJoin.statusCode).toBe(401);
+    const unentitledJoin = await app.inject({
+      method: 'GET',
+      url: `/api/v1/webinars/${webinar.id}/join`,
+      headers: userB.headers,
+    });
+    expect(unentitledJoin.statusCode).toBe(403);
+    const entitledJoin = await app.inject({
+      method: 'GET',
+      url: `/api/v1/webinars/${webinar.id}/join`,
+      headers: userA.headers,
+    });
+    expect(entitledJoin.statusCode).toBe(200);
+    expect(entitledJoin.json().data.zoomMeetingUrl).toBe('https://zoom.us/j/webinar-phase2-secret');
+
     // User B still does NOT have access
     const userBAccess = await app.inject({
       method: 'GET',

@@ -9,6 +9,7 @@ import {
 } from './webinars.schemas';
 import { webinarsService } from './webinars.service';
 import { webinarPurchaseService } from './webinar-purchase.service';
+import { webinarEntitlementService } from './webinar-entitlement.service';
 
 export async function webinarsRoutes(fastify: FastifyInstance) {
   /**
@@ -32,6 +33,22 @@ export async function webinarsRoutes(fastify: FastifyInstance) {
     const webinar = await webinarsService.getPublicWebinar(id);
     return sendOk(reply, { webinar }, 'Webinar fetched successfully');
   });
+
+  /**
+   * GET /api/v1/webinars/:id/join
+   * Protected join endpoint: verifies entitlement/free access and returns Zoom meeting URL.
+   */
+  fastify.get(
+    '/:id/join',
+    {
+      onRequest: [fastify.authenticate],
+    },
+    async (request, reply) => {
+      const { id } = WebinarIdOrSlugParamSchema.parse(request.params);
+      const joinData = await webinarEntitlementService.getJoinLink(request.user.id, id);
+      return sendOk(reply, joinData, 'Webinar join link retrieved successfully');
+    }
+  );
 
   /**
    * POST /api/v1/webinars/:id/purchase

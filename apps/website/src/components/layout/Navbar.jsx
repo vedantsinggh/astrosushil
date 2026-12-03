@@ -203,6 +203,7 @@ const NAV_LINKS = [
   { label: "About Us", href: "/about-us/" },
   { label: "Kundli", href: "/free-online-kundli" },
   { label: "Courses", href: "/courses/" },
+  { label: "Webinars", href: "/webinars" },
   { label: "Consultations", href: "/online-consultations/" },
   { label: "Products", href: "/products/" },
   { label: "Reports", href: "/personalized-astrology-reports" },

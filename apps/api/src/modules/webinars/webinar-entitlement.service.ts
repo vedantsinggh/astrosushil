@@ -5,6 +5,7 @@ import {
   OrderItemType,
   Prisma,
 } from '@prisma/client';
+import { ConflictError, ForbiddenError, NotFoundError } from '../../errors/app-error';
 import { prisma } from '../../services/prisma.service';
 import { logger } from '../../utils/logger';
 import { evaluateWebinarAccess } from './webinars.policy';
@@ -62,6 +63,37 @@ export const webinarEntitlementService = {
       canAccess: decision.hasAccess,
       accessSource,
       decision,
+    };
+  },
+
+  /**
+   * Returns the protected Zoom join link only when the authenticated user is authorized
+   * and the webinar is active (SCHEDULED or LIVE) with a configured Zoom URL.
+   */
+  async getJoinLink(userId: string, webinarIdOrSlug: string) {
+    const webinar = await webinarsRepository.findPublicWebinarByIdOrSlug(webinarIdOrSlug);
+    if (!webinar) {
+      throw new NotFoundError('Webinar not found');
+    }
+    const authz = await this.canUserAccessWebinar(userId, webinar.id);
+    if (!authz.canAccess) {
+      throw new ForbiddenError(
+        authz.decision.reason === 'CANCELLED'
+          ? 'This webinar has been cancelled.'
+          : 'You do not have access to join this webinar.'
+      );
+    }
+    if (webinar.lifecycleStatus === 'COMPLETED') {
+      throw new ConflictError('This webinar has already ended.');
+    }
+    if (!webinar.zoomMeetingUrl) {
+      throw new ConflictError('The meeting link is not available yet. Please check back shortly before the session.');
+    }
+    return {
+      webinarId: webinar.id,
+      title: webinar.title,
+      lifecycleStatus: webinar.lifecycleStatus,
+      zoomMeetingUrl: webinar.zoomMeetingUrl,
     };
   },
 
