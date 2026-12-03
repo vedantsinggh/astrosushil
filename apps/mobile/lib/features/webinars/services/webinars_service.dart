@@ -111,7 +111,8 @@ class WebinarsService {
   }) async {
     final response = await _apiClient.get(
       '/webinars/$webinarIdOrSlug/recording',
-      queryParameters: recordingId != null ? {'recordingId': recordingId} : null,
+      queryParameters:
+          recordingId != null ? {'recordingId': recordingId} : null,
     );
     final data = response['data'] as Map<String, dynamic>? ?? {};
     final rec = data['recording'] as Map<String, dynamic>? ?? {};

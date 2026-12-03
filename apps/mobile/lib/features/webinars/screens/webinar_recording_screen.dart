@@ -23,22 +23,23 @@ class WebinarRecordingScreen extends ConsumerStatefulWidget {
       _WebinarRecordingScreenState();
 }
 
-class _WebinarRecordingScreenState extends ConsumerState<WebinarRecordingScreen> {
+class _WebinarRecordingScreenState
+    extends ConsumerState<WebinarRecordingScreen> {
   bool _opening = false;
 
   Future<void> _openRecording() async {
     setState(() => _opening = true);
     try {
-      final playbackUrl = await ref
-          .read(webinarsServiceProvider)
-          .requestRecordingPlaybackUrl(
-            widget.webinarId,
-            recordingId: widget.recording.id,
-          );
+      final playbackUrl =
+          await ref.read(webinarsServiceProvider).requestRecordingPlaybackUrl(
+                widget.webinarId,
+                recordingId: widget.recording.id,
+              );
       final res = await WebinarsService.launchExternalMeetingUrl(playbackUrl);
       if (!res.launched && mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(res.errorMessage ?? 'Unable to open recording.')),
+          SnackBar(
+              content: Text(res.errorMessage ?? 'Unable to open recording.')),
         );
       }
     } catch (e) {
@@ -75,15 +76,20 @@ class _WebinarRecordingScreenState extends ConsumerState<WebinarRecordingScreen>
                 borderRadius: BorderRadius.circular(16),
               ),
               child: const Center(
-                child: Icon(Icons.play_circle_fill, size: 64, color: AppColors.goldLight),
+                child: Icon(Icons.play_circle_fill,
+                    size: 64, color: AppColors.goldLight),
               ),
             ),
             const SizedBox(height: 16),
-            Text(rec.title, style: AppTypography.headlineLarge.copyWith(color: AppColors.primary)),
+            Text(rec.title,
+                style: AppTypography.headlineLarge
+                    .copyWith(color: AppColors.primary)),
             const SizedBox(height: 6),
-            Text('Webinar: ${widget.webinarTitle}', style: AppTypography.bodyMedium),
+            Text('Webinar: ${widget.webinarTitle}',
+                style: AppTypography.bodyMedium),
             const SizedBox(height: 6),
-            Text('Format: ${rec.recordingType} · Access: ${rec.visibility}', style: AppTypography.bodySmall),
+            Text('Format: ${rec.recordingType} · Access: ${rec.visibility}',
+                style: AppTypography.bodySmall),
             const SizedBox(height: 24),
             SizedBox(
               width: double.infinity,

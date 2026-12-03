@@ -1,3 +1,29 @@
+class WebinarJoinAvailability {
+  final String status;
+  final bool canJoin;
+  final String opensAt;
+  final String closesAt;
+  final String message;
+
+  const WebinarJoinAvailability({
+    required this.status,
+    required this.canJoin,
+    required this.opensAt,
+    required this.closesAt,
+    required this.message,
+  });
+
+  factory WebinarJoinAvailability.fromJson(Map<String, dynamic> json) {
+    return WebinarJoinAvailability(
+      status: (json['status'] ?? 'UNAVAILABLE').toString(),
+      canJoin: json['canJoin'] == true,
+      opensAt: (json['opensAt'] ?? '').toString(),
+      closesAt: (json['closesAt'] ?? '').toString(),
+      message: (json['message'] ?? '').toString(),
+    );
+  }
+}
+
 class WebinarAccessDecision {
   final bool hasAccess;
   final String reason;
@@ -95,6 +121,7 @@ class WebinarModel {
   final String lifecycleStatus; // SCHEDULED | LIVE | COMPLETED | CANCELLED
   final List<WebinarSeriesSummary> series;
   final WebinarAccessDecision? access;
+  final WebinarJoinAvailability? joinAvailability;
   final List<WebinarRecording> recordings;
 
   const WebinarModel({
@@ -117,6 +144,7 @@ class WebinarModel {
     required this.lifecycleStatus,
     this.series = const [],
     this.access,
+    this.joinAvailability,
     this.recordings = const [],
   });
 
@@ -167,6 +195,10 @@ class WebinarModel {
       access: json['access'] is Map<String, dynamic>
           ? WebinarAccessDecision.fromJson(
               json['access'] as Map<String, dynamic>)
+          : null,
+      joinAvailability: json['joinAvailability'] is Map<String, dynamic>
+          ? WebinarJoinAvailability.fromJson(
+              json['joinAvailability'] as Map<String, dynamic>)
           : null,
       recordings: recList,
     );

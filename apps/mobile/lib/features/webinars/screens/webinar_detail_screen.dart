@@ -388,17 +388,28 @@ class _WebinarDetailScreenState extends ConsumerState<WebinarDetailScreen> {
                               : 'Login to Purchase (${webinar.formattedPrice})'),
                         )
                       else if (webinar.hasAccess && webinar.isJoinableLifecycle)
-                        ElevatedButton.icon(
-                          onPressed: _actionBusy ? null : _handleJoin,
-                          icon: const Icon(Icons.videocam),
-                          label: Text(
-                              _actionBusy ? 'Opening Zoom…' : 'Join Webinar'),
-                          style: ElevatedButton.styleFrom(
-                            backgroundColor: Colors.green.shade700,
-                            foregroundColor: Colors.white,
-                            padding: const EdgeInsets.symmetric(vertical: 14),
-                          ),
-                        )
+                        if (webinar.joinAvailability != null &&
+                            !webinar.joinAvailability!.canJoin)
+                          Container(
+                            padding: const EdgeInsets.all(14),
+                            decoration: BoxDecoration(
+                              color: Colors.amber.shade50,
+                              borderRadius: BorderRadius.circular(12),
+                            ),
+                            child: Text(webinar.joinAvailability!.message),
+                          )
+                        else
+                          ElevatedButton.icon(
+                            onPressed: _actionBusy ? null : _handleJoin,
+                            icon: const Icon(Icons.videocam),
+                            label: Text(
+                                _actionBusy ? 'Opening Zoom…' : 'Join Webinar'),
+                            style: ElevatedButton.styleFrom(
+                              backgroundColor: Colors.green.shade700,
+                              foregroundColor: Colors.white,
+                              padding: const EdgeInsets.symmetric(vertical: 14),
+                            ),
+                          )
                       else if (!webinar.isFree && !webinar.hasAccess)
                         ElevatedButton.icon(
                           onPressed: _actionBusy ? null : _handlePurchase,
