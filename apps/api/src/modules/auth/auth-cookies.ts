@@ -94,7 +94,7 @@ export function setBrowserSessionCookies(
 ): string | null {
   if (!isAllowedAuthOrigin(request.headers.origin)) return null;
   const { access, refresh } = cookieNamesFor(scope);
-  const refreshMaxAge = parseDurationSeconds(config.JWT_REFRESH_EXPIRES_IN);
+  const refreshMaxAge = parseDurationSeconds(scope === 'admin' ? '24h' : config.JWT_REFRESH_EXPIRES_IN);
   // The access cookie is kept as long as the refresh cookie. The JWT inside it still expires after
   // JWT_ACCESS_EXPIRES_IN and is then refused, but the browser keeps sending it: the CSRF token is
   // derived from it, so without it `/auth/refresh` and `/auth/csrf` refuse the request and the

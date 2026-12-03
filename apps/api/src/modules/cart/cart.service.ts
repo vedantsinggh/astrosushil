@@ -75,7 +75,7 @@ export async function computeCartFromItems(
     couponCode: string | null;
     items: Array<{ id: string; productId: string; variantKey: string; quantity: number; product: ProductRow | null }>;
   },
-  options: { shipping?: ShippingPolicy; now?: Date; ignoreOrderId?: string } = {}
+  options: { shipping?: ShippingPolicy; now?: Date; ignoreOrderId?: string; countryCode?: string } = {}
 ): Promise<ComputedCart> {
   const shipping = options.shipping ?? resolveShippingPolicy();
 
@@ -94,6 +94,7 @@ export async function computeCartFromItems(
   const buyable = lines.filter((l) => l.resolved !== null);
   const inputs = buyable.map((l) => ({
     key: lineKey(l.productId, l.variantKey),
+    productId: l.productId,
     unitPricePaise: l.resolved!.unitPricePaise,
     quantity: l.quantity,
     gst: l.resolved!.gst,
@@ -120,7 +121,7 @@ export async function computeCartFromItems(
     }
   }
 
-  const priced = priceCart(inputs, { discountPaise, shipping });
+  const priced = priceCart(inputs, { discountPaise, shipping, countryCode: options.countryCode });
   const byKey = new Map(priced.lines.map((p) => [p.key, p]));
   for (const line of buyable) line.priced = byKey.get(lineKey(line.productId, line.variantKey)) ?? null;
 
@@ -180,7 +181,7 @@ const CART_INCLUDE = {
 
 export class CartService {
   /** Loads and prices the customer's cart. `db` lets checkout read it inside its own transaction. */
-  public async compute(userId: string, db: Db = prisma, options: { now?: Date } = {}): Promise<ComputedCart> {
+  public async compute(userId: string, db: Db = prisma, options: { now?: Date; countryCode?: string } = {}): Promise<ComputedCart> {
     const cart = await db.cart.findUnique({ where: { userId }, include: CART_INCLUDE });
     return computeCartFromItems(
       db,
@@ -189,8 +190,17 @@ export class CartService {
     );
   }
 
-  public async get(userId: string): Promise<CartView> {
-    return toCartView(await this.compute(userId));
+  public async get(userId: string, addressId?: string): Promise<CartView> {
+    if (!addressId) return toCartView(await this.compute(userId));
+
+    const address = await prisma.shippingAddress.findFirst({
+      where: { id: addressId, userId },
+    });
+    if (!address) throw new NotFoundError('Address not found');
+
+    return toCartView(await this.compute(userId, prisma, {
+      countryCode: address.countryCode,
+    }));
   }
 
   private async findProduct(productId: string): Promise<ProductRow> {

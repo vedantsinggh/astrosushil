@@ -542,7 +542,15 @@ export class ShopOrdersService {
       }
     }
 
-    const cart: ComputedCart = await cartService.compute(userId);
+    const selectedShippingAddress = input.addressId
+      ? await prisma.shippingAddress.findFirst({
+          where: { id: input.addressId, userId },
+        })
+      : null;
+
+    const cart: ComputedCart = await cartService.compute(userId, prisma, {
+      countryCode: selectedShippingAddress?.countryCode,
+    });
     if (cart.lines.length === 0) throw new ValidationError('Cart is empty');
 
     const blocked = cart.lines.find((l) => l.problem !== null);
@@ -565,7 +573,7 @@ export class ShopOrdersService {
     if (cart.priced.hasPhysical) {
       if (!input.addressId) throw new ValidationError('Address is required for physical products');
       // Owner check: the address must belong to the customer placing the order.
-      const address = await prisma.shippingAddress.findFirst({ where: { id: input.addressId, userId } });
+      const address = selectedShippingAddress;
       if (!address) throw new NotFoundError('Address not found');
       shippingAddressId = address.id;
       shippingAddress = snapshotAddress(address);

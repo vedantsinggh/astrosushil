@@ -48,7 +48,8 @@ const birthProfileBodySchema = {
 } as const;
 
 export async function authRoutes(fastify: FastifyInstance, _options: FastifyPluginOptions) {
-  const signJwt = (payload: object) => (fastify as any).jwt.sign(payload);
+  const signJwt = (payload: object, options?: { expiresIn: string }) =>
+    (fastify as any).jwt.sign(payload, options);
   const sendSession = <T extends { tokens: { accessToken: string; refreshToken: string; expiresIn: string } }>(
     request: FastifyRequest,
     reply: FastifyReply,

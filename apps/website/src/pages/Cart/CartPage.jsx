@@ -399,7 +399,7 @@ const CartPage = () => {
                   {[
                     { label: `Subtotal (${itemCount} items)`, value: convert(subtotal) },
                     discount > 0 && { label: "Discount", value: `−${convert(discount)}`, green: true },
-                    { label: `Shipping${shipping === 0 ? " (Free)" : ""}`, value: shipping === 0 ? "Free" : convert(shipping), green: shipping === 0 },
+                    { label: "Shipping", value: hasPhysicalProduct ? "Calculated at checkout" : shipping === 0 ? "Free" : convert(shipping), green: !hasPhysicalProduct && shipping === 0 },
                     tax > 0 && { label: "GST", value: convert(tax) },
                   ].filter(Boolean).map(({ label, value, green }) => (
                     <div key={label} className="flex justify-between items-center gap-3 text-sm">
@@ -419,7 +419,7 @@ const CartPage = () => {
                       transition={{ duration: 0.22 }}
                       className="text-xl font-heading font-bold text-primary shrink-0"
                     >
-                      {convert(grandTotal)}
+                      {hasPhysicalProduct ? "—" : convert(grandTotal)}
                     </motion.span>
                   </div>
                 </div>
