@@ -12,6 +12,7 @@ import { normalizeReportLanguage, platformReportLanguages, REPORT_LANGUAGES } fr
 import { calculateSale } from './money/tax';
 import { CheckoutQuote, quoteCheckout } from './money/checkout';
 import { settleOrderPaid } from './money/settlement';
+import { webinarEntitlementService } from '../webinars/webinar-entitlement.service';
 import { transactionsService } from '../transactions/transactions.service';
 import { shopOrdersService } from '../shop-orders/shop-orders.service';
 import { couponsService } from '../coupons/coupons.service';
@@ -498,6 +499,10 @@ export class CommerceService {
         shopEffectsApplied = effects.applied;
       }
 
+      if (order.items.some((item) => item.itemType === OrderItemType.WEBINAR)) {
+        await webinarEntitlementService.grantEntitlementsForPaidOrder(tx, order.id);
+      }
+
       // 5. Reconcile order fulfillment status (keeps commercial status = PAID)
       await fulfillmentService.reconcileOrderFulfillment(order.id, tx);
 
@@ -942,6 +947,7 @@ export class CommerceService {
           where: { orderId: order.id },
           data: { status: EntitlementStatus.REVOKED },
         });
+        await webinarEntitlementService.revokeEntitlementsForRefundedOrder(tx, order.id);
         await tx.fulfillmentUnit.updateMany({
           where: {
             orderId: order.id,

@@ -1,0 +1,74 @@
+import { FastifyInstance } from 'fastify';
+import { sendOk } from '../products/shop-http';
+import {
+  ListWebinarSeriesQuerySchema,
+  ListWebinarsQuerySchema,
+  PurchaseWebinarBodySchema,
+  WebinarIdOrSlugParamSchema,
+  WebinarSeriesIdOrSlugParamSchema,
+} from './webinars.schemas';
+import { webinarsService } from './webinars.service';
+import { webinarPurchaseService } from './webinar-purchase.service';
+
+export async function webinarsRoutes(fastify: FastifyInstance) {
+  /**
+   * GET /api/v1/webinars
+   * Public webinar discovery with filtering, pagination, and sorting.
+   * Never exposes zoomMeetingUrl.
+   */
+  fastify.get('/', async (request, reply) => {
+    const query = ListWebinarsQuerySchema.parse(request.query);
+    const result = await webinarsService.listPublicWebinars(query);
+    return sendOk(reply, result, 'Webinars fetched successfully');
+  });
+
+  /**
+   * GET /api/v1/webinars/:id
+   * Public webinar detail by UUID or slug.
+   * Never exposes zoomMeetingUrl.
+   */
+  fastify.get('/:id', async (request, reply) => {
+    const { id } = WebinarIdOrSlugParamSchema.parse(request.params);
+    const webinar = await webinarsService.getPublicWebinar(id);
+    return sendOk(reply, { webinar }, 'Webinar fetched successfully');
+  });
+
+  /**
+   * POST /api/v1/webinars/:id/purchase
+   * Initiate a paid webinar purchase via Razorpay using server-authoritative pricing.
+   */
+  fastify.post(
+    '/:id/purchase',
+    {
+      onRequest: [fastify.authenticate],
+    },
+    async (request, reply) => {
+      const { id } = WebinarIdOrSlugParamSchema.parse(request.params);
+      const body = PurchaseWebinarBodySchema.parse(request.body ?? {});
+      const result = await webinarPurchaseService.initiatePurchase(request.user.id, id, body);
+      return sendOk(reply, result, 'Webinar purchase order created successfully', 201);
+    }
+  );
+}
+
+export async function webinarSeriesRoutes(fastify: FastifyInstance) {
+  /**
+   * GET /api/v1/webinar-series
+   * Public webinar series discovery.
+   */
+  fastify.get('/', async (request, reply) => {
+    const query = ListWebinarSeriesQuerySchema.parse(request.query);
+    const result = await webinarsService.listPublicSeries(query);
+    return sendOk(reply, result, 'Webinar series fetched successfully');
+  });
+
+  /**
+   * GET /api/v1/webinar-series/:id
+   * Public webinar series detail with ordered published sessions.
+   */
+  fastify.get('/:id', async (request, reply) => {
+    const { id } = WebinarSeriesIdOrSlugParamSchema.parse(request.params);
+    const series = await webinarsService.getPublicSeries(id);
+    return sendOk(reply, { series }, 'Webinar series fetched successfully');
+  });
+}

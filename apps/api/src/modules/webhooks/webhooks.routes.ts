@@ -9,6 +9,7 @@ import { recordCaptureForCancelledOrder, settleOrderPaid } from '../commerce/mon
 import { shopOrdersService } from '../shop-orders/shop-orders.service';
 import { webReportsService } from '../web-astrology/web-reports.service';
 import { transactionsService } from '../transactions/transactions.service';
+import { webinarEntitlementService } from '../webinars/webinar-entitlement.service';
 import { OrderStatus, PaymentStatus, RefundStatus, BookingStatus, SlotStatus, ConsultationMode, FulfillmentStatus, FulfillmentUnitStatus, OrderItemType, EntitlementSource, EntitlementStatus, SalePaymentMethod } from '@prisma/client';
 
 /**
@@ -219,6 +220,10 @@ export async function webhooksRoutes(fastify: FastifyInstance, _options: Fastify
                 // result is the same, and `ShopOrder.paidEffectsApplied` makes it happen once.
                 if (hasProductItems) {
                   await shopOrdersService.applyPaidEffects(tx, order.id);
+                }
+
+                if (order.items.some((item) => item.itemType === OrderItemType.WEBINAR)) {
+                  await webinarEntitlementService.grantEntitlementsForPaidOrder(tx, order.id);
                 }
 
                 await fulfillmentService.reconcileOrderFulfillment(order.id, tx);
@@ -434,6 +439,7 @@ export async function webhooksRoutes(fastify: FastifyInstance, _options: Fastify
                   where: { orderId: order.id },
                   data: { status: EntitlementStatus.REVOKED },
                 });
+                await webinarEntitlementService.revokeEntitlementsForRefundedOrder(prisma, order.id);
                 await prisma.fulfillmentUnit.updateMany({
                   where: {
                     orderId: order.id,

@@ -39,6 +39,9 @@ model User {
   couponRedemptions      CouponRedemption[] // shop (website integration)
   customerProfile        CustomerProfile? // shop (website integration)
   staffProfile           StaffProfile?
+  createdWebinars        Webinar[]                   @relation("WebinarCreatedBy")
+  createdWebinarSeries   WebinarSeries[]             @relation("WebinarSeriesCreatedBy")
+  webinarEntitlements    WebinarEntitlement[]
 
   @@index([email])
   @@index([phoneNumber])
@@ -167,6 +170,7 @@ model Order {
   paidAmountMinor      Int? // money: amount charged in paidCurrency minor units; null = same as `amount` (INR)
   exchangeRate         Decimal?                    @db.Decimal(20, 10) // money: units of paidCurrency per 1 INR used for this order
   paymentMethod        SalePaymentMethod           @default(RAZORPAY) // money: COD only for migrated website orders
+  webinarEntitlements  WebinarEntitlement[]
 
   @@index([userId])
   @@index([status])
@@ -402,6 +406,7 @@ enum ObligationType {
   CONSULTATION
   DIGITAL_PRODUCT
   PHYSICAL_PRODUCT
+  WEBINAR
 }
 
 enum FulfillmentUnitStatus {
@@ -441,6 +446,7 @@ enum OrderItemType {
   CONSULTATION
   COURSE
   PRODUCT
+  WEBINAR
 }
 
 enum FulfillmentType {
@@ -1758,6 +1764,7 @@ model PaymentTransaction {
   legacyData       Json?
   createdAt        DateTime                @default(now())
   updatedAt        DateTime                @updatedAt
+  webinarEntitlements WebinarEntitlement[]
 
   @@index([userId])
   @@index([orderId])
@@ -2137,3 +2144,153 @@ model NotificationCampaign {
   @@map("notification_campaigns")
 }
 // ===== end admin notification campaigns =====
+
+// ===== webinars (phase 1 foundation) =====
+enum WebinarAccessType {
+  FREE
+  PAID
+}
+
+enum WebinarPublicationStatus {
+  DRAFT
+  PUBLISHED
+  ARCHIVED
+}
+
+enum WebinarLifecycleStatus {
+  SCHEDULED
+  LIVE
+  COMPLETED
+  CANCELLED
+}
+
+enum WebinarRecordingType {
+  MP4
+  HLS
+  YOUTUBE
+  ZOOM_CLOUD
+  STORAGE_FILE
+}
+
+enum WebinarRecordingVisibility {
+  PUBLIC
+  ENTITLED_ONLY
+  PRIVATE
+}
+
+model Webinar {
+  id                  String                   @id @default(uuid())
+  title               String
+  slug                String                   @unique
+  shortDescription    String
+  detailedDescription String                   @db.Text
+  bannerImageUrl      String?
+  bannerImageKey      String?
+  speakerName         String
+  speakerDescription  String?                  @db.Text
+  scheduledStartAt    DateTime
+  durationMinutes     Int
+  timezone            String                   @default("Asia/Kolkata")
+  zoomMeetingUrl      String?
+  accessType          WebinarAccessType        @default(FREE)
+  pricePaise          Int                      @default(0)
+  currency            String                   @default("INR")
+  salesDeadlineAt     DateTime?
+  publicationStatus   WebinarPublicationStatus @default(DRAFT)
+  lifecycleStatus     WebinarLifecycleStatus   @default(SCHEDULED)
+  publishedAt         DateTime?
+  cancelledAt         DateTime?
+  createdById         String?
+  createdBy           User?                    @relation("WebinarCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
+  createdAt           DateTime                 @default(now())
+  updatedAt           DateTime                 @updatedAt
+
+  seriesSessions WebinarSeriesSession[]
+  entitlements   WebinarEntitlement[]
+  recordings     WebinarRecording[]
+
+  @@index([publicationStatus, lifecycleStatus, scheduledStartAt])
+  @@index([accessType, publicationStatus])
+  @@index([createdById])
+  @@map("webinars")
+}
+
+model WebinarSeries {
+  id                String                   @id @default(uuid())
+  title             String
+  slug              String                   @unique
+  description       String                   @db.Text
+  bannerImageUrl    String?
+  bannerImageKey    String?
+  publicationStatus WebinarPublicationStatus @default(DRAFT)
+  createdById       String?
+  createdBy         User?                    @relation("WebinarSeriesCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
+  createdAt         DateTime                 @default(now())
+  updatedAt         DateTime                 @updatedAt
+
+  sessions WebinarSeriesSession[]
+
+  @@index([publicationStatus, createdAt])
+  @@map("webinar_series")
+}
+
+model WebinarSeriesSession {
+  id           String   @id @default(uuid())
+  seriesId     String
+  webinarId    String
+  sessionOrder Int
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  series  WebinarSeries @relation(fields: [seriesId], references: [id], onDelete: Cascade)
+  webinar Webinar       @relation(fields: [webinarId], references: [id], onDelete: Cascade)
+
+  @@unique([seriesId, webinarId])
+  @@unique([seriesId, sessionOrder])
+  @@index([webinarId])
+  @@map("webinar_series_sessions")
+}
+
+model WebinarEntitlement {
+  id                   String            @id @default(uuid())
+  userId               String
+  webinarId            String
+  source               EntitlementSource @default(PURCHASE)
+  orderId              String?
+  paymentTransactionId String?
+  status               EntitlementStatus @default(ACTIVE)
+  grantedAt            DateTime          @default(now())
+  revokedAt            DateTime?
+  createdAt            DateTime          @default(now())
+  updatedAt            DateTime          @updatedAt
+
+  user               User                @relation(fields: [userId], references: [id], onDelete: Cascade)
+  webinar            Webinar             @relation(fields: [webinarId], references: [id], onDelete: Cascade)
+  order              Order?              @relation(fields: [orderId], references: [id], onDelete: SetNull)
+  paymentTransaction PaymentTransaction? @relation(fields: [paymentTransactionId], references: [id], onDelete: SetNull)
+
+  @@index([userId, webinarId])
+  @@index([userId, status])
+  @@index([webinarId])
+  @@index([orderId])
+  @@index([paymentTransactionId])
+  @@map("webinar_entitlements")
+}
+
+model WebinarRecording {
+  id            String                     @id @default(uuid())
+  webinarId     String
+  title         String
+  recordingUrl  String?
+  storageKey    String?
+  recordingType WebinarRecordingType       @default(STORAGE_FILE)
+  visibility    WebinarRecordingVisibility @default(ENTITLED_ONLY)
+  createdAt     DateTime                   @default(now())
+  updatedAt     DateTime                   @updatedAt
+
+  webinar Webinar @relation(fields: [webinarId], references: [id], onDelete: Cascade)
+
+  @@index([webinarId, visibility])
+  @@map("webinar_recordings")
+}
+// ===== end webinars =====
