@@ -306,6 +306,7 @@ export class WebReportsService {
       // Shown as on the website: the price before GST, with GST added at checkout.
       originalPrice: item.originalPricePaise !== undefined ? paiseToRupees(item.originalPricePaise) : null,
       pricePaise: effectivePricePaise,
+      taxIncluded: item.taxIncluded,
       salePrice: paiseToRupees(split.basePaise),
       gst: { enabled: item.taxRateBasisPoints > 0 && effectivePricePaise > 0, rate: ratePercent, type: 'exclusive' as const },
       priceWithGst: paiseToRupees(split.totalPaise),

@@ -25,7 +25,9 @@ function ReportCard({ report, index }) {
 
   const coverSrc = report.coverImage || meta.coverImage;
   const illustrationSrc = report.illustrationUrl || meta.illustrationUrl;
-  const displayPrice = report.priceBreakdown?.total ?? report.priceWithGst ?? report.salePrice;
+  const displayPrice = report.taxIncluded === false
+      ? (report.salePrice ?? report.priceBreakdown?.base)
+      : (report.priceBreakdown?.total ?? report.priceWithGst ?? report.salePrice);
 
   const handleViewMore = () => {
     navigate(`/personalized-astrology-reports/${report.slug}`);
@@ -190,7 +192,7 @@ function ReportCard({ report, index }) {
               </div>
               <span className="text-black/45 text-[11px] font-body">
                 {report.priceBreakdown?.taxAmount > 0
-                  ? `Incl. ${report.priceBreakdown.rate}% GST (${convert(report.priceBreakdown.base)} + ${convert(report.priceBreakdown.taxAmount)})`
+                  ? (report.taxIncluded === false ? "Exclusive of GST" : "Inclusive of GST")
                   : "Inclusive of all taxes"}
               </span>
             </div>
@@ -378,15 +380,9 @@ export default function ReportsSection() {
       <section className="py-14 px-5 max-w-7xl mx-auto">
         {/* Heading */}
         <div className="text-center mb-10">
-          <p
-            className="text-[13px] uppercase tracking-[0.2em] mb-2 text-primary"
-            style={{ fontFamily: "var(--font-body)" }}
-          >
-            Canonical Report Collection
-          </p>
           <h2 className="text-[28px] md:text-[38px] leading-tight text-primary">
-            Personalised Vedic &amp;
-            <span className="text-gold ml-2">Numerology Reports</span>
+            Personalised
+            <span className="text-gold ml-2">Reports</span>
           </h2>
           <img
             src={SHARED_REPORT_ASSETS.sectionDivider}
@@ -397,8 +393,7 @@ export default function ReportsSection() {
           <p className="mt-2 max-w-3xl mx-auto text-base text-[#444460] leading-relaxed">
             Every report is computed deterministically from your exact birth
             date, time, and coordinates using classical Parashari, Tajika,
-            Ashtakavarga, and Vedic Numerology frameworks—reviewed for clarity
-            and delivered in English or Hindi.
+            and Ashtakavarga frameworks and delivered in English or Hindi.
           </p>
         </div>
 

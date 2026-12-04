@@ -413,7 +413,14 @@ describe('list and export', () => {
     const where = prisma.consultationBooking.findMany.mock.calls[0][0].where;
     expect(where.deletedAt).toBeNull();
     expect(where.status).toEqual({ in: ['CONFIRMED', 'RESCHEDULED', 'COMPLETED', 'NO_SHOW'] });
-    expect(where.slotEndTimeUtc).toEqual({ gte: NOW });
+    expect(where.OR).toEqual([
+      { slotEndTimeUtc: { gte: NOW } },
+      {
+        slotEndTimeUtc: null,
+        respondedAt: null,
+        status: { notIn: ['COMPLETED', 'CANCELLED'] },
+      },
+    ]);
     expect(where.consultationTypeId).toBe('type-gen');
     // Created-on range is whole IST days.
     expect(where.createdAt.gte.toISOString()).toBe('2026-10-31T18:30:00.000Z');
@@ -422,6 +429,50 @@ describe('list and export', () => {
     expect(JSON.stringify(where.AND[1])).toContain('"phoneNumber"');
     expect(result.items[0]).toMatchObject({ slot: '11:00-11:30', timing: 'upcoming', customer: { id: 'user-1' } });
     expect(result.counts).toEqual({ upcoming: 1, past: 1 });
+  });
+
+  it('includes unanswered message bookings in upcoming and answered bookings in past', async () => {
+    const message = bookingRow({
+      mode: 'MESSAGE',
+      date: null,
+      startTime: null,
+      endTime: null,
+      slotStartTimeUtc: null,
+      slotEndTimeUtc: null,
+      respondedAt: null,
+      amountPaise: 150000,
+    });
+
+    prisma.consultationBooking.count.mockResolvedValue(1);
+    prisma.consultationBooking.findMany.mockResolvedValue([message]);
+
+    const upcoming = await service.list({ tab: 'upcoming' }, NOW);
+    expect(upcoming.items[0]).toMatchObject({
+      slot: null,
+      timing: 'upcoming',
+    });
+
+    prisma.consultationBooking.findMany.mockResolvedValue([
+      { ...message, respondedAt: NOW },
+    ]);
+
+    const past = await service.list({ tab: 'past' }, NOW);
+    expect(past.items[0]).toMatchObject({
+      slot: null,
+      timing: 'past',
+    });
+
+    const where = prisma.consultationBooking.findMany.mock.calls[1][0].where;
+    expect(where.OR).toEqual([
+      { slotEndTimeUtc: { lt: NOW } },
+      {
+        slotEndTimeUtc: null,
+        OR: [
+          { respondedAt: { not: null } },
+          { status: { in: ['COMPLETED', 'CANCELLED'] } },
+        ],
+      },
+    ]);
   });
 
   it('export has the website columns and covers both tabs', async () => {

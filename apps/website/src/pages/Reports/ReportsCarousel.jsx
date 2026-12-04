@@ -54,9 +54,6 @@ export default function ReportsCarousel() {
       />
 
       <div className="relative z-10 max-w-5xl mx-auto px-5 text-center">
-        <p className="text-[12px] uppercase tracking-[0.26em] text-gold/90 mb-2 font-body">
-          13 Canonical Vedic &amp; Numerology Dossiers
-        </p>
         <h1 className="text-3xl md:text-5xl font-bold text-white mb-4 leading-tight">
           Life Path &amp; <span className="text-gold">Destiny Reports</span>
         </h1>

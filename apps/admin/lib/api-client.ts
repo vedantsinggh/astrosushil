@@ -16,12 +16,15 @@ async function refreshBrowserCsrfToken(): Promise<string | null> {
       credentials: 'include',
       headers: { 'X-Auth-Scope': 'admin' },
     });
-    if (!response.ok) return null;
+    if (response.status === 401) return null;
+    if (!response.ok) {
+      throw new Error('CSRF verification temporarily unavailable');
+    }
     const data = await response.json() as { csrfToken?: string };
     browserCsrfToken = data.csrfToken || null;
     return browserCsrfToken;
-  } catch {
-    return null;
+  } catch (error) {
+    throw error;
   }
 }
 
@@ -33,25 +36,60 @@ let refreshInFlight: Promise<boolean> | null = null;
  * so parallel refreshes (a page loading several lists at once) used to log staff out.
  */
 function refreshSession(): Promise<boolean> {
-  refreshInFlight ||= (async () => {
-    const oldCsrf = browserCsrfToken || await refreshBrowserCsrfToken();
+  const rotateSession = async (): Promise<boolean> => {
+    browserCsrfToken = null;
+    const oldCsrf = await refreshBrowserCsrfToken();
     if (!oldCsrf) return false;
     try {
       const refreshResponse = await fetch(`${API_BASE}/api/v1/auth/refresh`, {
         method: 'POST',
         credentials: 'include',
-        headers: { 'X-CSRF-Token': oldCsrf, 'X-Auth-Scope': 'admin' },
+        headers: {
+          'Content-Type': 'application/json',
+          'X-CSRF-Token': oldCsrf,
+          'X-Auth-Scope': 'admin',
+        },
+        body: JSON.stringify({}),
       });
       if (!refreshResponse.ok) {
-        browserCsrfToken = null;
-        return false;
+        if (refreshResponse.status === 401) {
+          browserCsrfToken = null;
+          return false;
+        }
+        const error = new Error('Session refresh temporarily unavailable');
+        throw error;
       }
       const refreshData = await refreshResponse.json() as { csrfToken?: string };
       browserCsrfToken = refreshData.csrfToken || null;
       return true;
-    } catch {
-      return false;
+    } catch (error) {
+      throw error;
     }
+  };
+
+  refreshInFlight ||= (async () => {
+    if (typeof navigator !== 'undefined' && navigator.locks) {
+      return navigator.locks.request('astro-admin-session-refresh', async () => {
+        const profile = await fetch(`${API_BASE}/api/v1/admin/auth/me`, {
+          credentials: 'include',
+          headers: { 'X-Auth-Scope': 'admin' },
+        });
+
+        if (profile.ok) {
+          browserCsrfToken = null;
+          await refreshBrowserCsrfToken();
+          return true;
+        }
+
+        if (profile.status !== 401) {
+          throw new Error('Session verification temporarily unavailable');
+        }
+
+        return rotateSession();
+      });
+    }
+
+    return rotateSession();
   })().finally(() => { refreshInFlight = null; });
   return refreshInFlight;
 }
