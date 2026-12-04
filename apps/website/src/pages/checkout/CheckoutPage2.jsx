@@ -28,8 +28,6 @@ import {
 import { useCartStore } from "../../store/useCartStore";
 import { usePaymentStore } from "../../store/usePaymentStore";
 import toast from "react-hot-toast";
-import axios from "axios";
-import { API_BASE_URL } from "../../config/api";
 import { useAuthStore } from "../../store/useAuthStore";
 import { useSettingStore } from "../../store/usSettingStore";
 import { paiseToRupees } from "../../utils/money";
@@ -390,6 +388,7 @@ export default function CheckoutPage2() {
     appliedCoupon,
     couponLoading,
     couponError,
+    fetchShippingQuote,
   } = useCartStore();
 
   const { processPayment, processingPayment } = usePaymentStore();
@@ -444,17 +443,13 @@ export default function CheckoutPage2() {
 
     const controller = new AbortController();
 
-    axios.get(`${API_BASE_URL}/cart`, {
-      params: { addressId: selectedAddressId },
-      withCredentials: true,
-      signal: controller.signal,
-    }).then((res) => {
+    fetchShippingQuote(selectedAddressId, controller.signal).then((data) => {
       if (!controller.signal.aborted) {
         setShippingQuote({
           addressId: selectedAddressId,
           sourceCart: cart,
           sourceAddress: selectedAddress,
-          data: res.data.data,
+          data,
         });
       }
     }).catch(() => {
@@ -468,23 +463,23 @@ export default function CheckoutPage2() {
   }, [selectedAddressId, cart, hasPhysicalProduct, selectedAddress]);
 
   const subtotal = quoteReady
-    ? paiseToRupees(shippingQuote.data.subTotal)
+    ? shippingQuote.data.subTotal
     : (cart?.subTotal ?? getCartTotal());
 
   const shipping = quoteReady
-    ? paiseToRupees(shippingQuote.data.shipping)
+    ? shippingQuote.data.shipping
     : (cart?.shipping ?? 0);
 
   const tax = quoteReady
-    ? paiseToRupees(shippingQuote.data.tax)
+    ? shippingQuote.data.tax
     : (cart?.tax ?? 0);
 
   const couponDiscount = quoteReady
-    ? paiseToRupees(shippingQuote.data.discount)
+    ? shippingQuote.data.discount
     : (appliedCoupon?.discount ?? 0);
 
   const total = quoteReady
-    ? paiseToRupees(shippingQuote.data.totalAmount)
+    ? shippingQuote.data.totalAmount
     : (cart?.totalAmount ?? Math.max(0, subtotal + shipping + tax - couponDiscount));
 
   const handleAddAddress = async (data) => {

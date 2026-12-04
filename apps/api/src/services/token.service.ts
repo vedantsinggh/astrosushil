@@ -1,6 +1,14 @@
 import crypto from 'crypto';
 import { prisma } from './prisma.service';
 import { AuthenticationError } from '../errors/app-error';
+import { config } from '../config';
+
+/** Roles that sign in to the admin panel. Their sessions use the staff idle timeout. */
+export const STAFF_ROLES: readonly string[] = ['SUPER_ADMIN', 'ADMIN', 'SUPPORT'];
+
+export function isStaffRole(role: string | null | undefined): boolean {
+  return typeof role === 'string' && STAFF_ROLES.includes(role);
+}
 
 export interface TokenPayload {
   sub: string;
@@ -118,14 +126,10 @@ export class TokenService {
         select: { role: true },
       });
 
-      const isStaff = owner && ['SUPER_ADMIN', 'ADMIN', 'SUPPORT'].includes(owner.role);
-
-      const expiresAt = isStaff
-        ? new Date(Math.min(
-            tokenRecord.expiresAt.getTime(),
-            Date.now() + 24 * 60 * 60 * 1000
-          ))
-        : new Date(Date.now() + this.parseDurationToMs(refreshDurationStr));
+      // Staff sessions slide: each refresh extends them by the idle timeout, so they end only after
+      // that long with no activity.
+      const duration = isStaffRole(owner?.role) ? config.STAFF_SESSION_IDLE_TIMEOUT : refreshDurationStr;
+      const expiresAt = new Date(Date.now() + this.parseDurationToMs(duration));
 
       await tx.refreshToken.create({
         data: {

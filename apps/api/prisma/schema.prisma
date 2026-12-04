@@ -852,6 +852,13 @@ enum ProductType {
   SERVICE // shop (website integration): website type "service"
 }
 
+/// Shipping rate of a product for addresses in India (shop-pricing.ts resolveOrderShipping).
+enum IndiaShipping {
+  STANDARD // the shop's normal shipping rule
+  FREE // free when every shipped item is FREE
+  REDUCED // flat Rs 150 when every shipped item is FREE or REDUCED
+}
+
 model Product {
   id               String      @id @default(uuid())
   slug             String      @unique
@@ -900,6 +907,7 @@ model Product {
   dimensions       Json?
   managedByAdmin   Boolean          @default(false) // true once created or edited in the admin: the code seed then leaves the row alone
   hsnSac           String? // GST invoice (2026-11-26): HSN/SAC code; blank = the settings default for products
+  indiaShipping    IndiaShipping    @default(STANDARD) // shipping rate for addresses in India, set in the admin product form
   categoryRef      ProductCategory? @relation(fields: [categoryId], references: [id], onDelete: SetNull)
   variantRows      ProductVariant[]
   cartItems        CartItem[]
