@@ -96,24 +96,26 @@ function WebinarAnalyticsView() {
             {data.revenueOverTime.length === 0 ? (
               <p style={{ color: 'var(--text-secondary)', fontSize: '0.88rem' }}>No daily revenue data yet.</p>
             ) : (
-              <table className="table">
-                <thead>
-                  <tr>
-                    <th>Date</th>
-                    <th>Verified Purchases</th>
-                    <th>Revenue</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {data.revenueOverTime.map((d) => (
-                    <tr key={d.date}>
-                      <td>{d.date}</td>
-                      <td>{d.purchases}</td>
-                      <td>{formatPaise(d.revenuePaise)}</td>
+              <div className="table-container">
+                <table className="admin-table">
+                  <thead>
+                    <tr>
+                      <th>Date</th>
+                      <th>Verified Purchases</th>
+                      <th>Revenue</th>
                     </tr>
-                  ))}
-                </tbody>
-              </table>
+                  </thead>
+                  <tbody>
+                    {data.revenueOverTime.map((d) => (
+                      <tr key={d.date}>
+                        <td>{d.date}</td>
+                        <td>{d.purchases}</td>
+                        <td>{formatPaise(d.revenuePaise)}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
             )}
           </div>
         </div>

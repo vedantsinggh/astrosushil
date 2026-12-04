@@ -250,6 +250,14 @@ export function assertSalesDeadlineValid(
   }
 }
 
+export function assertScheduledStartInFuture(scheduledStartAt: Date, now: Date = new Date()): void {
+  if (scheduledStartAt.getTime() <= now.getTime()) {
+    throw new ValidationError('Scheduled date and time cannot be in the past', [
+      { field: 'scheduledStartAt', message: 'Scheduled start time must be in the future' },
+    ]);
+  }
+}
+
 export function assertCanPublishWebinar(
   webinar: Pick<
     Webinar,

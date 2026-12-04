@@ -198,7 +198,7 @@ function RecordingsManagementView() {
                 <label htmlFor="rec-webinar" style={labelStyle}>Webinar *</label>
                 <select
                   id="rec-webinar"
-                  className="form-input"
+                  className="input-control"
                   value={webinarId}
                   onChange={(e) => setWebinarId(e.target.value)}
                   required
@@ -214,7 +214,7 @@ function RecordingsManagementView() {
               <label htmlFor="rec-title" style={labelStyle}>Recording Title *</label>
               <input
                 id="rec-title"
-                className="form-input"
+                className="input-control"
                 value={title}
                 onChange={(e) => setTitle(e.target.value)}
                 required
@@ -224,7 +224,7 @@ function RecordingsManagementView() {
               <label htmlFor="rec-type" style={labelStyle}>Recording Type</label>
               <select
                 id="rec-type"
-                className="form-input"
+                className="input-control"
                 value={recordingType}
                 onChange={(e) => setRecordingType(e.target.value as WebinarRecordingType)}
               >
@@ -239,7 +239,7 @@ function RecordingsManagementView() {
               <label htmlFor="rec-vis" style={labelStyle}>Visibility</label>
               <select
                 id="rec-vis"
-                className="form-input"
+                className="input-control"
                 value={visibility}
                 onChange={(e) => setVisibility(e.target.value as WebinarRecordingVisibility)}
               >
@@ -255,7 +255,7 @@ function RecordingsManagementView() {
             <input
               id="rec-url"
               type="url"
-              className="form-input"
+              className="input-control"
               value={recordingUrl}
               onChange={(e) => setRecordingUrl(e.target.value)}
               placeholder="https://..."
@@ -282,33 +282,42 @@ function RecordingsManagementView() {
         </form>
       )}
 
-      <div className="card" style={{ marginBottom: '1rem', display: 'flex', gap: '0.75rem', flexWrap: 'wrap' }}>
-        <select
-          className="form-input"
-          style={{ width: 'auto', minWidth: '220px' }}
-          value={filterWebinar}
-          onChange={(e) => setFilterWebinar(e.target.value)}
-        >
-          <option value="">All Webinars</option>
-          {webinars.map((w) => (
-            <option key={w.id} value={w.id}>{w.title}</option>
-          ))}
-        </select>
-        <select
-          className="form-input"
-          style={{ width: 'auto' }}
-          value={filterVisibility}
-          onChange={(e) => setFilterVisibility(e.target.value)}
-        >
-          <option value="">All Visibilities</option>
-          <option value="ENTITLED_ONLY">Entitled Only</option>
-          <option value="PUBLIC">Public</option>
-          <option value="PRIVATE">Private</option>
-        </select>
+      <div className="card" style={{ marginBottom: '1.5rem', padding: '1.25rem' }}>
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: '1rem' }}>
+          <div>
+            <label htmlFor="rec-filter-webinar" style={labelStyle}>Webinar</label>
+            <select
+              id="rec-filter-webinar"
+              className="input-control"
+              value={filterWebinar}
+              onChange={(e) => setFilterWebinar(e.target.value)}
+            >
+              <option value="">All Webinars</option>
+              {webinars.map((w) => (
+                <option key={w.id} value={w.id}>{w.title}</option>
+              ))}
+            </select>
+          </div>
+          <div>
+            <label htmlFor="rec-filter-vis" style={labelStyle}>Visibility</label>
+            <select
+              id="rec-filter-vis"
+              className="input-control"
+              value={filterVisibility}
+              onChange={(e) => setFilterVisibility(e.target.value)}
+            >
+              <option value="">All Visibilities</option>
+              <option value="ENTITLED_ONLY">Entitled Only</option>
+              <option value="PUBLIC">Public</option>
+              <option value="PRIVATE">Private</option>
+            </select>
+          </div>
+        </div>
       </div>
 
-      <div className="card" style={{ overflowX: 'auto' }}>
-        <table className="table">
+      <div className="card">
+        <div className="table-container">
+          <table className="admin-table">
           <thead>
             <tr>
               <th>Title</th>
@@ -333,8 +342,8 @@ function RecordingsManagementView() {
                   <td>
                     {canUpdate ? (
                       <select
-                        className="form-input"
-                        style={{ width: 'auto', padding: '0.25rem 0.5rem', fontSize: '0.8rem' }}
+                        className="input-control"
+                        style={{ width: 'auto', padding: '0.25rem 1.75rem 0.25rem 0.5rem', fontSize: '0.8rem' }}
                         value={r.visibility}
                         onChange={(e) => handleVisibilityChange(r, e.target.value as WebinarRecordingVisibility)}
                       >
@@ -367,7 +376,8 @@ function RecordingsManagementView() {
               ))
             )}
           </tbody>
-        </table>
+          </table>
+        </div>
       </div>
 
       <Pagination

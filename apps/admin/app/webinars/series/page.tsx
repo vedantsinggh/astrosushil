@@ -207,7 +207,7 @@ function SeriesManagementView() {
             <label htmlFor="series-title" style={labelStyle}>Series Title *</label>
             <input
               id="series-title"
-              className="form-input"
+              className="input-control"
               value={title}
               onChange={(e) => setTitle(e.target.value)}
               required
@@ -217,7 +217,7 @@ function SeriesManagementView() {
             <label htmlFor="series-desc" style={labelStyle}>Description *</label>
             <textarea
               id="series-desc"
-              className="form-input"
+              className="input-control"
               rows={3}
               value={description}
               onChange={(e) => setDescription(e.target.value)}
@@ -342,7 +342,7 @@ function SeriesManagementView() {
                 {canUpdate && (
                   <div style={{ display: 'flex', gap: '0.5rem', marginTop: '0.75rem', alignItems: 'center' }}>
                     <select
-                      className="form-input"
+                      className="input-control"
                       style={{ maxWidth: '340px' }}
                       value={selectedWebinarBySeries[s.id] ?? ''}
                       onChange={(e) =>

@@ -25,6 +25,7 @@ import {
   Pagination,
   PermissionGate,
   SkeletonRows,
+  labelStyle,
   smallButton,
 } from '../../components/catalogue/ui';
 
@@ -182,52 +183,68 @@ function WebinarsDashboardAndList() {
       </div>
 
       {/* Filters */}
-      <div className="card" style={{ marginBottom: '1rem', display: 'flex', flexWrap: 'wrap', gap: '0.75rem' }}>
-        <input
-          className="form-input"
-          style={{ flex: '1 1 220px' }}
-          placeholder="Search title, description, or speaker…"
-          value={search}
-          onChange={(e) => setSearch(e.target.value)}
-        />
-        <select
-          className="form-input"
-          style={{ width: 'auto', minWidth: '150px' }}
-          value={pubFilter}
-          onChange={(e) => setPubFilter(e.target.value)}
-        >
-          <option value="">All Publication</option>
-          <option value="DRAFT">Draft</option>
-          <option value="PUBLISHED">Published</option>
-          <option value="ARCHIVED">Archived</option>
-        </select>
-        <select
-          className="form-input"
-          style={{ width: 'auto', minWidth: '150px' }}
-          value={lifecycleFilter}
-          onChange={(e) => setLifecycleFilter(e.target.value)}
-        >
-          <option value="">All Lifecycle</option>
-          <option value="SCHEDULED">Scheduled</option>
-          <option value="LIVE">Live</option>
-          <option value="COMPLETED">Completed</option>
-          <option value="CANCELLED">Cancelled</option>
-        </select>
-        <select
-          className="form-input"
-          style={{ width: 'auto', minWidth: '130px' }}
-          value={accessFilter}
-          onChange={(e) => setAccessFilter(e.target.value)}
-        >
-          <option value="">Free & Paid</option>
-          <option value="FREE">Free</option>
-          <option value="PAID">Paid</option>
-        </select>
+      <div className="card" style={{ marginBottom: '1.5rem', padding: '1.25rem' }}>
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: '1rem' }}>
+          <div style={{ gridColumn: 'span 2' }}>
+            <label htmlFor="webinar-filter-search" style={labelStyle}>Search</label>
+            <input
+              id="webinar-filter-search"
+              type="text"
+              className="input-control"
+              placeholder="Search title, description, or speaker…"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+            />
+          </div>
+          <div>
+            <label htmlFor="webinar-filter-pub" style={labelStyle}>Publication</label>
+            <select
+              id="webinar-filter-pub"
+              className="input-control"
+              value={pubFilter}
+              onChange={(e) => setPubFilter(e.target.value)}
+            >
+              <option value="">All Publication</option>
+              <option value="DRAFT">Draft</option>
+              <option value="PUBLISHED">Published</option>
+              <option value="ARCHIVED">Archived</option>
+            </select>
+          </div>
+          <div>
+            <label htmlFor="webinar-filter-lifecycle" style={labelStyle}>Lifecycle</label>
+            <select
+              id="webinar-filter-lifecycle"
+              className="input-control"
+              value={lifecycleFilter}
+              onChange={(e) => setLifecycleFilter(e.target.value)}
+            >
+              <option value="">All Lifecycle</option>
+              <option value="SCHEDULED">Scheduled</option>
+              <option value="LIVE">Live</option>
+              <option value="COMPLETED">Completed</option>
+              <option value="CANCELLED">Cancelled</option>
+            </select>
+          </div>
+          <div>
+            <label htmlFor="webinar-filter-access" style={labelStyle}>Access Type</label>
+            <select
+              id="webinar-filter-access"
+              className="input-control"
+              value={accessFilter}
+              onChange={(e) => setAccessFilter(e.target.value)}
+            >
+              <option value="">Free & Paid</option>
+              <option value="FREE">Free</option>
+              <option value="PAID">Paid</option>
+            </select>
+          </div>
+        </div>
       </div>
 
       {/* Table */}
-      <div className="card" style={{ overflowX: 'auto' }}>
-        <table className="table">
+      <div className="card">
+        <div className="table-container">
+          <table className="admin-table">
           <thead>
             <tr>
               <th>Thumbnail</th>
@@ -339,7 +356,8 @@ function WebinarsDashboardAndList() {
               ))
             )}
           </tbody>
-        </table>
+          </table>
+        </div>
       </div>
 
       <Pagination

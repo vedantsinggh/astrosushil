@@ -18,6 +18,7 @@ import {
   Pagination,
   PermissionGate,
   SkeletonRows,
+  labelStyle,
 } from '../../../components/catalogue/ui';
 
 function WebinarPurchasesView() {
@@ -79,65 +80,82 @@ function WebinarPurchasesView() {
 
       {error && <Notice kind="error">{error}</Notice>}
 
-      <div className="card" style={{ marginBottom: '1rem', display: 'flex', flexWrap: 'wrap', gap: '0.75rem' }}>
-        <select
-          className="form-input"
-          style={{ minWidth: '200px', width: 'auto' }}
-          value={webinarFilter}
-          onChange={(e) => setWebinarFilter(e.target.value)}
-        >
-          <option value="">All Webinars</option>
-          {webinars.map((w) => (
-            <option key={w.id} value={w.id}>{w.title}</option>
-          ))}
-        </select>
+      <div className="card" style={{ marginBottom: '1.5rem', padding: '1.25rem' }}>
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: '1rem' }}>
+          <div>
+            <label htmlFor="purchase-filter-webinar" style={labelStyle}>Webinar</label>
+            <select
+              id="purchase-filter-webinar"
+              className="input-control"
+              value={webinarFilter}
+              onChange={(e) => setWebinarFilter(e.target.value)}
+            >
+              <option value="">All Webinars</option>
+              {webinars.map((w) => (
+                <option key={w.id} value={w.id}>{w.title}</option>
+              ))}
+            </select>
+          </div>
 
-        <select
-          className="form-input"
-          style={{ width: 'auto' }}
-          value={paymentStatus}
-          onChange={(e) => setPaymentStatus(e.target.value)}
-        >
-          <option value="">All Payment Statuses</option>
-          <option value="CAPTURED">Captured</option>
-          <option value="PENDING">Pending</option>
-          <option value="FAILED">Failed</option>
-          <option value="REFUNDED">Refunded</option>
-          <option value="PARTIALLY_REFUNDED">Partially Refunded</option>
-        </select>
+          <div>
+            <label htmlFor="purchase-filter-payment" style={labelStyle}>Payment Status</label>
+            <select
+              id="purchase-filter-payment"
+              className="input-control"
+              value={paymentStatus}
+              onChange={(e) => setPaymentStatus(e.target.value)}
+            >
+              <option value="">All Payment Statuses</option>
+              <option value="CAPTURED">Captured</option>
+              <option value="PENDING">Pending</option>
+              <option value="FAILED">Failed</option>
+              <option value="REFUNDED">Refunded</option>
+              <option value="PARTIALLY_REFUNDED">Partially Refunded</option>
+            </select>
+          </div>
 
-        <select
-          className="form-input"
-          style={{ width: 'auto' }}
-          value={entitlementStatus}
-          onChange={(e) => setEntitlementStatus(e.target.value)}
-        >
-          <option value="">All Entitlements</option>
-          <option value="ACTIVE">Active</option>
-          <option value="REVOKED">Revoked</option>
-          <option value="EXPIRED">Expired</option>
-        </select>
+          <div>
+            <label htmlFor="purchase-filter-entitlement" style={labelStyle}>Entitlement</label>
+            <select
+              id="purchase-filter-entitlement"
+              className="input-control"
+              value={entitlementStatus}
+              onChange={(e) => setEntitlementStatus(e.target.value)}
+            >
+              <option value="">All Entitlements</option>
+              <option value="ACTIVE">Active</option>
+              <option value="REVOKED">Revoked</option>
+              <option value="EXPIRED">Expired</option>
+            </select>
+          </div>
 
-        <input
-          type="date"
-          className="form-input"
-          style={{ width: 'auto' }}
-          aria-label="From date"
-          value={fromDate}
-          onChange={(e) => setFromDate(e.target.value)}
-        />
-        <input
-          type="date"
-          className="form-input"
-          style={{ width: 'auto' }}
-          aria-label="To date"
-          value={toDate}
-          onChange={(e) => setToDate(e.target.value)}
-        />
+          <div>
+            <label htmlFor="purchase-filter-from" style={labelStyle}>From Date</label>
+            <input
+              id="purchase-filter-from"
+              type="date"
+              className="input-control"
+              value={fromDate}
+              onChange={(e) => setFromDate(e.target.value)}
+            />
+          </div>
+
+          <div>
+            <label htmlFor="purchase-filter-to" style={labelStyle}>To Date</label>
+            <input
+              id="purchase-filter-to"
+              type="date"
+              className="input-control"
+              value={toDate}
+              onChange={(e) => setToDate(e.target.value)}
+            />
+          </div>
+        </div>
       </div>
 
-      <div className="card" style={{ overflowX: 'auto' }}>
-        <table className="table">
+      <div className="card">
+        <div className="table-container">
+          <table className="admin-table">
           <thead>
             <tr>
               <th>Webinar</th>
@@ -199,7 +217,8 @@ function WebinarPurchasesView() {
               ))
             )}
           </tbody>
-        </table>
+          </table>
+        </div>
       </div>
 
       <Pagination

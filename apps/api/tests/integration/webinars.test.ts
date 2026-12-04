@@ -141,14 +141,35 @@ describe('Webinar Module Integration Tests (Phase 1)', () => {
     expect(userDetail.json().data.webinar.zoomMeetingUrl).toBe(zoomUrl);
   });
 
-  it('does not auto-mark past scheduledStartAt webinars as LIVE and rejects invalid lifecycle transitions', async () => {
-    const pastStart = new Date(Date.now() - 2 * 60 * 60 * 1000).toISOString();
-    const createRes = await app.inject({
+  it('rejects scheduling a webinar in the past', async () => {
+    const pastStart = new Date(Date.now() - 60 * 60 * 1000).toISOString();
+    const res = await app.inject({
       method: 'POST',
       url: '/api/v1/admin/webinars',
       headers: adminSession.headers,
       payload: {
+        title: 'Past Date Webinar',
+        shortDescription: 'Should be rejected',
+        detailedDescription: 'Admin must not schedule a webinar in the past.',
+        speakerName: 'Acharya Sushil',
+        scheduledStartAt: pastStart,
+        durationMinutes: 60,
+        timezone: 'Asia/Kolkata',
+        accessType: 'FREE',
+        pricePaise: 0,
+        publicationStatus: 'DRAFT',
+      },
+    });
+    expect(res.statusCode).toBe(400);
+    expect(res.json().error.code).toBe('VALIDATION_ERROR');
+  });
+
+  it('does not auto-mark past scheduledStartAt webinars as LIVE and rejects invalid lifecycle transitions', async () => {
+    const pastStart = new Date(Date.now() - 2 * 60 * 60 * 1000);
+    const created = await prisma.webinar.create({
+      data: {
         title: 'Past Start Still Scheduled',
+        slug: `past-start-still-scheduled-${Date.now()}`,
         shortDescription: 'Should remain SCHEDULED',
         detailedDescription: 'Testing explicit lifecycle transitions.',
         speakerName: 'Acharya Sushil',
@@ -158,12 +179,13 @@ describe('Webinar Module Integration Tests (Phase 1)', () => {
         accessType: 'FREE',
         pricePaise: 0,
         publicationStatus: 'PUBLISHED',
+        publishedAt: new Date(),
+        createdById: adminSession.user.id,
       },
     });
-    expect(createRes.statusCode).toBe(201);
-    const webinarId = createRes.json().data.webinar.id as string;
+    const webinarId = created.id;
     createdWebinarIds.push(webinarId);
-    expect(createRes.json().data.webinar.lifecycleStatus).toBe('SCHEDULED');
+    expect(created.lifecycleStatus).toBe('SCHEDULED');
 
     // Invalid transition: SCHEDULED -> COMPLETED directly
     const invalidTransition = await app.inject({

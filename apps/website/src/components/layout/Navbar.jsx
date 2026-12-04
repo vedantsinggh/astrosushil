@@ -354,13 +354,13 @@ const Navbar = () => {
           scrolled ? "bg-primary/50 backdrop-blur" : "bg-[#121045]"
         }`}
       >
-        <div className="max-w-7xl mx-auto flex items-center justify-between py-3 px-5">
+        <div className="max-w-[1440px] mx-auto flex items-center justify-between gap-3 py-2.5 px-4 xl:px-6">
           <Link
             to="/"
             aria-label="Astro Sushil - Home"
             className="flex items-center gap-2 shrink-0"
           >
-            <div className="w-12 h-12 sm:w-16 sm:h-16 flex items-center justify-center">
+            <div className="w-12 h-12 xl:w-14 xl:h-14 flex items-center justify-center">
               <picture>
                 <source
                   media="(max-width: 767px)"
@@ -382,7 +382,7 @@ const Navbar = () => {
           <nav
             role="navigation"
             aria-label="Main navigation"
-            className="hidden lg:flex items-center gap-5 xl:gap-7"
+            className="hidden lg:flex items-center gap-3 xl:gap-5"
           >
             {NAV_LINKS.map(({ label, href }) => (
               <Link
@@ -390,7 +390,7 @@ const Navbar = () => {
                 to={href}
                 onClick={() => handleNavClick(label)}
                 aria-current={samePath(location.pathname, href) ? "page" : undefined}
-                className={`relative text-[15px] xl:text-[18px] leading-[100%] tracking-wide transition-colors duration-200 pb-0.5 hover:text-gold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gold
+                className={`relative whitespace-nowrap text-[13px] xl:text-[14.5px] leading-[100%] tracking-wide transition-colors duration-200 pb-0.5 hover:text-gold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gold
                 ${
                   samePath(location.pathname, href)
                     ? "text-[#F4C542] border-b border-[#F4C542]"
@@ -398,7 +398,7 @@ const Navbar = () => {
                 }`}
               >
                 {label === "Kundli" && (
-                  <span className="font-medium absolute -bottom-8 -right-4 -translate-y-1/2 text-gold text-xs bg-[#F4C542]/10 px-1.5 py-0.5 rounded-full">
+                  <span className="font-medium absolute -bottom-4 right-0 text-gold text-[10px] bg-[#F4C542]/10 px-1.5 py-0.5 rounded-full">
                     Free
                   </span>
                 )}
@@ -407,7 +407,7 @@ const Navbar = () => {
             ))}
           </nav>
 
-          <div className="hidden lg:flex items-center gap-3 shrink-0">
+          <div className="hidden lg:flex items-center gap-2 xl:gap-3 shrink-0">
             <label htmlFor="currency" className="sr-only">
               Currency
             </label>
@@ -416,7 +416,7 @@ const Navbar = () => {
               onChange={(e) => setCurrency(e.target.value)}
               name="currency"
               id="currency"
-              className="bg-white text-black rounded-md px-3 py-1.5 outline-none cursor-pointer text-[14px] font-medium"
+              className="bg-white text-black rounded-md px-2 xl:px-2.5 py-1.5 outline-none cursor-pointer text-[13px] font-medium"
             >
               {Object.entries(supportedCurrencies).map(([code, config]) => (
                 <option key={code} value={code}>

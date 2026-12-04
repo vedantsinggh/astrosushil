@@ -7,6 +7,7 @@ import {
   assertCanPublishWebinar,
   assertPricingConsistent,
   assertSalesDeadlineValid,
+  assertScheduledStartInFuture,
   assertValidLifecycleTransition,
   assertValidTimezone,
   evaluateJoinAvailability,
@@ -217,6 +218,7 @@ export const webinarsService = {
 
   async createWebinar(input: CreateWebinarInput, actor: AdminActor): Promise<AdminWebinarDto> {
     assertValidTimezone(input.timezone);
+    assertScheduledStartInFuture(input.scheduledStartAt);
     assertPricingConsistent(input.accessType, input.pricePaise);
     assertSalesDeadlineValid(input.scheduledStartAt, input.salesDeadlineAt);
 
@@ -274,6 +276,12 @@ export const webinarsService = {
       input.salesDeadlineAt === undefined ? existing.salesDeadlineAt : input.salesDeadlineAt;
 
     assertValidTimezone(nextTimezone);
+    if (
+      input.scheduledStartAt !== undefined &&
+      input.scheduledStartAt.getTime() !== existing.scheduledStartAt.getTime()
+    ) {
+      assertScheduledStartInFuture(input.scheduledStartAt);
+    }
     assertPricingConsistent(nextAccessType, nextPricePaise);
     assertSalesDeadlineValid(nextScheduledStartAt, nextSalesDeadlineAt);
 

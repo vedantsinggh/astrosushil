@@ -49,6 +49,18 @@ function toDatetimeLocalValue(iso: string | null | undefined): string {
   return date && time ? `${date}T${time}` : '';
 }
 
+function getTodayDateInput(): string {
+  const d = new Date();
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+}
+
+function getCurrentTimeInput(): string {
+  const d = new Date();
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return `${pad(d.getHours())}:${pad(d.getMinutes())}`;
+}
+
 export function WebinarForm({ initial }: { initial?: AdminWebinarItem }) {
   const router = useRouter();
   const isEdit = Boolean(initial);
@@ -94,6 +106,14 @@ export function WebinarForm({ initial }: { initial?: AdminWebinarItem }) {
     if (!detailedDescription.trim()) return 'Detailed description is required.';
     if (speakerName.trim().length < 2) return 'Speaker name is required.';
     if (!scheduleDate || !scheduleTime) return 'Scheduled date and start time are required.';
+    const scheduledDateTime = new Date(`${scheduleDate}T${scheduleTime}:00`);
+    if (Number.isNaN(scheduledDateTime.getTime())) {
+      return 'Scheduled date and start time are invalid.';
+    }
+    const scheduleChanged = !isEdit || scheduleDate !== initialStart.date || scheduleTime !== initialStart.time;
+    if (scheduleChanged && scheduledDateTime.getTime() <= Date.now()) {
+      return 'Scheduled date and time cannot be in the past.';
+    }
     const dur = Number(durationMinutes);
     if (!Number.isInteger(dur) || dur < 1 || dur > 1440) {
       return 'Duration must be a whole number between 1 and 1440 minutes.';
@@ -167,6 +187,9 @@ export function WebinarForm({ initial }: { initial?: AdminWebinarItem }) {
   };
 
   const allowedLifecycles = initial ? VALID_TRANSITIONS[initial.lifecycleStatus] : ['SCHEDULED'];
+  const todayDate = getTodayDateInput();
+  const nowTime = getCurrentTimeInput();
+  const enforceFuturePicker = !isEdit || initialStart.date >= todayDate || scheduleDate !== initialStart.date;
 
   return (
     <form onSubmit={handleSubmit} style={{ display: 'flex', flexDirection: 'column', gap: '1.25rem' }}>
@@ -180,7 +203,7 @@ export function WebinarForm({ initial }: { initial?: AdminWebinarItem }) {
             <label htmlFor="webinar-title" style={labelStyle}>Webinar Title *</label>
             <input
               id="webinar-title"
-              className="form-input"
+              className="input-control"
               value={title}
               onChange={(e) => setTitle(e.target.value)}
               placeholder="e.g. Brihaspati Nandi Nadi Live Workshop"
@@ -192,7 +215,7 @@ export function WebinarForm({ initial }: { initial?: AdminWebinarItem }) {
             <label htmlFor="webinar-short-desc" style={labelStyle}>Short Description *</label>
             <input
               id="webinar-short-desc"
-              className="form-input"
+              className="input-control"
               value={shortDescription}
               onChange={(e) => setShortDescription(e.target.value)}
               placeholder="Concise summary shown in webinar cards"
@@ -205,7 +228,7 @@ export function WebinarForm({ initial }: { initial?: AdminWebinarItem }) {
             <label htmlFor="webinar-detail-desc" style={labelStyle}>Detailed Description *</label>
             <textarea
               id="webinar-detail-desc"
-              className="form-input"
+              className="input-control"
               rows={5}
               value={detailedDescription}
               onChange={(e) => setDetailedDescription(e.target.value)}
@@ -227,7 +250,7 @@ export function WebinarForm({ initial }: { initial?: AdminWebinarItem }) {
               <label htmlFor="webinar-speaker" style={labelStyle}>Speaker Name *</label>
               <input
                 id="webinar-speaker"
-                className="form-input"
+                className="input-control"
                 value={speakerName}
                 onChange={(e) => setSpeakerName(e.target.value)}
                 required
@@ -237,7 +260,7 @@ export function WebinarForm({ initial }: { initial?: AdminWebinarItem }) {
               <label htmlFor="webinar-speaker-bio" style={labelStyle}>Speaker Profile</label>
               <input
                 id="webinar-speaker-bio"
-                className="form-input"
+                className="input-control"
                 value={speakerDescription}
                 onChange={(e) => setSpeakerDescription(e.target.value)}
                 placeholder="Credentials and experience"
@@ -256,7 +279,8 @@ export function WebinarForm({ initial }: { initial?: AdminWebinarItem }) {
             <input
               id="webinar-date"
               type="date"
-              className="form-input"
+              className="input-control"
+              min={enforceFuturePicker ? todayDate : undefined}
               value={scheduleDate}
               onChange={(e) => setScheduleDate(e.target.value)}
               required
@@ -267,7 +291,8 @@ export function WebinarForm({ initial }: { initial?: AdminWebinarItem }) {
             <input
               id="webinar-time"
               type="time"
-              className="form-input"
+              className="input-control"
+              min={enforceFuturePicker && scheduleDate === todayDate ? nowTime : undefined}
               value={scheduleTime}
               onChange={(e) => setScheduleTime(e.target.value)}
               required
@@ -277,7 +302,7 @@ export function WebinarForm({ initial }: { initial?: AdminWebinarItem }) {
             <label htmlFor="webinar-tz" style={labelStyle}>Timezone *</label>
             <select
               id="webinar-tz"
-              className="form-input"
+              className="input-control"
               value={timezone}
               onChange={(e) => setTimezone(e.target.value)}
             >
@@ -293,7 +318,7 @@ export function WebinarForm({ initial }: { initial?: AdminWebinarItem }) {
               type="number"
               min={1}
               max={1440}
-              className="form-input"
+              className="input-control"
               value={durationMinutes}
               onChange={(e) => setDurationMinutes(e.target.value)}
               required
@@ -310,7 +335,7 @@ export function WebinarForm({ initial }: { initial?: AdminWebinarItem }) {
             <label htmlFor="webinar-access-type" style={labelStyle}>Access Type *</label>
             <select
               id="webinar-access-type"
-              className="form-input"
+              className="input-control"
               value={accessType}
               onChange={(e) => setAccessType(e.target.value as WebinarAccessType)}
             >
@@ -328,7 +353,7 @@ export function WebinarForm({ initial }: { initial?: AdminWebinarItem }) {
                   type="number"
                   min={1}
                   step="1"
-                  className="form-input"
+                  className="input-control"
                   value={priceRupees}
                   onChange={(e) => setPriceRupees(e.target.value)}
                   placeholder="e.g. 999"
@@ -339,7 +364,7 @@ export function WebinarForm({ initial }: { initial?: AdminWebinarItem }) {
                 <label htmlFor="webinar-currency" style={labelStyle}>Currency *</label>
                 <select
                   id="webinar-currency"
-                  className="form-input"
+                  className="input-control"
                   value={currency}
                   onChange={(e) => setCurrency(e.target.value)}
                 >
@@ -352,7 +377,7 @@ export function WebinarForm({ initial }: { initial?: AdminWebinarItem }) {
                 <input
                   id="webinar-deadline"
                   type="datetime-local"
-                  className="form-input"
+                  className="input-control"
                   value={salesDeadlineLocal}
                   onChange={(e) => setSalesDeadlineLocal(e.target.value)}
                 />
@@ -373,7 +398,7 @@ export function WebinarForm({ initial }: { initial?: AdminWebinarItem }) {
           <input
             id="webinar-zoom"
             type="url"
-            className="form-input"
+            className="input-control"
             value={zoomMeetingUrl}
             onChange={(e) => setZoomMeetingUrl(e.target.value)}
             placeholder="https://zoom.us/j/..."
@@ -390,7 +415,7 @@ export function WebinarForm({ initial }: { initial?: AdminWebinarItem }) {
               <label htmlFor="webinar-pub-status" style={labelStyle}>Initial Publication Status</label>
               <select
                 id="webinar-pub-status"
-                className="form-input"
+                className="input-control"
                 value={publicationStatus}
                 onChange={(e) => setPublicationStatus(e.target.value as WebinarPublicationStatus)}
               >
@@ -403,7 +428,7 @@ export function WebinarForm({ initial }: { initial?: AdminWebinarItem }) {
               <label htmlFor="webinar-lifecycle" style={labelStyle}>Lifecycle Status</label>
               <select
                 id="webinar-lifecycle"
-                className="form-input"
+                className="input-control"
                 value={lifecycleStatus}
                 onChange={(e) => setLifecycleStatus(e.target.value as WebinarLifecycleStatus)}
               >
