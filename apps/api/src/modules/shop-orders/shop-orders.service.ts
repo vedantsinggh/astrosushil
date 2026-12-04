@@ -12,13 +12,16 @@ import {
   OrderStatus,
   PaymentStatus,
   Prisma,
+  SalePaymentMethod,
   ShopOrder,
   ShopOrderStatus,
 } from '@prisma/client';
+import crypto from 'crypto';
 import { prisma } from '../../services/prisma.service';
+import { staffMetaOf } from '../staff-orders/staff-order-core';
 import { paymentService } from '../../services/payment.service';
 import { fulfillmentService } from '../fulfillment/fulfillment.service';
-import { AppError, ForbiddenError, NotFoundError, ValidationError } from '../../errors/app-error';
+import { AppError, ConflictError, ForbiddenError, NotFoundError, ValidationError } from '../../errors/app-error';
 import { logger } from '../../utils/logger';
 import { getRazorpayPublicKeyId } from '../payments/razorpay-public-key';
 import { notificationEvents, OrderConfirmedEvent } from '../notifications/notification.events';
@@ -95,8 +98,8 @@ export interface ShopOrderDraftItem {
 
 export interface ShopOrderDraft {
   userId: string;
-  /** "cart" = checkout of the saved cart; "direct" = the app's stateless order. */
-  source: 'cart' | 'direct';
+  /** "cart" = checkout of the saved cart; "direct" = the app's stateless order; "staff" = placed by staff for the customer. */
+  source: 'cart' | 'direct' | 'staff';
   /**
    * Currency the customer wants to pay in (one of the money module's supported currencies).
    * Every amount in the draft is INR paise; commerce converts the total at its server-side rate.
@@ -117,6 +120,8 @@ export interface ShopOrderDraft {
   shippingAddress: ShippingAddressSnapshot | null;
   idempotencyKey?: string | null;
   notes?: string | null;
+  /** Written to `orders.metadata` (staff orders: `{ staffOrder }`). */
+  metadata?: Prisma.InputJsonValue;
 }
 
 /** The only thing this module needs from the payment gateway. Replaced by a fake in tests. */
@@ -168,7 +173,7 @@ export function buildDraftItem(resolved: ResolvedLine, priced: PricedLine): Shop
 
 export function buildDraft(params: {
   userId: string;
-  source: 'cart' | 'direct';
+  source: ShopOrderDraft['source'];
   lines: Array<{ resolved: ResolvedLine; priced: PricedLine }>;
   priced: PricedCart;
   couponCode: string | null;
@@ -412,15 +417,22 @@ export class ShopOrdersService {
    * Turns a priced draft into a payable order: one gateway order, one Order with its lines, one
    * ShopOrder, and the coupon hold. The amounts are the draft's; nothing here comes from a client.
    */
-  public async createFromDraft(draft: ShopOrderDraft): Promise<OrderWithShop> {
+  public async createFromDraft(draft: ShopOrderDraft, options: { gateway?: 'razorpay' | 'none' } = {}): Promise<OrderWithShop> {
     if (draft.items.length === 0) throw new ValidationError('Cart is empty');
-    if (draft.totalPaise <= 0) throw new ValidationError('The order total must be greater than zero');
+    // Outside the checkout (staff orders) the sale is INR and may be free (complimentary).
+    const withoutGateway = options.gateway === 'none';
+    if (!withoutGateway && draft.totalPaise <= 0) throw new ValidationError('The order total must be greater than zero');
+    if (withoutGateway && draft.totalPaise < 0) throw new ValidationError('The order total cannot be negative');
 
     const hasPhysical = draft.items.some((i) => i.type === 'physical');
     // What the gateway charges: the INR total converted by the money module at its own rate.
     // An unsupported currency is refused there; a rate is never taken from the client.
-    const quote = await quoteCheckout(draft.totalPaise, draft.currency);
-    const gatewayOrder = await this.gateway.createOrder(quote.amountMinor, quote.currency, `shop_${Date.now()}`);
+    const quote = withoutGateway
+      ? { currency: 'INR', amountMinor: draft.totalPaise, exchangeRate: '1.0000000000' }
+      : await quoteCheckout(draft.totalPaise, draft.currency);
+    const gatewayOrder = withoutGateway
+      ? { id: `manual_${crypto.randomUUID()}` }
+      : await this.gateway.createOrder(quote.amountMinor, quote.currency, `shop_${Date.now()}`);
 
     const order = await prisma.$transaction(async (tx) => {
       const created = await tx.order.create({
@@ -442,6 +454,8 @@ export class ShopOrdersService {
           fulfillmentStatus: FulfillmentStatus.UNFULFILLED,
           idempotencyKey: draft.idempotencyKey || null,
           notes: draft.notes || null,
+          ...(withoutGateway ? { paymentMethod: SalePaymentMethod.MANUAL } : {}),
+          ...(draft.metadata !== undefined ? { metadata: draft.metadata } : {}),
           items: {
             create: draft.items.map((item) => ({
               itemType: OrderItemType.PRODUCT,
@@ -542,7 +556,15 @@ export class ShopOrdersService {
       }
     }
 
-    const cart: ComputedCart = await cartService.compute(userId);
+    const selectedShippingAddress = input.addressId
+      ? await prisma.shippingAddress.findFirst({
+          where: { id: input.addressId, userId },
+        })
+      : null;
+
+    const cart: ComputedCart = await cartService.compute(userId, prisma, {
+      countryCode: selectedShippingAddress?.countryCode,
+    });
     if (cart.lines.length === 0) throw new ValidationError('Cart is empty');
 
     const blocked = cart.lines.find((l) => l.problem !== null);
@@ -565,7 +587,7 @@ export class ShopOrdersService {
     if (cart.priced.hasPhysical) {
       if (!input.addressId) throw new ValidationError('Address is required for physical products');
       // Owner check: the address must belong to the customer placing the order.
-      const address = await prisma.shippingAddress.findFirst({ where: { id: input.addressId, userId } });
+      const address = selectedShippingAddress;
       if (!address) throw new NotFoundError('Address not found');
       shippingAddressId = address.id;
       shippingAddress = snapshotAddress(address);
@@ -744,11 +766,21 @@ export class ShopOrdersService {
     await couponsService.redeemForOrder(tx, orderId);
     if (shop.source === 'cart') await cartService.clear(order.userId, tx);
 
+    // A staff order handed over in person is delivered the moment it is paid.
+    const handedOver = Boolean(staffMetaOf(order.metadata)?.handedOver);
+    const paidStatus = handedOver ? ShopOrderStatus.DELIVERED : statusAfterPayment(shop.orderType);
+    if (handedOver && shop.status !== ShopOrderStatus.CANCELLED) {
+      const fulfillment = fulfillmentFor(ShopOrderStatus.DELIVERED);
+      await tx.order.update({
+        where: { id: orderId },
+        data: { ...(fulfillment ? { fulfillmentStatus: fulfillment } : {}), deliveredAt: new Date() },
+      });
+    }
     await tx.shopOrder.update({
       where: { id: shop.id },
       data: {
         paidEffectsApplied: true,
-        status: shop.status === ShopOrderStatus.CANCELLED ? shop.status : statusAfterPayment(shop.orderType),
+        status: shop.status === ShopOrderStatus.CANCELLED ? shop.status : paidStatus,
         stockShortfall: shortfall.length ? (shortfall as unknown as Prisma.InputJsonValue) : Prisma.JsonNull,
       },
     });
@@ -756,6 +788,19 @@ export class ShopOrdersService {
       logger.error({ orderId, shortfall }, 'Paid shop order is short of stock');
     }
     return { applied: true, entitlementIds };
+  }
+
+  /**
+   * Staff cancel a staff-placed order that is still unpaid (admin "Order product for customer").
+   * A paid order is cancelled through the normal status change instead.
+   */
+  public async cancelUnpaidByStaff(orderId: string, adminId: string): Promise<OrderWithShop> {
+    const order = await prisma.order.findFirst({ where: { id: orderId, shopOrder: { isNot: null } }, select: { status: true } });
+    if (!order) throw new NotFoundError('Order not found');
+    if (order.status !== OrderStatus.PENDING && order.status !== OrderStatus.FAILED) {
+      throw new ConflictError(`This order is ${order.status.toLowerCase()}; only an unpaid order can be cancelled`);
+    }
+    return this.cancel(orderId, `admin:${adminId}`, null);
   }
 
   /** A failed payment: the website status follows and the coupon hold is freed. */

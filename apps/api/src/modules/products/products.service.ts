@@ -250,7 +250,8 @@ export class ProductsService {
    * `cart/calculate` endpoint and the app's order creation, on the same engine as the saved cart.
    */
   private async priceSelections(
-    items: CalculateCartInput['items']
+    items: CalculateCartInput['items'],
+    countryCode?: string
   ): Promise<{ lines: Array<{ resolved: ResolvedLine; priced: PricedLine; requestedVariantId: string | null }>; priced: PricedCart }> {
     if (!items || !Array.isArray(items) || items.length === 0) {
       throw new ValidationError('At least one product must be in the cart');
@@ -293,12 +294,13 @@ export class ProductsService {
     const priced = priceCart(
       resolvedLines.map((line, index) => ({
         key: String(index),
+        indiaShipping: line.resolved.product.indiaShipping,
         unitPricePaise: line.resolved.unitPricePaise,
         quantity: line.quantity,
         gst: line.resolved.gst,
         physical: line.resolved.physical,
       })),
-      { shipping: resolveShippingPolicy() }
+      { shipping: resolveShippingPolicy(), countryCode }
     );
 
     return {
@@ -318,7 +320,15 @@ export class ProductsService {
   public async calculateCart(userId: string | null, input: CalculateCartInput) {
     await this.ensureProductsSeeded();
 
-    const { lines, priced } = await this.priceSelections(input.items);
+    const quoteAddress = input.shippingAddressId && userId
+      ? await prisma.shippingAddress.findFirst({
+          where: { id: input.shippingAddressId, userId },
+        })
+      : null;
+
+    const { lines, priced } = await this.priceSelections(
+      input.items, quoteAddress?.countryCode
+    );
 
     // Per-product GST (seeded products: 18% inclusive) and the shop's shipping rule, both from the
     // shared price engine (shop-pricing.ts). `subtotal` is the taxable value, as before.
@@ -400,7 +410,15 @@ export class ProductsService {
     }
 
     // 2. Authoritative server calculation
-    const { lines, priced } = await this.priceSelections(input.items);
+    const selectedAddress = input.shippingAddressId
+      ? await prisma.shippingAddress.findFirst({
+          where: { id: input.shippingAddressId, userId: user.id },
+        })
+      : null;
+
+    const { lines, priced } = await this.priceSelections(
+      input.items, selectedAddress?.countryCode
+    );
 
     // 3. Physical fulfillment validation: shipping address is mandatory if order has physical items
     if (priced.hasPhysical && !input.shippingAddressId) {
@@ -409,9 +427,7 @@ export class ProductsService {
 
     let shippingAddressRow: Awaited<ReturnType<typeof prisma.shippingAddress.findFirst>> = null;
     if (priced.hasPhysical && input.shippingAddressId) {
-      shippingAddressRow = await prisma.shippingAddress.findFirst({
-        where: { id: input.shippingAddressId, userId: user.id },
-      });
+      shippingAddressRow = selectedAddress;
       if (!shippingAddressRow) {
         throw new ValidationError('Selected shipping address was not found or does not belong to this account');
       }

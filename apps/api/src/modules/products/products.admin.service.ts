@@ -88,6 +88,8 @@ const productFields = {
   downloadableFile: privateFileSchema.nullable().optional(),
   gst: gstSchema.optional(),
   weightGrams: z.number().int().min(0).nullable().optional(),
+  /** Shipping rate for addresses in India (shop-pricing.ts resolveOrderShipping). */
+  indiaShipping: z.enum(['STANDARD', 'FREE', 'REDUCED']).optional(),
   dimensions: z
     .object({ length: z.number().min(0).optional(), width: z.number().min(0).optional(), height: z.number().min(0).optional() })
     .nullable()
@@ -306,6 +308,7 @@ export class ProductsAdminService {
         metaDescription: input.metaDescription ?? null,
         keywords: input.keywords ?? [],
         weightGrams: input.weightGrams ?? null,
+        indiaShipping: input.indiaShipping ?? 'STANDARD',
         dimensions: input.dimensions ?? Prisma.JsonNull,
         metadata: metadata as Prisma.InputJsonValue,
         managedByAdmin: true,
@@ -441,6 +444,7 @@ export class ProductsAdminService {
     if (input.metaDescription !== undefined) data.metaDescription = input.metaDescription;
     if (input.keywords !== undefined) data.keywords = input.keywords;
     if (input.weightGrams !== undefined) data.weightGrams = input.weightGrams;
+    if (input.indiaShipping !== undefined) data.indiaShipping = input.indiaShipping;
     if (input.dimensions !== undefined) data.dimensions = input.dimensions ?? Prisma.JsonNull;
 
     const metadata = metadataObject(existing.metadata);

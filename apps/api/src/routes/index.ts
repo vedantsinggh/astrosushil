@@ -19,6 +19,7 @@ import { locationsRoutes } from '../modules/locations/locations.routes';
 import { consultationsRoutes } from '../modules/consultations/consultations.routes';
 import { bookingsAdminRoutes } from '../modules/bookings/bookings.admin.routes';
 import { staffReportOrdersRoutes } from '../modules/reports/staff-report-orders.routes';
+import { staffProductOrdersRoutes } from '../modules/shop-orders/staff-product-orders.routes';
 import { coursesRoutes } from '../modules/courses/courses.routes';
 import { productsRoutes } from '../modules/products/products.routes';
 import { accountRoutes } from '../modules/products/account.routes';
@@ -70,6 +71,7 @@ export async function registerRoutes(app: FastifyInstance) {
       await v1.register(consultationsRoutes, { prefix: '/consultation' });
       await v1.register(bookingsAdminRoutes); // /admin/consultation-types, /admin/availability, /admin/bookings
       await v1.register(staffReportOrdersRoutes); // /admin/report-orders
+      await v1.register(staffProductOrdersRoutes); // /admin/product-orders
       await v1.register(coursesRoutes, { prefix: '/courses' });
       await v1.register(coursesRoutes, { prefix: '/course' });
       await v1.register(webinarsRoutes, { prefix: '/webinars' });

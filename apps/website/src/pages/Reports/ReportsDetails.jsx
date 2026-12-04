@@ -72,7 +72,9 @@ export default function ReportsDetails() {
   const coverSrc = report.coverImage || meta.coverImage;
   const illustrationSrc = report.illustrationUrl || meta.illustrationUrl;
   const displayTotal =
-    report.priceBreakdown?.total ?? report.priceWithGst ?? report.salePrice;
+    report.taxIncluded === false
+      ? (report.salePrice ?? report.priceBreakdown?.base)
+      : (report.priceBreakdown?.total ?? report.priceWithGst ?? report.salePrice);
 
   const summaryText =
     meta?.headerSummary || report.description || report.shortDescription;
@@ -197,7 +199,7 @@ export default function ReportsDetails() {
                     </div>
                     <span className="text-xs text-white/65">
                       {report.priceBreakdown?.taxAmount > 0
-                        ? `Incl. ${report.priceBreakdown.rate}% GST (${convert(report.priceBreakdown.base)} + ${convert(report.priceBreakdown.taxAmount)})`
+                        ? (report.taxIncluded === false ? "Exclusive of GST" : "Inclusive of GST")
                         : "Inclusive of all taxes"}
                     </span>
                   </div>
@@ -370,7 +372,7 @@ export default function ReportsDetails() {
                     </div>
                     <span className="text-black/45 text-[11px] font-body">
                       {report.priceBreakdown?.taxAmount > 0
-                        ? `Incl. ${report.priceBreakdown.rate}% GST`
+                        ? (report.taxIncluded === false ? "Exclusive of GST" : "Inclusive of GST")
                         : "Inclusive of all taxes"}
                     </span>
                   </div>

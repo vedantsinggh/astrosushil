@@ -64,7 +64,7 @@ const h = vi.hoisted(() => {
     saveRefreshToken: vi.fn(async (userId: string, token: string) => {
       state.savedTokens.push({ userId, token });
     }),
-    rotateRefreshToken: vi.fn(async (raw: string) => ({ userId: raw.replace('refresh-of-', ''), newRawRefreshToken: 'rotated-token' })),
+    rotateRefreshToken: vi.fn(async (raw: string) => ({ userId: raw.replace('refresh-of-', ''), newRawRefreshToken: 'rotated-token', expiresAt: new Date(Date.now() + 86400000) })),
   };
 });
 
@@ -97,6 +97,14 @@ vi.mock('../../src/services/token.service', () => ({
     generateRawRefreshToken: () => 'raw-refresh-token',
     saveRefreshToken: h.saveRefreshToken,
     rotateRefreshToken: h.rotateRefreshToken,
+    parseDurationToMs: (duration: string) => {
+      const match = /^(\d+)([smhd])$/.exec(duration);
+      if (!match) throw new Error('Invalid duration');
+      const units: Record<string, number> = {
+        s: 1000, m: 60000, h: 3600000, d: 86400000,
+      };
+      return Number(match[1]) * units[match[2]];
+    },
     revokeRefreshToken: vi.fn(),
   },
 }));

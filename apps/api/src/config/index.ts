@@ -13,6 +13,8 @@ const configSchema = z.object({
   JWT_SECRET: z.string().min(32, 'JWT_SECRET must be at least 32 characters long for security'),
   JWT_ACCESS_EXPIRES_IN: z.string().default(process.env.ACCESS_TOKEN_EXPIRES_IN || process.env.JWT_ACCESS_EXPIRES_IN || '30m'),
   JWT_REFRESH_EXPIRES_IN: z.string().default(process.env.REFRESH_TOKEN_EXPIRES_IN || process.env.JWT_REFRESH_EXPIRES_IN || '60d'),
+  // Staff (admin) sessions end after this long with no activity; each refresh extends it (owner decision 2026-12-04).
+  STAFF_SESSION_IDLE_TIMEOUT: z.string().regex(/^\d+[smhd]$/, 'STAFF_SESSION_IDLE_TIMEOUT must look like 24h').default('24h'),
   AUTH_COOKIE_SAME_SITE: z.enum(['strict', 'lax', 'none']).default('lax'),
   AUTH_COOKIE_SECURE: z.string().optional().transform((value) => value === undefined ? undefined : value === 'true' || value === '1'),
   AUTH_COOKIE_DOMAIN: z.string().optional(),

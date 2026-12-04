@@ -10,7 +10,10 @@ export async function cartRoutes(fastify: FastifyInstance) {
   fastify.addHook('onRequest', fastify.authenticate);
   fastify.addHook('preHandler', requireActiveCustomer);
 
-  fastify.get('/', async (request, reply) => sendOk(reply, await cartService.get(request.user.id), 'Cart fetched'));
+  fastify.get('/', async (request, reply) => {
+    const query = request.query as { addressId?: string };
+    return sendOk(reply, await cartService.get(request.user.id, query.addressId), 'Cart fetched');
+  });
 
   fastify.post('/add', async (request, reply) => {
     const body = addToCartSchema.parse(request.body);

@@ -98,6 +98,7 @@ export type Permission =
   | 'products:update'
   | 'products:delete'
   | 'orders:update'
+  | 'orders:create'
   | 'orders:export'
   | 'report_orders:read'
   | 'report_orders:update'
@@ -232,6 +233,7 @@ const ROLE_PERMISSIONS: Record<AdminRole, Permission[]> = {
     'products:update',
     'products:delete',
     'orders:update',
+    'orders:create',
     'orders:export',
     'report_orders:read',
     'report_orders:update',
@@ -342,6 +344,7 @@ const ROLE_PERMISSIONS: Record<AdminRole, Permission[]> = {
     'products:update',
     'products:delete',
     'orders:update',
+    'orders:create',
     'orders:export',
     'report_orders:read',
     'report_orders:update',

@@ -230,8 +230,30 @@ export class BookingsService {
    */
   public async list(query: AdminBookingListQuery, now: Date = new Date()) {
     const base = this.listWhere(query);
-    const upcoming: Prisma.ConsultationBookingWhereInput = { ...base, slotEndTimeUtc: { gte: now } };
-    const past: Prisma.ConsultationBookingWhereInput = { ...base, slotEndTimeUtc: { lt: now } };
+    const upcoming: Prisma.ConsultationBookingWhereInput = {
+      ...base,
+      OR: [
+        { slotEndTimeUtc: { gte: now } },
+        {
+          slotEndTimeUtc: null,
+          respondedAt: null,
+          status: { notIn: [BookingStatus.COMPLETED, BookingStatus.CANCELLED] },
+        },
+      ],
+    };
+    const past: Prisma.ConsultationBookingWhereInput = {
+      ...base,
+      OR: [
+        { slotEndTimeUtc: { lt: now } },
+        {
+          slotEndTimeUtc: null,
+          OR: [
+            { respondedAt: { not: null } },
+            { status: { in: [BookingStatus.COMPLETED, BookingStatus.CANCELLED] } },
+          ],
+        },
+      ],
+    };
     const where = query.tab === 'upcoming' ? upcoming : query.tab === 'past' ? past : base;
 
     const page = Math.max(1, query.page ?? 1);

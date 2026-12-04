@@ -1,6 +1,6 @@
 'use client';
 
-import React, { createContext, useContext, useState, useEffect } from 'react';
+import React, { createContext, useContext, useState, useEffect, useRef } from 'react';
 import { apiFetch, setBrowserCsrfToken } from './api-client';
 
 export interface StaffRoleSummary {
@@ -34,27 +34,78 @@ const AuthContext = createContext<AuthContextType | undefined>(undefined);
 export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [user, setUser] = useState<AdminUser | null>(null);
   const [isLoading, setIsLoading] = useState(true);
+  const sessionVersion = useRef(0);
+  const sessionEnabled = useRef(true);
+
 
   useEffect(() => {
     let active = true;
+    let running = false;
+    let retryTimer: ReturnType<typeof setTimeout> | undefined;
+
     localStorage.removeItem('admin_access_token');
     localStorage.removeItem('admin_user_data');
-    void (async () => {
+
+    const restoreSession = async () => {
+      if (!active || running || !sessionEnabled.current) return;
+      if (retryTimer) clearTimeout(retryTimer);
+
+      running = true;
+      const version = sessionVersion.current;
+
       try {
         const csrf = await apiFetch<{ csrfToken: string }>('/api/v1/auth/csrf');
+        if (!active || version !== sessionVersion.current) return;
+
         setBrowserCsrfToken(csrf.csrfToken);
+
         const profile = await apiFetch<AdminUser>('/api/v1/admin/auth/me');
-        if (active) setUser(profile);
-      } catch {
-        if (active) setUser(null);
+
+        if (active && version === sessionVersion.current) {
+          setUser(profile);
+          setIsLoading(false);
+        }
+      } catch (error) {
+        if (!active || version !== sessionVersion.current) return;
+
+        const status = (error as { status?: number })?.status;
+
+        if (status === 401) {
+          setUser(null);
+          setIsLoading(false);
+        } else {
+          retryTimer = setTimeout(restoreSession, 5000);
+        }
       } finally {
-        if (active) setIsLoading(false);
+        running = false;
       }
-    })();
-    return () => { active = false; };
+    };
+
+    const onResume = () => {
+      if (document.visibilityState === 'visible' &&
+          sessionEnabled.current) {
+        void restoreSession();
+      }
+    };
+
+    void restoreSession();
+
+    document.addEventListener('visibilitychange', onResume);
+    window.addEventListener('online', onResume);
+    window.addEventListener('pageshow', onResume);
+
+    return () => {
+      active = false;
+      if (retryTimer) clearTimeout(retryTimer);
+      document.removeEventListener('visibilitychange', onResume);
+      window.removeEventListener('online', onResume);
+      window.removeEventListener('pageshow', onResume);
+    };
   }, []);
 
   const login = async (email: string, password: string) => {
+    sessionEnabled.current = false;
+    sessionVersion.current += 1;
     setIsLoading(true);
     try {
       const res = await apiFetch<{
@@ -80,6 +131,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         permissions: res.permissions || [],
       };
 
+      sessionEnabled.current = true;
       setBrowserCsrfToken(res.csrfToken);
       setUser(adminUser);
     } finally {
@@ -88,6 +140,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   };
 
   const logout = () => {
+    sessionEnabled.current = false;
+    sessionVersion.current += 1;
     apiFetch('/api/v1/admin/auth/logout', { method: 'POST', body: JSON.stringify({}) }).catch(() => {});
     setBrowserCsrfToken(null);
     setUser(null);

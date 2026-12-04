@@ -1,6 +1,14 @@
 import crypto from 'crypto';
 import { prisma } from './prisma.service';
 import { AuthenticationError } from '../errors/app-error';
+import { config } from '../config';
+
+/** Roles that sign in to the admin panel. Their sessions use the staff idle timeout. */
+export const STAFF_ROLES: readonly string[] = ['SUPER_ADMIN', 'ADMIN', 'SUPPORT'];
+
+export function isStaffRole(role: string | null | undefined): boolean {
+  return typeof role === 'string' && STAFF_ROLES.includes(role);
+}
 
 export interface TokenPayload {
   sub: string;
@@ -75,7 +83,7 @@ export class TokenService {
   public static async rotateRefreshToken(
     rawRefreshToken: string,
     refreshDurationStr: string = '7d'
-  ): Promise<{ userId: string; newRawRefreshToken: string }> {
+  ): Promise<{ userId: string; newRawRefreshToken: string; expiresAt: Date }> {
     const tokenHash = this.hashToken(rawRefreshToken);
 
     return prisma.$transaction(async (tx) => {
@@ -113,7 +121,15 @@ export class TokenService {
       // Create new token inside the same transaction
       const newRawRefreshToken = this.generateRawRefreshToken();
       const newTokenHash = this.hashToken(newRawRefreshToken);
-      const expiresAt = new Date(Date.now() + this.parseDurationToMs(refreshDurationStr));
+      const owner = await tx.user.findUnique({
+        where: { id: tokenRecord.userId },
+        select: { role: true },
+      });
+
+      // Staff sessions slide: each refresh extends them by the idle timeout, so they end only after
+      // that long with no activity.
+      const duration = isStaffRole(owner?.role) ? config.STAFF_SESSION_IDLE_TIMEOUT : refreshDurationStr;
+      const expiresAt = new Date(Date.now() + this.parseDurationToMs(duration));
 
       await tx.refreshToken.create({
         data: {
@@ -126,6 +142,7 @@ export class TokenService {
       return {
         userId: tokenRecord.userId,
         newRawRefreshToken,
+        expiresAt,
       };
     });
   }

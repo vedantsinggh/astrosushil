@@ -136,7 +136,7 @@ export class AdminService {
 
     const accessToken = signJwt({ sub: user.id, role: user.role });
     const refreshToken = TokenService.generateRawRefreshToken();
-    await TokenService.saveRefreshToken(user.id, refreshToken, config.JWT_REFRESH_EXPIRES_IN);
+    await TokenService.saveRefreshToken(user.id, refreshToken, config.STAFF_SESSION_IDLE_TIMEOUT);
     await recordStaffLogin(user.id);
 
     await this.logAction({

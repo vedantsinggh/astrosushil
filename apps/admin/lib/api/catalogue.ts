@@ -147,6 +147,14 @@ export interface ShopProductVariant {
   downloadableFile: { key: string; name: string | null } | null;
 }
 
+export type IndiaShipping = 'STANDARD' | 'FREE' | 'REDUCED';
+
+export const INDIA_SHIPPING_LABELS: Record<IndiaShipping, string> = {
+  STANDARD: 'Normal shipping charge',
+  FREE: 'Free shipping in India',
+  REDUCED: 'Reduced shipping in India (₹150)',
+};
+
 export interface ShopProduct {
   id: string;
   slug: string;
@@ -190,6 +198,8 @@ export interface ShopProduct {
   metaDescription: string | null;
   keywords: string[];
   weightGrams: number | null;
+  /** Shipping rate for addresses in India: normal rule, free, or flat Rs 150. */
+  indiaShipping: IndiaShipping;
   dimensions: { length?: number; width?: number; height?: number } | null;
   downloadableFile: { key: string } | null;
   metadata: Record<string, unknown> | null;
@@ -236,6 +246,7 @@ export interface ShopProductInput {
   downloadableFile?: PrivateFileInput | null;
   gst?: { enabled?: boolean; rate?: number; type?: 'inclusive' | 'exclusive' };
   weightGrams?: number | null;
+  indiaShipping?: IndiaShipping;
   dimensions?: { length?: number; width?: number; height?: number } | null;
   metaTitle?: string | null;
   metaDescription?: string | null;

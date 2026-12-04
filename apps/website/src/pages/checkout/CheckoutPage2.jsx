@@ -388,6 +388,7 @@ export default function CheckoutPage2() {
     appliedCoupon,
     couponLoading,
     couponError,
+    fetchShippingQuote,
   } = useCartStore();
 
   const { processPayment, processingPayment } = usePaymentStore();
@@ -425,17 +426,61 @@ export default function CheckoutPage2() {
     }
   }, [addresses, hasPhysicalProduct]);
 
-  const subtotal = cart?.subTotal ?? getCartTotal();
-  const shipping = cart?.shipping ?? 0;
-  const tax = cart?.tax ?? 0;
-
-  const couponDiscount = appliedCoupon?.discount ?? 0;
-  const total =
-    cart?.totalAmount ?? Math.max(0, subtotal + shipping + tax - couponDiscount);
-
   const selectedAddress = (addresses || []).find(
     (a) => a._id === selectedAddressId,
   );
+
+  const [shippingQuote, setShippingQuote] = useState(null);
+
+  const quoteReady =
+    shippingQuote?.addressId === selectedAddressId &&
+    shippingQuote?.sourceCart === cart &&
+    shippingQuote?.sourceAddress === selectedAddress &&
+    !!shippingQuote?.data;
+
+  useEffect(() => {
+    if (!hasPhysicalProduct || !selectedAddress) return;
+
+    const controller = new AbortController();
+
+    fetchShippingQuote(selectedAddressId, controller.signal).then((data) => {
+      if (!controller.signal.aborted) {
+        setShippingQuote({
+          addressId: selectedAddressId,
+          sourceCart: cart,
+          sourceAddress: selectedAddress,
+          data,
+        });
+      }
+    }).catch(() => {
+      if (!controller.signal.aborted) {
+        setShippingQuote(null);
+        toast.error("Unable to calculate shipping. Please refresh.");
+      }
+    });
+
+    return () => controller.abort();
+  }, [selectedAddressId, cart, hasPhysicalProduct, selectedAddress]);
+
+  const subtotal = quoteReady
+    ? shippingQuote.data.subTotal
+    : (cart?.subTotal ?? getCartTotal());
+
+  const shipping = quoteReady
+    ? shippingQuote.data.shipping
+    : (cart?.shipping ?? 0);
+
+  const tax = quoteReady
+    ? shippingQuote.data.tax
+    : (cart?.tax ?? 0);
+
+  const couponDiscount = quoteReady
+    ? shippingQuote.data.discount
+    : (appliedCoupon?.discount ?? 0);
+
+  const total = quoteReady
+    ? shippingQuote.data.totalAmount
+    : (cart?.totalAmount ?? Math.max(0, subtotal + shipping + tax - couponDiscount));
 
   const handleAddAddress = async (data) => {
     const result = await addAddress({
@@ -474,6 +519,10 @@ export default function CheckoutPage2() {
   };
 
   const handlePlaceOrder = async () => {
+    if (hasPhysicalProduct && !quoteReady) {
+      toast.error("Please wait for shipping calculation");
+      return;
+    }
     if (hasPhysicalProduct && !selectedAddress) {
       toast.error("Please select a delivery address");
       return;
@@ -715,8 +764,14 @@ export default function CheckoutPage2() {
                   ...(hasPhysicalProduct
                     ? [
                         {
-                          label: `Shipping${shipping === 0 ? " (Free)" : ""}`,
-                          value: shipping === 0 ? "Free" : convert(shipping),
+                          label: selectedAddress?.countryCode?.toUpperCase() === "IN"
+                            ? "Shipping (India)"
+                            : "Shipping",
+                          value: !selectedAddress
+                            ? "Select delivery address"
+                            : quoteReady
+                              ? convert(shipping)
+                              : "Calculating...",
                           green: shipping === 0,
                         },
                       ]
@@ -745,7 +800,7 @@ export default function CheckoutPage2() {
                 <div className="border-t border-dashed border-gray-200 pt-3 flex justify-between">
                   <span className="font-bold text-lg text-gray-900">Total</span>
                   <span className="text-xl font-bold text-primary">
-                    {convert(total)}
+                    {hasPhysicalProduct && !quoteReady ? "—" : convert(total)}
                   </span>
                 </div>
               </div>
@@ -817,6 +872,7 @@ export default function CheckoutPage2() {
               onClick={handlePlaceOrder}
               disabled={
                 processingPayment ||
+                (hasPhysicalProduct && !quoteReady) ||
                 (hasPhysicalProduct && !selectedAddress) ||
                 (cart?.items || []).length === 0
               }
@@ -832,11 +888,13 @@ export default function CheckoutPage2() {
               ) : paymentMethod === "cod" ? (
                 <>
                   <Banknote className="w-5 h-5" /> Place Order ·{" "}
-                  {convert(total)}
+                  {hasPhysicalProduct && !quoteReady ? "—" : convert(total)}
                 </>
               ) : (
                 <>
-                  <CreditCard className="w-5 h-5" /> Pay {convert(total)}
+                  <CreditCard className="w-5 h-5" /> {hasPhysicalProduct && !quoteReady
+                    ? "Proceed to Payment"
+                    : "Pay " + convert(total)}
                 </>
               )}
             </motion.button>

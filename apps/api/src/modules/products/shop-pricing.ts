@@ -124,7 +124,37 @@ export function computeShipping(
   return { shippingPaise: policy.flatPaise, freeShipping: false };
 }
 
+/**
+ * Per-product shipping rate for addresses in India (Product.indiaShipping, set in the admin product form).
+ * STANDARD = the shop's normal shipping rule. When every shipped item in an India order is FREE, shipping
+ * is free; when every shipped item is FREE or REDUCED, the flat charge is INDIA_REDUCED_SHIPPING_PAISE.
+ */
+export type IndiaShipping = 'STANDARD' | 'FREE' | 'REDUCED';
+
+/** Flat India charge for orders whose shipped items all have reduced (or free) India shipping: Rs 150. */
+export const INDIA_REDUCED_SHIPPING_PAISE = 15000;
+
+/** The shipping rule for one order, given the country it ships to and its shipped lines' India rates. */
+export function resolveOrderShipping(
+  hasPhysical: boolean,
+  physicalItemsTotalPaise: number,
+  policy: ShippingPolicy,
+  physicalLineRates: ReadonlyArray<IndiaShipping | undefined>,
+  countryCode: string | undefined
+): { shippingPaise: number; freeShipping: boolean } {
+  const inIndia = countryCode?.trim().toUpperCase() === 'IN';
+  if (inIndia && hasPhysical && physicalLineRates.length > 0) {
+    if (physicalLineRates.every((r) => r === 'FREE')) return { shippingPaise: 0, freeShipping: true };
+    if (physicalLineRates.every((r) => r === 'FREE' || r === 'REDUCED')) {
+      return computeShipping(hasPhysical, physicalItemsTotalPaise, { ...policy, flatPaise: INDIA_REDUCED_SHIPPING_PAISE });
+    }
+  }
+  return computeShipping(hasPhysical, physicalItemsTotalPaise, policy);
+}
+
 export interface PriceLineInput {
+  /** The product's India shipping rate (Product.indiaShipping); absent = STANDARD. */
+  indiaShipping?: IndiaShipping;
   /** Caller's identifier for the line (e.g. `${productId}:${variantId}`). */
   key: string;
   unitPricePaise: number;
@@ -200,7 +230,7 @@ export function allocateProportionally(total: number, weights: number[]): number
  */
 export function priceCart(
   inputs: PriceLineInput[],
-  options: { discountPaise?: number; shipping: ShippingPolicy }
+  options: { discountPaise?: number; shipping: ShippingPolicy; countryCode?: string }
 ): PricedCart {
   const clean = inputs.map((l) => ({
     ...l,
@@ -212,7 +242,13 @@ export function priceCart(
 
   const physicalTotal = clean.filter((l) => l.physical).reduce((sum, l) => sum + l.unitPricePaise * l.quantity, 0);
   const hasPhysical = clean.some((l) => l.physical);
-  const { shippingPaise, freeShipping } = computeShipping(hasPhysical, physicalTotal, options.shipping);
+  const { shippingPaise, freeShipping } = resolveOrderShipping(
+    hasPhysical,
+    physicalTotal,
+    options.shipping,
+    clean.filter((l) => l.physical).map((l) => l.indiaShipping),
+    options.countryCode
+  );
 
   if (clean.length === 0) {
     return {

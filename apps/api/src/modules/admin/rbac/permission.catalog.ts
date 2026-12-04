@@ -69,7 +69,7 @@ const MODULES = [
     module: 'orders',
     moduleLabel: 'Orders',
     group: 'Sales',
-    actions: { read: 'View Orders', update: 'Edit Orders', export: 'Export Orders', fulfill: 'Fulfil Orders' },
+    actions: { read: 'View Orders', create: 'Order Products for Customers', update: 'Edit Orders', export: 'Export Orders', fulfill: 'Fulfil Orders' },
   },
   {
     module: 'report_orders',
