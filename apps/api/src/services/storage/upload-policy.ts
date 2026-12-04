@@ -45,6 +45,7 @@ export const UPLOAD_POLICIES = {
   product: publicImage,
   category: publicImage,
   course: publicImage,
+  webinar: publicImage,
   consultation: publicImage,
   testimonial: publicImage,
   seo: publicImage,

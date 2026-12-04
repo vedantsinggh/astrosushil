@@ -24,6 +24,8 @@ export class FulfillmentService {
         return fulfillmentType === FulfillmentType.PHYSICAL
           ? ObligationType.PHYSICAL_PRODUCT
           : ObligationType.DIGITAL_PRODUCT;
+      case OrderItemType.WEBINAR:
+        return ObligationType.WEBINAR;
       default:
         throw new ValidationError(`Unknown itemType: ${itemType}`);
     }
@@ -72,12 +74,18 @@ export class FulfillmentService {
         return [];
       }
 
-      // 3. Validation: Reject multi-seat course purchase
+      // 3. Validation: Reject multi-seat course or webinar purchase
       for (const item of items) {
         if (item.itemType === OrderItemType.COURSE && item.quantity > 1) {
           throw new ValidationError(
             'Multi-seat courses are unsupported. Course quantity must be 1.',
             [{ field: 'quantity', message: 'Quantity cannot exceed 1 for course items', code: 'MULTI_SEAT_COURSES_UNSUPPORTED' }]
+          );
+        }
+        if (item.itemType === OrderItemType.WEBINAR && item.quantity > 1) {
+          throw new ValidationError(
+            'Multi-seat webinars are unsupported. Webinar quantity must be 1.',
+            [{ field: 'quantity', message: 'Quantity cannot exceed 1 for webinar items', code: 'MULTI_SEAT_WEBINARS_UNSUPPORTED' }]
           );
         }
       }

@@ -17,6 +17,10 @@ const SignUpPage = lazy(() => import("../pages/auth/Signup"));
 const LoginPage = lazy(() => import("../pages/auth/Login"));
 const AboutUs = lazy(() => import("../pages/Aboutus/AboutUs"));
 const CoursesPage = lazy(() => import("../pages/Course/CoursesList"));
+const WebinarsList = lazy(() => import("../pages/Webinars/WebinarsList"));
+const WebinarDetail = lazy(() => import("../pages/Webinars/WebinarDetail"));
+const MyWebinars = lazy(() => import("../pages/Webinars/MyWebinars"));
+const WebinarSeriesDetail = lazy(() => import("../pages/Webinars/WebinarSeriesDetail"));
 const CartPage = lazy(() => import("../pages/Cart/CartPage"));
 const Productslist = lazy(() => import("../pages/Products/Productslist"));
 const CategoryListing = lazy(() => import("../pages/Products/CategoryListing"));
@@ -84,6 +88,9 @@ export default function AppRouter() {
             <Route path="/courses/" element={<CoursesPage />} />
             <Route path="/course" element={<Navigate to="/courses/" replace />} />
             <Route path="/courses/:slug" element={<Coursedetails />} />
+            <Route path="/webinars" element={<WebinarsList />} />
+            <Route path="/webinars/:slugOrId" element={<WebinarDetail />} />
+            <Route path="/webinar-series/:slugOrId" element={<WebinarSeriesDetail />} />
             <Route path="/services/" element={<ServicesGrid />} />
             <Route path="/free-online-kundli" element={<KundliPage />} />
             <Route path="/kundli/report/" element={<KundliReport />} />
@@ -153,6 +160,7 @@ export default function AppRouter() {
 
           <Route element={<ProtectedRoute />}>
             <Route element={<MainLayout />}>
+              <Route path="/my-webinars" element={<MyWebinars />} />
               <Route path="/cart" element={<CartPage />} />
               <Route path="/checkout" element={<CheckoutPage2 />} />
               <Route
