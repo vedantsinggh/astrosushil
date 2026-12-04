@@ -124,7 +124,31 @@ export function computeShipping(
   return { shippingPaise: policy.flatPaise, freeShipping: false };
 }
 
+const INDIA_FREE_SHIPPING_PRODUCTS = new Set([
+  '871a4caa-5d35-4ff6-95ef-674d837ed01f',
+  'f35fe224-2258-472f-b8a7-6eb36a82dfb0',
+  'bb86188b-ee77-426b-bbec-86018f452b9c',
+  'f173e05f-63b0-4ae0-9320-da45efdbd4ba',
+]);
+
+const INDIA_REDUCED_SHIPPING_PRODUCTS = new Set([
+  '41fa7b03-6fd2-4417-a98b-fbf4a4c78300',
+  'f7ceddda-4a5d-4a48-a9e0-48fe1460026a',
+  'd9e0d1e7-4c6f-4cf6-bddd-c07b58234f4d',
+  '96f4a5c0-e767-4bd5-a633-dd3eb2c12d82',
+  '4528d802-ca59-4165-8c10-ad8dc3a43354',
+  '4965d5b4-ab6f-435f-9080-8a00f01174eb',
+  '522f57f1-5c2e-43f7-8ae5-4f385c43dab3',
+  'd5158a8c-864f-4a78-96a0-2f15bdcea732',
+  'a3e5e486-9bd8-4fec-acd5-7c0e5f64a7a9',
+  '0b82f1e3-e6b4-4664-a40c-e5a1771ab9ef',
+  '2c08b18b-a77b-4fa7-89a6-39ba3f436e6e',
+  '238f4da7-289b-455f-986c-802ef17efe7c',
+  'e936fda2-cc45-474c-a659-f63da5885db1',
+]);
+
 export interface PriceLineInput {
+  productId?: string;
   /** Caller's identifier for the line (e.g. `${productId}:${variantId}`). */
   key: string;
   unitPricePaise: number;
@@ -200,7 +224,7 @@ export function allocateProportionally(total: number, weights: number[]): number
  */
 export function priceCart(
   inputs: PriceLineInput[],
-  options: { discountPaise?: number; shipping: ShippingPolicy }
+  options: { discountPaise?: number; shipping: ShippingPolicy; countryCode?: string }
 ): PricedCart {
   const clean = inputs.map((l) => ({
     ...l,
@@ -212,7 +236,29 @@ export function priceCart(
 
   const physicalTotal = clean.filter((l) => l.physical).reduce((sum, l) => sum + l.unitPricePaise * l.quantity, 0);
   const hasPhysical = clean.some((l) => l.physical);
-  const { shippingPaise, freeShipping } = computeShipping(hasPhysical, physicalTotal, options.shipping);
+  const indiaFreeShipping =
+    options.countryCode?.trim().toUpperCase() === 'IN' &&
+    hasPhysical &&
+    clean.filter((l) => l.physical).every(
+      (l) => INDIA_FREE_SHIPPING_PRODUCTS.has(l.productId ?? '')
+    );
+
+  const indiaReducedShipping =
+    options.countryCode?.trim().toUpperCase() === 'IN' &&
+    hasPhysical &&
+    clean.filter((l) => l.physical).every(
+      (l) => INDIA_FREE_SHIPPING_PRODUCTS.has(l.productId ?? '') ||
+             INDIA_REDUCED_SHIPPING_PRODUCTS.has(l.productId ?? '')
+    );
+
+  const { shippingPaise, freeShipping } = indiaFreeShipping
+    ? { shippingPaise: 0, freeShipping: true }
+    : indiaReducedShipping
+      ? computeShipping(hasPhysical, physicalTotal, {
+          ...options.shipping,
+          flatPaise: 15000,
+        })
+      : computeShipping(hasPhysical, physicalTotal, options.shipping);
 
   if (clean.length === 0) {
     return {

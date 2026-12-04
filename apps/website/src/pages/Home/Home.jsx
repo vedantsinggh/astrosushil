@@ -22,7 +22,7 @@ const FaqSection = lazy(() => import("../Faqs/Faqsection.jsx"));
 const MediaPress = lazy(() => import("./Mediapress.jsx"));
 
 const WHATSAPP_URL =
-  "https://api.whatsapp.com/send/?phone=919621127233&text=Namaste+Astro+Sushil+Ji&type=phone_number&app_absent=0";
+  "https://api.whatsapp.com/send/?phone=916393551359&text=Namaste+Astro+Sushil+Ji&type=phone_number&app_absent=0";
 
 function Home() {
   return (

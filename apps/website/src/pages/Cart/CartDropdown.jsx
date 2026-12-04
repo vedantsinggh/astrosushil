@@ -116,9 +116,9 @@ export const CartDropdown = ({ onClose }) => {
             <div className="flex justify-between text-xs font-body">
               <span className="text-black/40">Shipping</span>
               <span
-                className={`font-semibold ${shipping === 0 ? "text-green-600" : "text-primary"}`}
+                className={`font-semibold ${!hasPhysicalProduct && shipping === 0 ? "text-green-600" : "text-primary"}`}
               >
-                {shipping === 0 ? "Free" : formatPrice(shipping)}
+                {hasPhysicalProduct ? "Calculated at checkout" : shipping === 0 ? "Free" : formatPrice(shipping)}
               </span>
             </div>
              {tax > 0 && (
@@ -132,7 +132,7 @@ export const CartDropdown = ({ onClose }) => {
                 Total
               </span>
               <span className="font-heading font-bold text-primary text-base">
-                {formatPrice(total)}
+                {hasPhysicalProduct ? "—" : formatPrice(total)}
               </span>
             </div>
           </div>

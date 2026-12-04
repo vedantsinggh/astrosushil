@@ -487,6 +487,31 @@ export function ProductForm({ product, onSaved }: { product?: ShopProduct; onSav
               <input type="text" inputMode="decimal" className="input-control" placeholder="Maximum retail price" value={form.mrp} onChange={(e) => set('mrp', e.target.value)} />
             </Field>
           )}
+          {!form.hasVariants && (
+            <Field label="Selling Price (₹)" hint="Enter the selling price to calculate the fixed discount automatically.">
+              <input
+                type="text"
+                inputMode="decimal"
+                className="input-control"
+                key={`${form.mrp}:${form.discountType}:${form.discountValue}`}
+                defaultValue={sellingPriceText(form.mrp, form.discountType, form.discountValue)}
+                onBlur={(e) => {
+                  const mrp = rupeeTextToPaise(form.mrp);
+                  const price = rupeeTextToPaise(e.target.value);
+                  if (mrp === null || price === null || price < 0 || price > mrp) {
+                    e.target.value = sellingPriceText(form.mrp, form.discountType, form.discountValue);
+                    window.alert('Enter a valid selling price between zero and MRP.');
+                    return;
+                  }
+                  setForm((current) => ({
+                    ...current,
+                    discountType: 'fixed',
+                    discountValue: ((mrp - price) / 100).toFixed(2),
+                  }));
+                }}
+              />
+            </Field>
+          )}
           <Field label="Discount Type">
             <select className="input-control" value={form.discountType} onChange={(e) => set('discountType', e.target.value as ShopDiscountType)}>
               <option value="percentage">Percentage (%)</option>

@@ -161,7 +161,7 @@ export class NotificationService {
     // reports what happened: QUEUED (outbox accepted it), SENT, SKIPPED or FAILED.
     const isEmailAllowed =
       (preferences.emailEnabled || TRANSACTIONAL_EMAIL_TYPES.has(type)) && (type !== 'PROMOTIONAL' || preferences.promotions);
-    if (bridge.handled) {
+    if (bridge.handled || options.websiteChannels === false) {
       // The website's own e-mail template for this event replaces the generic one.
       result.channels.email = { status: bridge.emailQueued ? 'QUEUED' : 'SKIPPED' };
     } else if (channels.includes('EMAIL') && isEmailAllowed && user.email) {

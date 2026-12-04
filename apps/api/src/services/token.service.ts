@@ -75,7 +75,7 @@ export class TokenService {
   public static async rotateRefreshToken(
     rawRefreshToken: string,
     refreshDurationStr: string = '7d'
-  ): Promise<{ userId: string; newRawRefreshToken: string }> {
+  ): Promise<{ userId: string; newRawRefreshToken: string; expiresAt: Date }> {
     const tokenHash = this.hashToken(rawRefreshToken);
 
     return prisma.$transaction(async (tx) => {
@@ -113,7 +113,19 @@ export class TokenService {
       // Create new token inside the same transaction
       const newRawRefreshToken = this.generateRawRefreshToken();
       const newTokenHash = this.hashToken(newRawRefreshToken);
-      const expiresAt = new Date(Date.now() + this.parseDurationToMs(refreshDurationStr));
+      const owner = await tx.user.findUnique({
+        where: { id: tokenRecord.userId },
+        select: { role: true },
+      });
+
+      const isStaff = owner && ['SUPER_ADMIN', 'ADMIN', 'SUPPORT'].includes(owner.role);
+
+      const expiresAt = isStaff
+        ? new Date(Math.min(
+            tokenRecord.expiresAt.getTime(),
+            Date.now() + 24 * 60 * 60 * 1000
+          ))
+        : new Date(Date.now() + this.parseDurationToMs(refreshDurationStr));
 
       await tx.refreshToken.create({
         data: {
@@ -126,6 +138,7 @@ export class TokenService {
       return {
         userId: tokenRecord.userId,
         newRawRefreshToken,
+        expiresAt,
       };
     });
   }

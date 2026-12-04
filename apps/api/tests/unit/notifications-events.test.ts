@@ -490,6 +490,21 @@ describe('NotificationService e-mail branch (was: log only, reported SENT)', () 
     expect(db.outbound).toHaveLength(0);
   });
 
+  it('skips duplicate generic email when website channels are handled separately', async () => {
+    for (const type of ['BOOKING_CONFIRMED', 'PAYMENT_SUCCESS'] as const) {
+      const result = await service.sendNotification({
+        userId: 'u1',
+        type,
+        entityId: 'duplicate-check',
+        websiteChannels: false,
+      });
+
+      expect(result.channels.inApp).toEqual({ status: 'SENT' });
+      expect(result.channels.email).toEqual({ status: 'SKIPPED' });
+      expect(db.outbound).toHaveLength(0);
+    }
+  });
+
   it('a bridged type gets the website e-mail instead of the generic one', async () => {
     const result = await service.sendNotification({ userId: 'u1', type: 'REPORT_READY', entityId: 'r9', idempotencyKey: 'report_ready:r9', templateData: { reportName: 'KUNDLI' } });
     expect(result.channels.inApp).toEqual({ status: 'SENT' });
