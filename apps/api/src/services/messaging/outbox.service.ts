@@ -26,7 +26,7 @@ import type { MessageChannel, MessagingProviders, SendResult } from './types';
 
 export type OutboxPayload =
   | { kind: 'sms'; text: string }
-  | { kind: 'whatsapp'; template: WhatsAppTemplateKey; variables: Record<string, string> }
+  | { kind: 'whatsapp'; template: WhatsAppTemplateKey; variables: Record<string, string>; mode?: string }
   | { kind: 'email'; subject: string; html: string; text?: string };
 
 export type MessageAudience = 'CUSTOMER' | 'ADMIN';
@@ -313,7 +313,7 @@ export class OutboxService {
       case 'sms':
         return providers.sms.send({ to: row.recipient, text: p.text });
       case 'whatsapp':
-        return providers.whatsapp.send({ to: row.recipient, template: p.template, variables: p.variables });
+        return providers.whatsapp.send({ to: row.recipient, template: p.template, variables: p.variables, ...(p.mode ? { mode: p.mode } : {}) });
       case 'email':
         return providers.email.send({ to: row.recipient, subject: p.subject, html: p.html, text: p.text });
       default:

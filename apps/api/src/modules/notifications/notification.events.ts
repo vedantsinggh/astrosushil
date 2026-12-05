@@ -219,7 +219,7 @@ class EventBuilder {
     this.messages.push({
       ...this.base('WHATSAPP', audience),
       recipient: to,
-      payload: { kind: 'whatsapp', template: p.template, variables: p.variables },
+      payload: { kind: 'whatsapp', template: p.template, variables: p.variables, ...(p.mode ? { mode: p.mode } : {}) },
     });
   }
 

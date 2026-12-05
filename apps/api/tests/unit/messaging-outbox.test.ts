@@ -308,7 +308,7 @@ describe('OtpDeliveryService', () => {
     const result = await new OtpDeliveryService(() => f.providers).sendPhoneOtp({ phone: '98765 43210', otp: '482913', purpose: 'login', name: 'Asha' });
     expect(result.delivered).toBe(true);
     expect(f.sms.sent).toEqual([{ to: '+919876543210', text: 'Hello Asha, Your login OTP is 482913. ASTRO SUSHIL PRIVATE LIMITED' }]);
-    expect(f.whatsapp.sent).toEqual([{ to: '+919876543210', template: 'OTP', variables: { 'templateVariable-otp-2': '482913' } }]);
+    expect(f.whatsapp.sent).toEqual([{ to: '+919876543210', purpose: 'login', template: 'OTP', variables: { 'templateVariable-otp-2': '482913' } }]);
     expect(f.email.sent).toHaveLength(0);
   });
 

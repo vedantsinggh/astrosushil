@@ -14,6 +14,8 @@ import {
 import { SmsLaneProvider } from './providers/smslane.provider';
 import { SmtpEmailProvider } from './providers/smtp.provider';
 import { WhatChimpProvider } from './providers/whatchimp.provider';
+import { InteraktProvider } from './providers/interakt.provider';
+import { interaktConfig } from './interakt.config';
 import { DISABLED_ALLOWLIST, withRecipientAllowlist } from './recipient-allowlist';
 import type { EmailProvider, MessagingProviders, SmsProvider, WhatsAppProvider } from './types';
 
@@ -76,6 +78,10 @@ function buildWhatsApp(env: MessagingEnv): WhatsAppProvider {
       return new FakeWhatsAppProvider();
     case 'none':
       return fallback();
+    case 'interakt':
+      return interaktConfig().apiKey
+        ? new InteraktProvider()
+        : fallback();
     case 'whatchimp':
     case 'auto':
       return configured ? new WhatChimpProvider() : fallback();
