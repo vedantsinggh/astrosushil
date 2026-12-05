@@ -16,6 +16,8 @@ const ENV_KEYS = [
   'INTERAKT_CONSULTATION_RESCHEDULE_VOICE_TEMPLATE',
   'INTERAKT_CONSULTATION_RESCHEDULE_VIDEO_TEMPLATE',
   'INTERAKT_REPORT_GENERATION_TEMPLATE',
+  'INTERAKT_REPORT_GENERATION_CONFIRMATION_TEMPLATE',
+  'INTERAKT_CHAT_CONSULTATION_CONFIRMATION_TEMPLATE',
 ];
 
 let saved: Record<string, string | undefined>;
@@ -32,6 +34,8 @@ const templateValues: Record<string, string> = {
   INTERAKT_CONSULTATION_RESCHEDULE_VOICE_TEMPLATE: '7_resechdule_booking_viocecall',
   INTERAKT_CONSULTATION_RESCHEDULE_VIDEO_TEMPLATE: '8_resechdule_booking_videocall',
   INTERAKT_REPORT_GENERATION_TEMPLATE: '9_reports_generation',
+  INTERAKT_REPORT_GENERATION_CONFIRMATION_TEMPLATE: 'reports_generation_confirmation',
+  INTERAKT_CHAT_CONSULTATION_CONFIRMATION_TEMPLATE: 'chat_consultation_confirmation',
 };
 
 let post: ReturnType<typeof vi.fn>;
@@ -158,10 +162,26 @@ describe('InteraktProvider', () => {
       variables: {},
     };
 
-    expect(await provider.send(ready))
-      .toMatchObject({ ok: false, code: 'TEMPLATE_NOT_CONFIGURED' });
+    expect(await provider.send(ready)).toMatchObject({ ok: true });
+    expect((post.mock.calls[1][2] as any).template.name)
+      .toBe('reports_generation_confirmation');
 
-    expect(post).toHaveBeenCalledTimes(1);
+    expect(post).toHaveBeenCalledTimes(2);
+  });
+
+  it('routes message consultation booking to its approved template', async () => {
+    const provider = createProvider();
+
+    await provider.send({
+      to: '+919876543210',
+      template: 'BOOKING_CONFIRMED',
+      variables: {
+        'templateVariable-ServiceMode-4': 'Message',
+      },
+    });
+
+    expect((post.mock.calls[0][2] as any).template.name)
+      .toBe('chat_consultation_confirmation');
   });
 
   it('does not send when API key is missing', async () => {
