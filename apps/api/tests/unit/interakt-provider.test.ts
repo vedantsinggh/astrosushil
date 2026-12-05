@@ -111,37 +111,64 @@ describe('InteraktProvider', () => {
     expect(payload.template.name).toBe('singup_otp');
   });
 
-  it('selects video booking confirmation template', async () => {
-    const provider = createProvider();
+  const bookingCases = [
+    ['BOOKING_CONFIRMED', 'Video', '2_booking_confirmation_videocall', [1,2,3,4,5,6,9]],
+    ['BOOKING_CONFIRMED', 'Audio', '1_booking_confirmation_voicecall', [1,2,3,4,5,6,9]],
+    ['BOOKING_UPDATED', 'Audio', '3_booking_update_voicecall_xu', [1,2,3,4,5,6,9]],
+    ['BOOKING_UPDATED', 'Video', '4_booking_update_videocall_73', [1,2,3,4,5,6,9]],
+    ['CONSULTATION_RESCHEDULE', 'Audio', '7_resechdule_booking_viocecall', [1,2,3,4,5,6]],
+    ['CONSULTATION_RESCHEDULE', 'Video', '8_resechdule_booking_videocall', [1,2,3,4,5,6]],
+    ['BOOKING_CONFIRMED', 'Message', 'chat_consultation_confirmation', [1,2,3,4,6,9]],
+  ] as const;
 
-    await provider.send({
-      to: '+919876543210',
-      template: 'BOOKING_CONFIRMED',
-      variables: {
-        'templateVariable-Username-1': 'Customer',
-        'templateVariable-ServiceMode-4': 'Video',
-      },
-    });
+  it.each(bookingCases)(
+    'maps %s %s to %s with exact variables',
+    async (template, mode, name, positions) => {
+      const provider = createProvider();
 
-    expect((post.mock.calls[0][2] as any).template.name)
-      .toBe('2_booking_confirmation_videocall');
-  });
+      const values = [
+        'Customer',
+        'Consultation',
+        '05 Dec 2026',
+        mode,
+        '18:00-18:30',
+        '1500',
+        'Includes',
+        'Call instructions',
+        'https://astrosushil.com/dashboard?tab=consultations',
+      ];
 
-  it('selects voice booking confirmation template', async () => {
-    const provider = createProvider();
+      const variables = Object.fromEntries(
+        values.map((value, index) => [
+          `templateVariable-Test-${index + 1}`, value
+        ])
+      );
 
-    await provider.send({
-      to: '+919876543210',
-      template: 'BOOKING_CONFIRMED',
-      variables: {
-        'templateVariable-Username-1': 'Customer',
-        'templateVariable-ServiceMode-4': 'Audio',
-      },
-    });
+      variables['templateVariable-ServiceMode-4'] = mode;
+      delete variables['templateVariable-Test-4'];
 
-    expect((post.mock.calls[0][2] as any).template.name)
-      .toBe('1_booking_confirmation_voicecall');
-  });
+      if (template === 'CONSULTATION_RESCHEDULE') {
+        delete variables['templateVariable-Test-9'];
+      }
+
+      const result = await provider.send({
+        to: '+919876543210',
+        template,
+        variables,
+      });
+
+      expect(result.ok).toBe(true);
+      expect(post).toHaveBeenCalledTimes(1);
+
+      const payload = post.mock.calls[0][2] as any;
+
+      expect(payload.template).toEqual({
+        name,
+        languageCode: 'en',
+        bodyValues: positions.map(position => values[position - 1]),
+      });
+    }
+  );
 
   it('maps report purchase and report ready templates', async () => {
     const provider = createProvider();
@@ -159,7 +186,11 @@ describe('InteraktProvider', () => {
     const ready: WhatsAppMessage = {
       to: '+919876543210',
       template: 'REPORT_READY',
-      variables: {},
+      variables: {
+        'templateVariable-ReportName-1': 'Kundali Report',
+        'templateVariable-Reportlink-2': 'https://example.com/report.pdf',
+        'templateVariable-Invoicelink-3': 'https://astrosushil.com/dashboard?tab=reports',
+      },
     };
 
     expect(await provider.send(ready)).toMatchObject({ ok: true });
@@ -167,21 +198,6 @@ describe('InteraktProvider', () => {
       .toBe('reports_generation_confirmation');
 
     expect(post).toHaveBeenCalledTimes(2);
-  });
-
-  it('routes message consultation booking to its approved template', async () => {
-    const provider = createProvider();
-
-    await provider.send({
-      to: '+919876543210',
-      template: 'BOOKING_CONFIRMED',
-      variables: {
-        'templateVariable-ServiceMode-4': 'Message',
-      },
-    });
-
-    expect((post.mock.calls[0][2] as any).template.name)
-      .toBe('chat_consultation_confirmation');
   });
 
   it('does not send when API key is missing', async () => {

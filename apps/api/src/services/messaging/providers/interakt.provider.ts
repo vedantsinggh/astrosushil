@@ -134,7 +134,39 @@ export class InteraktProvider implements WhatsAppProvider {
       return failure('INVALID_RECIPIENT');
     }
 
-    const bodyValues = orderedValues(message.variables);
+    const values = orderedValues(message.variables);
+    let bodyValues = values;
+
+    switch (selected) {
+      case 'BOOKING_CONFIRMED_VOICE':
+      case 'BOOKING_CONFIRMED_VIDEO':
+      case 'BOOKING_UPDATED_VOICE':
+      case 'BOOKING_UPDATED_VIDEO':
+        bodyValues = [
+          ...values.slice(0, 6),
+          values[8],
+        ];
+        break;
+
+      case 'CONSULTATION_RESCHEDULE_VOICE':
+      case 'CONSULTATION_RESCHEDULE_VIDEO':
+        bodyValues = values.slice(0, 6);
+        break;
+
+      case 'CHAT_CONSULTATION_CONFIRMATION':
+        bodyValues = [
+          ...values.slice(0, 4),
+          values[5],
+          values[8],
+        ];
+        break;
+    }
+
+    if (bodyValues.some(value =>
+      typeof value !== 'string' || !value.trim()
+    )) {
+      return failure('INVALID_TEMPLATE_VALUES');
+    }
 
     const template: Record<string, unknown> = {
       name: templateName,
