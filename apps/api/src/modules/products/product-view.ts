@@ -202,6 +202,7 @@ export function toPublicProduct(product: ProductRow) {
     metaDescription: product.metaDescription,
     keywords: product.keywords,
     weightGrams: product.weightGrams,
+    indiaShipping: product.indiaShipping,
     dimensions: product.dimensions,
     metadata: publicMetadata(product.metadata),
     createdAt: product.createdAt,

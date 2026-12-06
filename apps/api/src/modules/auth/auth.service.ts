@@ -483,8 +483,8 @@ export class AuthService {
     return { message: 'Password has been reset successfully. Please sign in with your new password.' };
   }
 
-  public async refresh(rawRefreshToken: string, signJwt: (payload: object, options?: { expiresIn: string }) => string) {
-    const { userId, newRawRefreshToken, expiresAt } = await TokenService.rotateRefreshToken(
+  public async refresh(rawRefreshToken: string, signJwt: (payload: object) => string) {
+    const { userId, newRawRefreshToken } = await TokenService.rotateRefreshToken(
       rawRefreshToken,
       config.JWT_REFRESH_EXPIRES_IN
     );
@@ -502,16 +502,7 @@ export class AuthService {
     // the token that the rotation above has just issued.
     await this.refuseBlockedAccount(user.id, 'refresh');
 
-    const isStaff = ['SUPER_ADMIN', 'ADMIN', 'SUPPORT'].includes(user.role);
-    const remainingSeconds = Math.floor((expiresAt.getTime() - Date.now()) / 1000);
-    if (isStaff && remainingSeconds <= 0) {
-      throw new AuthenticationError('Session expired');
-    }
-    const accessSeconds = Math.floor(TokenService.parseDurationToMs(config.JWT_ACCESS_EXPIRES_IN) / 1000);
-    const accessToken = signJwt(
-      { sub: user.id, role: user.role },
-      isStaff ? { expiresIn: `${Math.min(remainingSeconds, accessSeconds)}s` } : undefined
-    );
+    const accessToken = signJwt({ sub: user.id, role: user.role });
 
     return {
       accessToken,

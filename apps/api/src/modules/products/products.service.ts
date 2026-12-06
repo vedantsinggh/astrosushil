@@ -300,7 +300,7 @@ export class ProductsService {
     const priced = priceCart(
       resolvedLines.map((line, index) => ({
         key: String(index),
-        productId: line.resolved.product.id,
+        indiaShipping: line.resolved.product.indiaShipping,
         unitPricePaise: line.resolved.unitPricePaise,
         quantity: line.quantity,
         gst: line.resolved.gst,

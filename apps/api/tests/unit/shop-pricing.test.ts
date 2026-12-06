@@ -6,7 +6,9 @@ import {
   DEFAULT_SHIPPING_POLICY,
   FORMER_APP_SHIPPING_POLICY,
   deriveSellingPrice,
+  INDIA_REDUCED_SHIPPING_PAISE,
   priceCart,
+  resolveOrderShipping,
   resolveShippingPolicy,
   WEBSITE_SHIPPING_POLICY,
 } from '../../src/modules/products/shop-pricing';
@@ -156,6 +158,53 @@ describe('shop price engine', () => {
 
     it('returns zeros for an empty cart', () => {
       expect(priceCart([], { shipping: DEFAULT_SHIPPING_POLICY }).totalPaise).toBe(0);
+    });
+  });
+
+  describe('India shipping per product', () => {
+    const W = WEBSITE_SHIPPING_POLICY; // flat Rs 500, never free
+
+    it('is free in India when every shipped item has free India shipping', () => {
+      expect(resolveOrderShipping(true, 100000, W, ['FREE', 'FREE'], 'IN')).toEqual({ shippingPaise: 0, freeShipping: true });
+      expect(resolveOrderShipping(true, 100000, W, ['FREE'], ' in ')).toEqual({ shippingPaise: 0, freeShipping: true });
+    });
+
+    it('charges the reduced flat rate when shipped items are all free or reduced', () => {
+      expect(INDIA_REDUCED_SHIPPING_PAISE).toBe(15000);
+      expect(resolveOrderShipping(true, 100000, W, ['FREE', 'REDUCED'], 'IN')).toEqual({ shippingPaise: 15000, freeShipping: false });
+      expect(resolveOrderShipping(true, 100000, W, ['REDUCED'], 'IN')).toEqual({ shippingPaise: 15000, freeShipping: false });
+    });
+
+    it('keeps the reduced rate subject to the free-from threshold', () => {
+      const policy = { flatPaise: 50000, freeFromPaise: 200000 };
+      expect(resolveOrderShipping(true, 250000, policy, ['REDUCED'], 'IN')).toEqual({ shippingPaise: 0, freeShipping: true });
+    });
+
+    it('uses the normal rule when any shipped item is standard or unset', () => {
+      expect(resolveOrderShipping(true, 100000, W, ['FREE', 'STANDARD'], 'IN')).toEqual({ shippingPaise: 50000, freeShipping: false });
+      expect(resolveOrderShipping(true, 100000, W, ['FREE', undefined], 'IN')).toEqual({ shippingPaise: 50000, freeShipping: false });
+    });
+
+    it('uses the normal rule outside India or with no address', () => {
+      expect(resolveOrderShipping(true, 100000, W, ['FREE'], 'US')).toEqual({ shippingPaise: 50000, freeShipping: false });
+      expect(resolveOrderShipping(true, 100000, W, ['FREE'], undefined)).toEqual({ shippingPaise: 50000, freeShipping: false });
+    });
+
+    it('charges nothing when nothing ships', () => {
+      expect(resolveOrderShipping(false, 0, W, [], 'IN')).toEqual({ shippingPaise: 0, freeShipping: false });
+    });
+
+    it('priceCart applies only the shipped lines\' India rates', () => {
+      const cart = priceCart(
+        [
+          { key: 'a', unitPricePaise: 100000, quantity: 1, gst: GST18_INCLUSIVE, physical: true, indiaShipping: 'FREE' },
+          { key: 'b', unitPricePaise: 50000, quantity: 1, gst: GST18_INCLUSIVE, physical: false, indiaShipping: 'STANDARD' },
+        ],
+        { shipping: W, countryCode: 'IN' }
+      );
+      expect(cart.shippingPaise).toBe(0);
+      expect(cart.freeShipping).toBe(true);
+      expect(cart.totalPaise).toBe(150000);
     });
   });
 });
