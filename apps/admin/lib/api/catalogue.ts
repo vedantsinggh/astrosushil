@@ -610,3 +610,25 @@ export function updateReportCatalogEntry(catalogId: string, body: ReportCatalogU
 export function resetReportCatalogEntry(catalogId: string): Promise<ReportCatalogEntry> {
   return unwrap<ReportCatalogEntry>(`/api/v1/admin/report-catalogue/${encodeURIComponent(catalogId)}/reset`, { method: 'POST', body: '{}' });
 }
+
+
+export interface ProductPosition {
+  id: string;
+  title: string;
+  displayOrder: number | null;
+  isPublished: boolean;
+  isAvailable: boolean;
+}
+
+export function fetchProductPositions(categoryId: string) {
+  return unwrap<ProductPosition[]>(
+    `${ADMIN}/shop-products/positions/${encodeURIComponent(categoryId)}`
+  );
+}
+
+export function saveProductPositions(categoryId: string, productIds: string[]) {
+  return unwrap<{ updated: number }>(
+    `${ADMIN}/shop-products/positions`,
+    { method: 'PUT', body: JSON.stringify({ categoryId, productIds }) }
+  );
+}

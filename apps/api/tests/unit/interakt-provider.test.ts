@@ -232,3 +232,67 @@ describe('InteraktProvider', () => {
     expect(result).toMatchObject({ ok: false, code: 'PROVIDER_REJECTED', retryable: false });
   });
 });
+
+
+describe('Product order mapping', () => {
+  const variables = {
+    'templateVariable-Username-1': 'Test Customer',
+    'templateVariable-OrderID-2': 'TEST-001',
+    'templateVariable-ProductorServiceName-3': 'Test Product',
+    'templateVariable-OrderStatus-4': 'Confirmed',
+    'templateVariable-Invoicelink-5': 'https://astrosushil.com/dashboard?tab=orders',
+  };
+
+  it.each(['ORDER', 'DIGITAL_ORDER'] as const)(
+    'maps %s with exactly five variables',
+    async (template) => {
+      vi.stubEnv('INTERAKT_ORDER_UPDATE_TEMPLATE', '11_orderupdate_status');
+      try {
+        const provider = createProvider();
+        const result = await provider.send({
+          to: '+919876543210',
+          template,
+          variables: {
+            ...variables,
+            ...(template === 'DIGITAL_ORDER' ? {
+              'templateVariable-Downloadlink-6': 'https://example.com/download'
+            } : {}),
+          },
+        });
+
+        expect(result.ok).toBe(true);
+        expect(post).toHaveBeenCalledTimes(1);
+        expect((post.mock.calls[0][2] as any).template).toEqual({
+          name: '11_orderupdate_status',
+          languageCode: 'en',
+          bodyValues: Object.values(variables),
+        });
+      } finally {
+        vi.unstubAllEnvs();
+      }
+    }
+  );
+
+  it('rejects missing invoice variable without sending', async () => {
+    vi.stubEnv('INTERAKT_ORDER_UPDATE_TEMPLATE', '11_orderupdate_status');
+    try {
+      const provider = createProvider();
+      const incomplete: Record<string, string> = { ...variables };
+      delete incomplete['templateVariable-Invoicelink-5'];
+
+      const result = await provider.send({
+        to: '+919876543210',
+        template: 'ORDER',
+        variables: incomplete,
+      });
+
+      expect(result).toMatchObject({
+        ok: false,
+        code: 'INVALID_TEMPLATE_VALUES',
+      });
+      expect(post).not.toHaveBeenCalled();
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+});

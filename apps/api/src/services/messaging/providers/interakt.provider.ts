@@ -8,6 +8,7 @@ type TemplateKey =
   keyof ReturnType<typeof interaktConfig>['templates'];
 
 const TEMPLATE_MAP: Record<string, TemplateKey> = {
+  ORDER_UPDATE: 'ORDER_UPDATE',
   SIGNUP_OTP: 'SIGNUP_OTP',
   LOGIN_OTP: 'LOGIN_OTP',
   BOOKING_CONFIRMED_VOICE: 'BOOKING_CONFIRMED_VOICE',
@@ -39,6 +40,11 @@ function orderedValues(variables: Record<string, string>): string[] {
 }
 
 function selectTemplate(message: WhatsAppMessage) {
+  if (message.template === 'ORDER' ||
+      message.template === 'DIGITAL_ORDER') {
+    return 'ORDER_UPDATE';
+  }
+
   if (message.template === 'OTP') {
     if (message.purpose === 'signup') return 'SIGNUP_OTP';
     if (message.purpose === 'login') return 'LOGIN_OTP';
@@ -138,6 +144,16 @@ export class InteraktProvider implements WhatsAppProvider {
     let bodyValues = values;
 
     switch (selected) {
+      case 'ORDER_UPDATE':
+        bodyValues = [
+          message.variables['templateVariable-Username-1'],
+          message.variables['templateVariable-OrderID-2'],
+          message.variables['templateVariable-ProductorServiceName-3'],
+          message.variables['templateVariable-OrderStatus-4'],
+          message.variables['templateVariable-Invoicelink-5'],
+        ];
+        break;
+
       case 'BOOKING_CONFIRMED_VOICE':
       case 'BOOKING_CONFIRMED_VIDEO':
       case 'BOOKING_UPDATED_VOICE':
