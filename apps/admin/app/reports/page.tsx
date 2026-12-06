@@ -188,7 +188,6 @@ export default function ReportsPage() {
       payment: (r) => (r.order ? r.order.paymentStatus || r.order.status : null),
       status: (r) => (r.isStuck ? 'STUCK' : r.status),
       progress: (r) => (r.originalStatus === 'COMPLETED' ? 100 : r.progress),
-      duration: (r) => r.generationDurationMs,
       requested: (r) => toDate(r.createdAt),
     },
   });
@@ -299,7 +298,6 @@ export default function ReportsPage() {
             <select className="input-control" value={sortBy} onChange={(e) => setSortBy(e.target.value as any)}>
               <option value="newest">Newest First</option>
               <option value="oldest">Oldest First</option>
-              <option value="duration">Longest Duration</option>
               <option value="status">Status</option>
             </select>
           </div>
@@ -349,7 +347,6 @@ export default function ReportsPage() {
                 {items.some((i) => i.order !== undefined) && <SortableTh sortKey="payment" sort={table.sort} onSort={table.toggleSort}>Payment</SortableTh>}
                 <SortableTh sortKey="status" sort={table.sort} onSort={table.toggleSort}>Status</SortableTh>
                 <SortableTh sortKey="progress" sort={table.sort} onSort={table.toggleSort}>Stage & Progress</SortableTh>
-                <SortableTh sortKey="duration" sort={table.sort} onSort={table.toggleSort}>Duration</SortableTh>
                 <SortableTh sortKey="requested" sort={table.sort} onSort={table.toggleSort}>Requested At</SortableTh>
                 <th>Actions</th>
               </tr>
@@ -358,7 +355,7 @@ export default function ReportsPage() {
               {isLoading ? (
                 [1, 2, 3, 4, 5].map((i) => (
                   <tr key={i}>
-                    <td colSpan={10}>
+                    <td colSpan={7 + Number(items.some((i) => i.language !== undefined)) + Number(items.some((i) => i.order !== undefined))}>
                       <div className="skeleton" style={{ height: '24px', width: '100%' }} />
                     </td>
                   </tr>
@@ -399,9 +396,6 @@ export default function ReportsPage() {
                       <div style={{ fontSize: '0.75rem', color: 'var(--text-muted)' }}>{r.originalStatus === 'COMPLETED' ? 100 : r.progress}%</div>
                     </td>
                     <td style={{ color: 'var(--text-secondary)', fontSize: '0.8rem' }}>
-                      {r.generationDurationMs ? `${(r.generationDurationMs / 1000).toFixed(1)}s` : '-'}
-                    </td>
-                    <td style={{ color: 'var(--text-secondary)', fontSize: '0.8rem' }}>
                       {new Date(r.createdAt).toLocaleString()}
                     </td>
                     <td>
@@ -426,7 +420,7 @@ export default function ReportsPage() {
                 ))
               ) : (
                 <tr>
-                  <td colSpan={10} style={{ textAlign: 'center', padding: '2.5rem', color: 'var(--text-muted)' }}>
+                  <td colSpan={7 + Number(items.some((i) => i.language !== undefined)) + Number(items.some((i) => i.order !== undefined))} style={{ textAlign: 'center', padding: '2.5rem', color: 'var(--text-muted)' }}>
                     No Career Reports found matching your search criteria.
                   </td>
                 </tr>

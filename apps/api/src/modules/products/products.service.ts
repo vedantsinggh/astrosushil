@@ -195,7 +195,13 @@ export class ProductsService {
         where,
         take: limit,
         skip: offset,
-        orderBy: [{ requiresShipping: 'desc' }, { createdAt: 'desc' }],
+        orderBy: query.displayOrder === true && (query.category || query.type === 'digital')
+          ? [
+              { displayOrder: { sort: 'asc', nulls: 'last' } },
+              { createdAt: 'asc' },
+              { id: 'asc' },
+            ]
+          : [{ requiresShipping: 'desc' }, { createdAt: 'desc' }],
         include: PRODUCT_INCLUDE,
       }),
       prisma.product.count({ where }),

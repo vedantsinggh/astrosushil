@@ -227,6 +227,7 @@ export function toAdminProduct(product: ProductRow) {
     ...base,
     isPublished: product.isPublished,
     managedByAdmin: product.managedByAdmin,
+    displayOrder: product.displayOrder,
     legacyId: product.legacyId,
     thumbnailKey: product.thumbnailKey,
     downloadableFile: productDownloadKey(product) ? { key: productDownloadKey(product) } : null,

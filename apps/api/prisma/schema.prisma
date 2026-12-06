@@ -907,6 +907,9 @@ model Product {
 
   entitlements DigitalProductEntitlement[]
 
+  displayOrder Int?
+
+  @@index([categoryId, displayOrder])
   @@index([category])
   @@index([productType])
   @@index([isAvailable])
