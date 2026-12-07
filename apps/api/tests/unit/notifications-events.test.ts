@@ -278,7 +278,11 @@ describe('orders', () => {
     await events.digitalOrderConfirmed({ ...order, items: [{ name: 'Wallpaper Pack', quantity: 1, unitPriceMinor: 9900 }], totalMinor: 9900 });
     const wa = waOf('CUSTOMER:WHATSAPP');
     expect(wa.template).toBe('DIGITAL_ORDER');
-    expect(wa.variables['templateVariable-Downloadlink-6']).toBe('https://site.example/dashboard?tab=downloads');
+    const link = new URL(wa.variables['templateVariable-Downloadlink-6']);
+    expect(link.origin).toBe(new URL(process.env.PUBLIC_API_URL!).origin);
+    expect(link.pathname).toBe('/api/v1/digital-download/o1');
+    expect(link.searchParams.get('token')).toMatch(/^[a-f0-9]{64}$/);
+    expect(emailOf('CUSTOMER:EMAIL').html).toContain('https://site.example/dashboard?tab=downloads');
     expect(wa.variables['templateVariable-OrderStatus-4']).toBe('delivered');
     expect(emailOf('CUSTOMER:EMAIL').html).toContain('Your Digital Products Are Ready');
     expect(row('CUSTOMER:SMS').dedupeKey).toBe('order-confirmed:o1:delivered:CUSTOMER:SMS');
@@ -362,6 +366,58 @@ describe('bridge from the notifications this backend already raises', () => {
     // The account's own contact details win over the ones typed into the booking.
     expect(row('CUSTOMER:SMS').recipient).toBe('+919876543210');
     expect(row('CUSTOMER:EMAIL').recipient).toBe('ravi@example.com');
+  });
+
+  it('MESSAGE booking queues WhatsApp only, without duplicate messages', async () => {
+    db.prisma.consultationBooking.findUnique.mockResolvedValue({
+      id: 'chat-b1',
+      confirmedAt: new Date('2026-12-06T20:00:00Z'),
+      title: 'Chat Consultation - Single Question',
+      mode: 'MESSAGE',
+      date: null,
+      startTime: null,
+      endTime: null,
+      consultationId: 'consult-chat',
+      customerName: 'Ravi',
+      customerEmail: 'ravi@example.com',
+      customerPhone: '9876543210',
+      order: {
+        amount: 150000,
+        currency: 'INR',
+        items: [{
+          itemType: 'CONSULTATION',
+          catalogId: 'consult-chat',
+          totalAmount: 150000
+        }]
+      }
+    });
+
+    const input = {
+      userId: 'u1',
+      type: 'BOOKING_CONFIRMED' as const,
+      entityId: 'chat-b1'
+    };
+
+    expect(await bridge.raise(input)).toEqual({
+      handled: true,
+      emailQueued: false
+    });
+
+    expect(store.rows).toHaveLength(1);
+    expect(row('CUSTOMER:WHATSAPP').recipient)
+      .toBe('+919876543210');
+
+    const wa = waOf('CUSTOMER:WHATSAPP');
+    expect(wa.template).toBe('BOOKING_CONFIRMED');
+    expect(wa.variables['templateVariable-ServiceMode-4'])
+      .toBe('Message');
+    expect(wa.variables['templateVariable-Date-3'])
+      .toBe('07-12-2026');
+    expect(wa.variables['templateVariable-ordervalue-6'])
+      .toBe('1500');
+
+    await bridge.raise(input);
+    expect(store.rows).toHaveLength(1);
   });
 
   it('BOOKING_RESCHEDULED uses the previous schedule when the caller passes it', async () => {

@@ -244,18 +244,23 @@ describe('Product order mapping', () => {
   };
 
   it.each(['ORDER', 'DIGITAL_ORDER'] as const)(
-    'maps %s with exactly five variables',
+    'maps %s with the correct template and variables',
     async (template) => {
       vi.stubEnv('INTERAKT_ORDER_UPDATE_TEMPLATE', '11_orderupdate_status');
+      vi.stubEnv('INTERAKT_DIGITAL_ORDER_TEMPLATE', '12_digital_order_update');
+
       try {
         const provider = createProvider();
+        const digital = template === 'DIGITAL_ORDER';
+        const downloadLink = 'https://example.com/download';
+
         const result = await provider.send({
           to: '+919876543210',
           template,
           variables: {
             ...variables,
-            ...(template === 'DIGITAL_ORDER' ? {
-              'templateVariable-Downloadlink-6': 'https://example.com/download'
+            ...(digital ? {
+              'templateVariable-Downloadlink-6': downloadLink
             } : {}),
           },
         });
@@ -263,9 +268,11 @@ describe('Product order mapping', () => {
         expect(result.ok).toBe(true);
         expect(post).toHaveBeenCalledTimes(1);
         expect((post.mock.calls[0][2] as any).template).toEqual({
-          name: '11_orderupdate_status',
+          name: digital ? '12_digital_order_update' : '11_orderupdate_status',
           languageCode: 'en',
-          bodyValues: Object.values(variables),
+          bodyValues: digital
+            ? [...Object.values(variables), downloadLink]
+            : Object.values(variables),
         });
       } finally {
         vi.unstubAllEnvs();
