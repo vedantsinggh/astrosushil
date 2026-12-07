@@ -55,6 +55,7 @@ const MODULES = [
   { module: 'banners', moduleLabel: 'Banners', group: 'Catalog', actions: crud('Banners') },
   { module: 'categories', moduleLabel: 'Categories', group: 'Catalog', actions: crud('Categories') },
   { module: 'courses', moduleLabel: 'Courses', group: 'Catalog', actions: crud('Courses') },
+  { module: 'webinars', moduleLabel: 'Webinars', group: 'Catalog', actions: crud('Webinars') },
   {
     module: 'products',
     moduleLabel: 'Products',

@@ -41,6 +41,9 @@ import { businessDashboardRoutes } from '../modules/admin/business-dashboard';
 import { appHomeRoutes } from '../modules/app-home/app-home.routes';
 import { webAstrologyRoutes } from '../modules/web-astrology/web-astrology.routes';
 import { webReportsRoutes } from '../modules/web-astrology/web-reports.routes';
+import { webinarsRoutes, webinarSeriesRoutes } from '../modules/webinars/webinars.routes';
+import { webinarsAdminRoutes } from '../modules/webinars/webinars.admin.routes';
+import { webinarsUserRoutes } from '../modules/webinars/webinars.user.routes';
 import { exchangeRateService } from '../modules/commerce/money/rates';
 
 export async function registerRoutes(app: FastifyInstance) {
@@ -53,6 +56,7 @@ export async function registerRoutes(app: FastifyInstance) {
       await v1.register(healthRoutes);
       await v1.register(authRoutes, { prefix: '/auth' });
       await v1.register(usersRoutes, { prefix: '/users' });
+      await v1.register(webinarsUserRoutes, { prefix: '/users/me/webinars' });
       await v1.register(birthProfilesRoutes, { prefix: '/birth-profiles' });
       await v1.register(locationsRoutes, { prefix: '/locations' });
       await v1.register(astrologyRoutes, { prefix: '/astrology' });
@@ -71,6 +75,8 @@ export async function registerRoutes(app: FastifyInstance) {
       await v1.register(staffProductOrdersRoutes); // /admin/product-orders
       await v1.register(coursesRoutes, { prefix: '/courses' });
       await v1.register(coursesRoutes, { prefix: '/course' });
+      await v1.register(webinarsRoutes, { prefix: '/webinars' });
+      await v1.register(webinarSeriesRoutes, { prefix: '/webinar-series' });
       await v1.register(productsRoutes, { prefix: '/products' });
       await v1.register(productsRoutes, { prefix: '/shop' });
       await v1.register(accountRoutes, { prefix: '/account' });
@@ -89,6 +95,7 @@ export async function registerRoutes(app: FastifyInstance) {
       await v1.register(adminCourseLinksRoutes, { prefix: '/admin' }); // /admin/course-links
       await v1.register(adminReportCatalogRoutes, { prefix: '/admin' }); // /admin/report-catalogue
       await v1.register(adminCustomersRoutes, { prefix: '/admin' }); // /admin/customers
+      await v1.register(webinarsAdminRoutes, { prefix: '/admin' }); // /admin/webinars, /admin/webinar-series
       await v1.register(adminRoutes, { prefix: '/admin' });
       await v1.register(uploadsRoutes); // POST /admin/uploads, GET /uploads/local/* (dev only)
       await v1.register(appHomeRoutes, { prefix: '/app' }); // GET /app/home (mobile home page)

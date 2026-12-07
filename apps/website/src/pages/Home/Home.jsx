@@ -6,6 +6,7 @@ import WebsiteSchema from "../../components/schema/WebsiteSchema.jsx";
 import LazySection from "../../components/LazySection.jsx";
 import AboutAstrologer from "./Aboutastrologer";
 import OnlineAstrology from "./OnlineAstrology";
+import WebinarBanner from "./WebinarBanner";
 
 
 const ConsultationSection = lazy(() => import("./Consultationsection"));
@@ -33,6 +34,7 @@ function Home() {
 
       {/* Above the fold — load immediately */}
       <HeroSection />
+      <WebinarBanner />
       <AboutAstrologer />
 
       {/* Below the fold — defer chunk download until near viewport */}

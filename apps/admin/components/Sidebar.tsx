@@ -67,6 +67,17 @@ const NAV_SECTIONS: NavSection[] = [
     ],
   },
   {
+    title: 'Webinar Management',
+    items: [
+      { label: 'All Webinars', href: '/webinars', perm: 'webinars:read', icon: 'video', keywords: 'webinar dashboard list' },
+      { label: 'Create Webinar', href: '/webinars/new', perm: 'webinars:create', icon: 'edit', keywords: 'new webinar schedule' },
+      { label: 'Webinar Series', href: '/webinars/series', perm: 'webinars:read', icon: 'layers', keywords: 'series sessions' },
+      { label: 'Purchases & Access', href: '/webinars/purchases', perm: 'webinars:read', icon: 'receipt', keywords: 'entitlements orders' },
+      { label: 'Recordings', href: '/webinars/recordings', perm: 'webinars:read', icon: 'film', keywords: 'video replay' },
+      { label: 'Analytics', href: '/webinars/analytics', perm: 'webinars:read', icon: 'chart', keywords: 'webinar revenue' },
+    ],
+  },
+  {
     title: 'Customers',
     items: [
       { label: 'Customers', href: '/customers', perm: 'customers:read', icon: 'users' },
