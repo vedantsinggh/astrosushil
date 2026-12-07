@@ -1,4 +1,5 @@
 import { prisma } from '../../services/prisma.service';
+import { createDigitalDownloadLink } from '../products/digital-download-link';
 import { logger } from '../../utils/logger';
 import { messagingEnv } from '../../services/messaging/config';
 import { NewOutboundMessage, OutboxService, outboxService } from '../../services/messaging/outbox.service';
@@ -40,7 +41,7 @@ export interface EventCustomer {
 }
 
 /** The website's mode values; they are printed as-is in e-mail and SMS and capitalised in WhatsApp. */
-export type EventConsultationMode = 'audio' | 'video' | 'in_person';
+export type EventConsultationMode = 'audio' | 'video' | 'in_person' | 'message';
 
 export interface EventSkip {
   channel: MessageChannel;
@@ -219,7 +220,7 @@ class EventBuilder {
     this.messages.push({
       ...this.base('WHATSAPP', audience),
       recipient: to,
-      payload: { kind: 'whatsapp', template: p.template, variables: p.variables },
+      payload: { kind: 'whatsapp', template: p.template, variables: p.variables, ...(p.mode ? { mode: p.mode } : {}) },
     });
   }
 
@@ -253,6 +254,10 @@ export class NotificationEvents {
     const env = messagingEnv();
     const currency = e.currency || 'INR';
     const downloadLink = e.orderType === 'digital' ? `${env.frontendUrl}/dashboard?tab=downloads` : null;
+    const whatsappDownloadLink =
+      e.orderType === 'digital' && e.customer.userId
+        ? createDigitalDownloadLink(e.orderId, e.customer.userId)
+        : downloadLink;
     const products = e.items.map((i) => ({ name: i.name, quantity: i.quantity, price: toMajor(i.unitPriceMinor) }));
     const productNames = e.items.length ? e.items.map((i) => i.name).join(', ') : 'No Products';
     const userName = e.customer.name || 'Customer';
@@ -291,7 +296,7 @@ export class NotificationEvents {
       );
     }
     b.whatsapp(e.customer.phone, () =>
-      whatsappTemplates.ORDER({ name: userName, orderId: e.orderId, productName: productNames, status: e.orderStatus, downloadLink })
+      whatsappTemplates.ORDER({ name: userName, orderId: e.orderId, productName: productNames, status: e.orderStatus, downloadLink: whatsappDownloadLink })
     );
     b.sms(e.customer.phone, () =>
       smsTemplates.ORDER_UPDATE({ userName, orderId: e.orderId, productName: productNames, orderStatus: e.orderStatus })
@@ -307,10 +312,15 @@ export class NotificationEvents {
   // ---- bookings -------------------------------------------------------------
 
   /** Booking confirmed (paid). Transactional: always sent. */
-  public async bookingConfirmed(e: BookingConfirmedEvent): Promise<EventResult> {
+  public async bookingConfirmed(e: BookingConfirmedEvent, whatsappOnly = false): Promise<EventResult> {
     const env = messagingEnv();
     const ctx = this.bookingContext(e, e.date, e.slot);
     const b = new EventBuilder('booking-confirmed', e.bookingId, e.bookingId, e.customer.userId);
+
+    if (whatsappOnly && e.mode === 'message') {
+      b.whatsapp(e.customer.phone, () => whatsappTemplates.BOOKING_CONFIRMED(ctx.whatsapp));
+      return this.finish('booking-confirmed', b);
+    }
 
     b.email(e.customer.email, () => emailTemplates.BOOKING_CONFIRMED_USER(ctx.email));
     if (env.adminEmail) {

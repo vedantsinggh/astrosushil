@@ -23,6 +23,7 @@ import { staffProductOrdersRoutes } from '../modules/shop-orders/staff-product-o
 import { coursesRoutes } from '../modules/courses/courses.routes';
 import { productsRoutes } from '../modules/products/products.routes';
 import { accountRoutes } from '../modules/products/account.routes';
+import { digitalDownloadRoutes } from '../modules/products/digital-download.routes';
 import { categoriesRoutes, adminCategoriesRoutes } from '../modules/categories/categories.routes';
 import { adminReportCatalogRoutes } from '../modules/commerce/report-catalog.admin';
 import { adminProductsRoutes } from '../modules/products/products.admin.routes';
@@ -79,6 +80,7 @@ export async function registerRoutes(app: FastifyInstance) {
       await v1.register(productsRoutes, { prefix: '/products' });
       await v1.register(productsRoutes, { prefix: '/shop' });
       await v1.register(accountRoutes, { prefix: '/account' });
+      await v1.register(digitalDownloadRoutes, { prefix: '/digital-download' });
       // shop (website integration): docs/integration/modules/shop.md
       await v1.register(categoriesRoutes, { prefix: '/categories' });
       await v1.register(cartRoutes, { prefix: '/cart' });

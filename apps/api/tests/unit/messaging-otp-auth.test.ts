@@ -136,7 +136,7 @@ describe('AuthService.sendPhoneOtp delivers the code', () => {
     // New (unverified) number: the website's signup text, name "Customer".
     expect(sms.sent[0].text).toMatch(/^Hello Customer, Your Signup OTP is \d{6}\. ASTRO SUSHIL PRIVATE LIMITED$/);
     const code = otpIn(sms.sent[0].text);
-    expect(whatsapp.sent).toEqual([{ to: '+919876543210', template: 'OTP', variables: { 'templateVariable-otp-2': code } }]);
+    expect(whatsapp.sent).toEqual([{ to: '+919876543210', purpose: 'signup', template: 'OTP', variables: { 'templateVariable-otp-2': code } }]);
 
     expect(db.state.otps).toHaveLength(1);
     expect(db.state.otps[0].codeHash).toBe(otpService.hashOtp(code));
