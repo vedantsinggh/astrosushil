@@ -18,6 +18,20 @@ export function buildApp(): FastifyInstance {
     logger: {
       level: config.NODE_ENV === 'test' ? 'silent' : config.NODE_ENV === 'production' ? 'info' : 'debug',
       redact: LOG_REDACT_KEYS,
+      serializers: {
+        req(request) {
+          const url = request.url || '';
+          return {
+            method: request.method,
+            url: url.includes('/digital-download/')
+              ? url.split('?')[0]
+              : url,
+            hostname: request.hostname,
+            remoteAddress: request.ip,
+            remotePort: request.raw?.socket?.remotePort,
+          };
+        },
+      },
     },
     ajv: {
       customOptions: {

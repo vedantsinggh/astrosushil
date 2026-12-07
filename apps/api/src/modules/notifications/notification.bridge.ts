@@ -50,7 +50,7 @@ const NOT_HANDLED: BridgeOutcome = { handled: false, emailQueued: false };
 
 const modeOf = (mode: string | null | undefined): EventConsultationMode | null => {
   const m = (mode || '').toLowerCase();
-  return m === 'audio' || m === 'video' || m === 'in_person' ? m : null;
+  return m === 'audio' || m === 'video' || m === 'in_person' || m === 'message' ? m : null;
 };
 
 /** "CAREER_PROSITY" -> "Career Prosity"; a display name passed by the caller is kept as it is. */
@@ -140,6 +140,7 @@ export class NotificationBridge {
         id: true,
         title: true,
         mode: true,
+        confirmedAt: true,
         date: true,
         startTime: true,
         endTime: true,
@@ -168,19 +169,28 @@ export class NotificationBridge {
     const loaded = await this.loadBooking(bookingId);
     if (!loaded) return NOT_HANDLED;
     const { booking, amountMinor, currency } = loaded;
-    // MESSAGE consultations send no booking messages (as on the website): there is no appointment.
-    if (!booking.date || !booking.startTime || !booking.endTime) return { handled: true, emailQueued: false };
+    const isMessage = booking.mode === 'MESSAGE';
+    if (!isMessage && (!booking.date || !booking.startTime || !booking.endTime)) return { handled: true, emailQueued: false };
     const result = await this.events.bookingConfirmed({
       bookingId: booking.id,
       customer: this.customerOf(user, { name: booking.customerName, email: booking.customerEmail, phone: booking.customerPhone }),
       consultationTitle: booking.title,
       includes: Array.isArray(data?.includes) ? (data.includes as unknown[]).filter((x): x is string => typeof x === 'string') : [],
       mode: modeOf(booking.mode),
-      date: toWebsiteDate(booking.date),
-      slot: `${booking.startTime}-${booking.endTime}`,
+      date: isMessage
+        ? (booking.confirmedAt
+          ? new Intl.DateTimeFormat('en-GB', {
+              timeZone: 'Asia/Kolkata',
+              day: '2-digit',
+              month: '2-digit',
+              year: 'numeric',
+            }).format(booking.confirmedAt).replace(/\//g, '-')
+          : null)
+        : toWebsiteDate(booking.date!),
+      slot: isMessage ? null : `${booking.startTime}-${booking.endTime}`,
       amountMinor,
       currency,
-    });
+    }, isMessage);
     return { handled: true, emailQueued: emailQueuedIn(result) };
   }
 
