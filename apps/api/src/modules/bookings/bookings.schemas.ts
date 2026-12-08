@@ -114,4 +114,4 @@ export const adminBookingExportQuerySchema = adminBookingListQuerySchema.extend(
 export const bookingsByDateQuerySchema = z.object({ date: calendarDate });
 
 /** Website `PATCH /booking/bookings/:bookingId/message-response` body. */
-export const messageResponseSchema = z.object({ response: z.string().trim().min(1).max(5000) }).strict();
+export const messageResponseSchema = z.object({ response: z.string().trim().min(1).max(20000) }).strict();

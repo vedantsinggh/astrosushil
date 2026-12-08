@@ -17,6 +17,8 @@ export const INTERAKT_TEMPLATE_ENV = {
   REPORT_GENERATION: 'INTERAKT_REPORT_GENERATION_TEMPLATE',
   REPORT_GENERATION_CONFIRMATION: 'INTERAKT_REPORT_GENERATION_CONFIRMATION_TEMPLATE',
   CHAT_CONSULTATION_CONFIRMATION: 'INTERAKT_CHAT_CONSULTATION_CONFIRMATION_TEMPLATE',
+  CHAT_CONSULTATION_ANSWER: 'INTERAKT_CHAT_CONSULTATION_ANSWER_TEMPLATE',
+  CHAT_CONSULTATION_ANSWER_PDF: 'INTERAKT_CHAT_CONSULTATION_ANSWER_PDF_TEMPLATE',
   ORDER_UPDATE: 'INTERAKT_ORDER_UPDATE_TEMPLATE',
   DIGITAL_ORDER: 'INTERAKT_DIGITAL_ORDER_TEMPLATE',
 } as const;
@@ -31,7 +33,12 @@ export function interaktConfig(
     Object.entries(INTERAKT_TEMPLATE_ENV).map(
       ([key, variable]) => [
         key,
-        env[variable]?.trim() || null,
+        env[variable]?.trim() ||
+        (key === 'CHAT_CONSULTATION_ANSWER'
+          ? 'chat_consultation_answer'
+          : key === 'CHAT_CONSULTATION_ANSWER_PDF'
+            ? 'chat_consultation_answer_ng'
+            : null),
       ]
     )
   ) as Record<InteraktTemplateKey, string | null>;

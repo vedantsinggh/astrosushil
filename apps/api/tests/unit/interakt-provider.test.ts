@@ -67,6 +67,84 @@ afterEach(() => {
 });
 
 describe('InteraktProvider', () => {
+  it('sends one consultation PDF attachment', async () => {
+    vi.stubEnv('JWT_SECRET', 'test-secret-'.repeat(4));
+    vi.stubEnv('PUBLIC_API_URL', 'https://example.com');
+    vi.stubEnv(
+      'INTERAKT_CHAT_CONSULTATION_ANSWER_PDF_TEMPLATE',
+      'chat_consultation_answer_ng'
+    );
+
+    try {
+      const provider = createProvider();
+
+      const result = await provider.send({
+        to: '+919876543210',
+        template: 'CHAT_CONSULTATION_ANSWER_PDF',
+        variables: {
+          'templateVariable-Name-1': 'Test Customer',
+          bookingId: 'bk-1',
+        },
+      });
+
+      expect(result).toMatchObject({ ok: true });
+      expect(post).toHaveBeenCalledTimes(1);
+
+      const payload = post.mock.calls[0][2] as any;
+
+      expect(payload.template).toMatchObject({
+        name: 'chat_consultation_answer_ng',
+        languageCode: 'en',
+        bodyValues: ['Test Customer'],
+        fileName: 'Astro-Sushil-Consultation.pdf',
+        headerValues: [
+          expect.stringContaining(
+            'https://example.com/api/v1/consultation-pdf/bk-1?'
+          ),
+        ],
+      });
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+
+  it('sends message consultation answer through Interakt', async () => {
+    vi.stubEnv(
+      'INTERAKT_CHAT_CONSULTATION_ANSWER_TEMPLATE',
+      'chat_consultation_answer'
+    );
+
+    try {
+      const provider = createProvider();
+
+      const result = await provider.send({
+        to: '+919876543210',
+        template: 'CHAT_CONSULTATION_ANSWER',
+        variables: {
+          'templateVariable-Name-1': 'Test Customer',
+          'templateVariable-Answer-2': 'Your consultation response.',
+        },
+      });
+
+      expect(result).toMatchObject({ ok: true });
+
+      const payload = post.mock.calls[0][2] as any;
+
+      expect(payload.template).toMatchObject({
+        name: 'chat_consultation_answer',
+        languageCode: 'en',
+        bodyValues: [
+          'Test Customer',
+          'Your consultation response.',
+        ],
+      });
+
+      expect(payload.phoneNumber).toBe('9876543210');
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+
   it('sends login OTP with body and Copy Code button values', async () => {
     const provider = createProvider();
 

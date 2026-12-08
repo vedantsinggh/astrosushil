@@ -1,3 +1,4 @@
+import { consultationPdfRoutes } from '../services/messaging/consultation-pdf.routes';
 import { FastifyInstance } from 'fastify';
 import { healthRoutes } from './health';
 import { authRoutes } from '../modules/auth/auth.routes';
@@ -75,6 +76,7 @@ export async function registerRoutes(app: FastifyInstance) {
       await v1.register(productsRoutes, { prefix: '/shop' });
       await v1.register(accountRoutes, { prefix: '/account' });
       await v1.register(digitalDownloadRoutes, { prefix: '/digital-download' });
+      await v1.register(consultationPdfRoutes, { prefix: '/consultation-pdf' });
       // shop (website integration): docs/integration/modules/shop.md
       await v1.register(categoriesRoutes, { prefix: '/categories' });
       await v1.register(cartRoutes, { prefix: '/cart' });

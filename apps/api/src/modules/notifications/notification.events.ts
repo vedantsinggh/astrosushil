@@ -332,7 +332,6 @@ export class NotificationEvents {
     }
     b.whatsapp(e.customer.phone, () => whatsappTemplates.BOOKING_CONFIRMED(ctx.whatsapp));
     b.sms(e.customer.phone, () => smsTemplates.BOOKING_CONFIRMED(ctx.sms));
-    if (env.adminPhone) b.whatsapp(env.adminPhone, () => whatsappTemplates.BOOKING_CONFIRMED(ctx.whatsapp), 'ADMIN');
     return this.finish('booking-confirmed', b);
   }
 

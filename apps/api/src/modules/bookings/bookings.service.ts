@@ -1,3 +1,9 @@
+import { outboxService } from '../../services/messaging/outbox.service';
+import { messagingEnv } from '../../services/messaging/config';
+import { interaktConfig } from '../../services/messaging/interakt.config';
+import { toE164 } from '../../services/messaging/phone';
+import { generateConsultationPdf } from '../../services/messaging/consultation-pdf';
+import { createConsultationPdfLink } from '../../services/messaging/consultation-pdf-link';
 import { customerDisplayName } from '../birth-profiles/account-identity';
 /**
  * Staff-side booking operations (website module `booking`, admin half), the reminder queries
@@ -1003,11 +1009,7 @@ export class BookingsService {
    * consultation once. The answer is shown to the customer; the booking becomes COMPLETED.
    * A second answer, an unpaid or deleted booking, or a scheduled consultation is refused.
    */
-  public async respondToMessage(bookingId: string, text: string, admin: AdminActor) {
-    const responseText = text.trim();
-    if (!responseText || responseText.length > 5000) throw new ValidationError('Response must be between 1 and 5000 characters');
-    const respondedBy = await this.staffName(admin);
-    const now = new Date();
+  public async completeMessageBooking(bookingId: string) {
     const result = await prisma.consultationBooking.updateMany({
       where: {
         id: bookingId,
@@ -1015,13 +1017,131 @@ export class BookingsService {
         mode: ConsultationMode.MESSAGE,
         status: { in: [BookingStatus.CONFIRMED, BookingStatus.RESCHEDULED] },
         responseText: null,
+        slotEndTimeUtc: null,
       },
-      data: { responseText, respondedAt: now, respondedBy, status: BookingStatus.COMPLETED, completedAt: now },
+      data: {
+        status: BookingStatus.COMPLETED,
+        completedAt: new Date(),
+      },
     });
     if (result.count === 0) {
       await this.load(bookingId);
+      throw new ConflictError('Message consultation is not eligible for completion');
+    }
+    return adminView(await this.load(bookingId));
+  }
+
+  public async respondToMessage(bookingId: string, text: string, admin: AdminActor) {
+    const responseText = text.trim();
+
+    if (!responseText || responseText.length > 20000) {
+      throw new ValidationError('Response must be between 1 and 20000 characters');
+    }
+
+    if (!interaktConfig().apiKey || !interaktConfig().templates.CHAT_CONSULTATION_ANSWER_PDF) {
+      throw new ValidationError('WhatsApp answer template is not configured');
+    }
+
+    const preview = await prisma.consultationBooking.findUnique({
+      where: { id: bookingId },
+      include: ADMIN_INCLUDE,
+    });
+
+    if (!preview || preview.deletedAt) {
+      throw new NotFoundError('Booking not found');
+    }
+
+    if (
+      preview.mode !== ConsultationMode.MESSAGE ||
+      ![BookingStatus.CONFIRMED, BookingStatus.RESCHEDULED].some(
+        status => status === preview.status
+      ) ||
+      preview.responseText !== null
+    ) {
       throw new ConflictError('Message consultation is no longer eligible for a response');
     }
+
+    const previewName = (
+      preview.user?.fullName || preview.customerName || 'Customer'
+    ).replace(/\s+/g, ' ').trim().slice(0, 80);
+
+    try {
+      createConsultationPdfLink(bookingId);
+      await generateConsultationPdf(previewName || 'Customer', responseText);
+    } catch {
+      throw new ValidationError(
+        'Unable to generate consultation PDF. Please check the answer formatting.'
+      );
+    }
+
+    const respondedBy = await this.staffName(admin);
+    const now = new Date();
+
+    await prisma.$transaction(async (tx) => {
+      const booking = await tx.consultationBooking.findUnique({
+        where: { id: bookingId },
+        include: ADMIN_INCLUDE,
+      });
+
+      if (!booking || booking.deletedAt) {
+        throw new NotFoundError('Booking not found');
+      }
+
+      const phone = toE164(booking.user?.phoneNumber ?? booking.customerPhone);
+
+      if (!phone) {
+        throw new ValidationError('Customer WhatsApp number is invalid or missing');
+      }
+
+      const result = await tx.consultationBooking.updateMany({
+        where: {
+          id: bookingId,
+          deletedAt: null,
+          mode: ConsultationMode.MESSAGE,
+          status: { in: [BookingStatus.CONFIRMED, BookingStatus.RESCHEDULED] },
+          responseText: null,
+        },
+        data: {
+          responseText,
+          respondedAt: now,
+          respondedBy,
+          status: BookingStatus.COMPLETED,
+          completedAt: now,
+        },
+      });
+
+      if (result.count !== 1) {
+        throw new ConflictError('Message consultation is no longer eligible for a response');
+      }
+
+      const name = (booking.user?.fullName || booking.customerName || 'Customer')
+        .replace(/\s+/g, ' ').trim().slice(0, 80);
+
+      await tx.outboundMessage.create({
+        data: {
+          dedupeKey: `booking-message-answer-pdf:${bookingId}:CUSTOMER:WHATSAPP`,
+          event: 'booking-message-answer',
+          entityId: bookingId,
+          userId: booking.userId,
+          audience: 'CUSTOMER',
+          channel: 'WHATSAPP',
+          recipient: phone,
+          payload: {
+            kind: 'whatsapp',
+            template: 'CHAT_CONSULTATION_ANSWER_PDF',
+            variables: {
+              'templateVariable-Name-1': name || 'Customer',
+              bookingId,
+            },
+          },
+          maxAttempts: messagingEnv().outbox.maxAttempts,
+          notBefore: now,
+        },
+      });
+    });
+
+    outboxService.kick();
+
     return adminView(await this.load(bookingId));
   }
 
