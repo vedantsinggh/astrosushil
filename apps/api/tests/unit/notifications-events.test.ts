@@ -135,16 +135,15 @@ describe('booking confirmed', () => {
     date: '25-11-2026', slot: '10:00-10:30', amountMinor: 150000,
   };
 
-  it('queues customer e-mail, admin e-mail, WhatsApp, SMS and admin WhatsApp', async () => {
+  it('queues customer e-mail, admin e-mail, customer WhatsApp and SMS only', async () => {
     const result = await events.bookingConfirmed(event);
     expect(keys()).toEqual([
       'booking-confirmed:b1:ADMIN:EMAIL',
-      'booking-confirmed:b1:ADMIN:WHATSAPP',
       'booking-confirmed:b1:CUSTOMER:EMAIL',
       'booking-confirmed:b1:CUSTOMER:SMS',
       'booking-confirmed:b1:CUSTOMER:WHATSAPP',
     ]);
-    expect(result.queued).toHaveLength(5);
+    expect(result.queued).toHaveLength(4);
     expect(row('CUSTOMER:SMS').recipient).toBe('+919876543210');
     expect(smsOf('CUSTOMER:SMS').text).toBe(
       'Hello Ravi, Your consultation has been booked. We look forward to connecting with you. Service Name: Career Guidance Date: 25-11-2026 Service Mode: video Time: 10:00-10:30 Amount: 1500 Thank you for choosing ASTRO SUSHIL PRIVATE LIMITED'
@@ -152,7 +151,7 @@ describe('booking confirmed', () => {
     expect(waOf('CUSTOMER:WHATSAPP')).toMatchObject({ template: 'BOOKING_CONFIRMED' });
     expect(waOf('CUSTOMER:WHATSAPP').variables['templateVariable-ordervalue-6']).toBe('1500');
     expect(waOf('CUSTOMER:WHATSAPP').variables['templateVariable-ServiceMode-4']).toBe('Video');
-    expect(row('ADMIN:WHATSAPP').recipient).toBe('+919125000013');
+    expect(keys()).not.toContain('booking-confirmed:b1:ADMIN:WHATSAPP');
     expect(row('ADMIN:EMAIL').recipient).toBe('admin@example.com');
     expect(emailOf('CUSTOMER:EMAIL').subject).toBe('Booking Confirmed #b1 — Astro Sushil');
     expect(emailOf('CUSTOMER:EMAIL').html).toContain('₹1,500');
@@ -164,10 +163,10 @@ describe('booking confirmed', () => {
     await outbox.processDue();
     const again = await events.bookingConfirmed(event);
     expect(again.queued).toEqual([]);
-    expect(again.duplicates).toHaveLength(5);
+    expect(again.duplicates).toHaveLength(4);
     await outbox.processDue();
     expect(sms.sent).toHaveLength(1);
-    expect(whatsapp.sent).toHaveLength(2);
+    expect(whatsapp.sent).toHaveLength(1);
     expect(email.sent).toHaveLength(2);
   });
 
@@ -187,7 +186,7 @@ describe('booking confirmed', () => {
   it('is transactional: sent even when the user switched e-mail and report alerts off', async () => {
     prefs = { emailEnabled: false, reportAlerts: false };
     await events.bookingConfirmed(event);
-    expect(keys()).toHaveLength(5);
+    expect(keys()).toHaveLength(4);
   });
 });
 

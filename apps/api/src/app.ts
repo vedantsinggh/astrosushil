@@ -23,7 +23,7 @@ export function buildApp(): FastifyInstance {
           const url = request.url || '';
           return {
             method: request.method,
-            url: url.includes('/digital-download/')
+            url: (url.includes('/digital-download/') || url.includes('/consultation-pdf/'))
               ? url.split('?')[0]
               : url,
             hostname: request.hostname,

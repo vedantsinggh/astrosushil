@@ -2,6 +2,7 @@ import { parsePhoneNumberFromString } from 'libphonenumber-js';
 import { fetchHttpClient, httpFailureCode } from '../http';
 import type { JsonHttpClient } from '../http';
 import { interaktConfig } from '../interakt.config';
+import { createConsultationPdfLink } from '../consultation-pdf-link';
 import type { WhatsAppMessage, WhatsAppProvider, SendResult } from '../types';
 
 type TemplateKey =
@@ -23,6 +24,8 @@ const TEMPLATE_MAP: Record<string, TemplateKey> = {
   REPORT_ORDER_CONFIRMED: 'REPORT_GENERATION',
   REPORT_READY: 'REPORT_GENERATION_CONFIRMATION',
   CHAT_CONSULTATION_CONFIRMATION: 'CHAT_CONSULTATION_CONFIRMATION',
+  CHAT_CONSULTATION_ANSWER: 'CHAT_CONSULTATION_ANSWER',
+  CHAT_CONSULTATION_ANSWER_PDF: 'CHAT_CONSULTATION_ANSWER_PDF',
 };
 
 const failure = (
@@ -41,6 +44,12 @@ function orderedValues(variables: Record<string, string>): string[] {
 }
 
 function selectTemplate(message: WhatsAppMessage) {
+  if (message.template === 'CHAT_CONSULTATION_ANSWER_PDF') {
+    return 'CHAT_CONSULTATION_ANSWER_PDF';
+  }
+  if (message.template === 'CHAT_CONSULTATION_ANSWER') {
+    return 'CHAT_CONSULTATION_ANSWER';
+  }
   if (message.template === 'DIGITAL_ORDER') {
     return 'DIGITAL_ORDER';
   }
@@ -148,6 +157,12 @@ export class InteraktProvider implements WhatsAppProvider {
     let bodyValues = values;
 
     switch (selected) {
+      case 'CHAT_CONSULTATION_ANSWER_PDF':
+        bodyValues = [
+          message.variables['templateVariable-Name-1'],
+        ];
+        break;
+
       case 'DIGITAL_ORDER':
         bodyValues = [
           message.variables['templateVariable-Username-1'],
@@ -204,6 +219,23 @@ export class InteraktProvider implements WhatsAppProvider {
       languageCode: config.languageCode,
       bodyValues,
     };
+
+    if (selected === 'CHAT_CONSULTATION_ANSWER_PDF') {
+      const bookingId = message.variables.bookingId;
+
+      if (!bookingId || !/^[a-zA-Z0-9_-]{1,80}$/.test(bookingId)) {
+        return failure('INVALID_BOOKING_ID');
+      }
+
+      try {
+        template.headerValues = [
+          createConsultationPdfLink(bookingId),
+        ];
+        template.fileName = 'Astro-Sushil-Consultation.pdf';
+      } catch {
+        return failure('PDF_LINK_UNAVAILABLE');
+      }
+    }
 
     // Interakt authentication templates require the same OTP
     // in both the body and Copy Code button.

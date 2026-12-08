@@ -204,7 +204,7 @@ function NewBookingScreen() {
                 <input className="input-control" maxLength={100} value={name} onChange={(e) => setName(e.target.value)} />
               </Field>
               <Field label="Phone * (with country code)">
-                <input className="input-control" maxLength={20} placeholder="+919876543210" value={phone} onChange={(e) => setPhone(e.target.value)} />
+                <input className="input-control" maxLength={20} placeholder="+919876543210" value={phone} onChange={(e) => setPhone(e.target.value.replace(/[\s\-().,\/]/g, ""))} />
               </Field>
               <Field label="E-mail">
                 <input type="email" className="input-control" maxLength={254} value={email} onChange={(e) => setEmail(e.target.value)} />

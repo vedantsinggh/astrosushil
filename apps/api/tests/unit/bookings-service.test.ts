@@ -16,6 +16,7 @@ const mocks = vi.hoisted(() => {
     paymentTransaction: { updateMany: vi.fn() },
     fulfillmentUnit: { findMany: vi.fn() },
     invoice: { findUnique: vi.fn() },
+    outboundMessage: { create: vi.fn() },
     $executeRaw: vi.fn(),
     $transaction: vi.fn(),
   };
@@ -31,6 +32,28 @@ const mocks = vi.hoisted(() => {
     reconcileFulfillmentUnit: vi.fn(),
   };
 });
+
+vi.mock('../../src/services/messaging/consultation-pdf', () => ({
+  generateConsultationPdf: vi.fn(async () => Buffer.from('%PDF-1.4')),
+}));
+
+vi.mock('../../src/services/messaging/consultation-pdf-link', () => ({
+  createConsultationPdfLink: vi.fn(() => 'https://example.com/sample.pdf'),
+}));
+
+vi.mock('../../src/services/messaging/interakt.config', () => ({
+  interaktConfig: () => ({
+    apiKey: 'test-key',
+    templates: {
+      CHAT_CONSULTATION_ANSWER: 'chat_consultation_answer',
+      CHAT_CONSULTATION_ANSWER_PDF: 'chat_consultation_answer_ng',
+    },
+  }),
+}));
+
+vi.mock('../../src/services/messaging/outbox.service', () => ({
+  outboxService: { kick: vi.fn() },
+}));
 
 vi.mock('../../src/services/prisma.service', () => ({ prisma: mocks.prisma }));
 vi.mock('../../src/modules/notifications/notification.service', () => ({
@@ -549,5 +572,117 @@ describe('reminders', () => {
     });
     prisma.consultationBooking.updateMany.mockResolvedValue({ count: 0 });
     expect(await service.markReminded('bk-1', NOW)).toBe(false);
+  });
+});
+
+
+describe('message consultation WhatsApp answer', () => {
+  beforeEach(() => {
+    prisma.consultationBooking.findUnique.mockResolvedValue(
+      bookingRow({
+        mode: 'MESSAGE',
+        responseText: null,
+        slotStartTimeUtc: null,
+        slotEndTimeUtc: null,
+      })
+    );
+    prisma.outboundMessage.create.mockReset();
+    prisma.outboundMessage.create.mockResolvedValue({});
+  });
+
+  it('saves answer and queues customer WhatsApp', async () => {
+    await service.respondToMessage('bk-1', 'Your consultation answer.', admin);
+
+    expect(prisma.consultationBooking.updateMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({
+          responseText: 'Your consultation answer.',
+          status: 'COMPLETED',
+        }),
+      })
+    );
+
+    expect(prisma.outboundMessage.create).toHaveBeenCalledTimes(1);
+
+    expect(prisma.outboundMessage.create).toHaveBeenCalledWith({
+      data: expect.objectContaining({
+        recipient: '+919876543210',
+        channel: 'WHATSAPP',
+        audience: 'CUSTOMER',
+        entityId: 'bk-1',
+        payload: {
+          kind: 'whatsapp',
+          template: 'CHAT_CONSULTATION_ANSWER_PDF',
+          variables: {
+            'templateVariable-Name-1': 'Asha',
+            bookingId: 'bk-1',
+          },
+        },
+      }),
+    });
+  });
+
+  it('queues all 20000 characters without truncation', async () => {
+    const answer = 'A'.repeat(20000);
+
+    await service.respondToMessage('bk-1', answer, admin);
+
+    expect(prisma.consultationBooking.updateMany)
+      .toHaveBeenCalledWith(expect.objectContaining({
+        data: expect.objectContaining({
+          responseText: answer,
+          status: 'COMPLETED',
+        }),
+      }));
+
+    expect(prisma.outboundMessage.create).toHaveBeenCalledTimes(1);
+
+    expect(prisma.outboundMessage.create)
+      .toHaveBeenCalledWith({
+        data: expect.objectContaining({
+          payload: {
+            kind: 'whatsapp',
+            template: 'CHAT_CONSULTATION_ANSWER_PDF',
+            variables: {
+              'templateVariable-Name-1': 'Asha',
+              bookingId: 'bk-1',
+            },
+          },
+        }),
+      });
+  });
+
+  it('rejects duplicate or ineligible response', async () => {
+    prisma.consultationBooking.updateMany.mockResolvedValue({ count: 0 });
+
+    await expect(
+      service.respondToMessage('bk-1', 'Duplicate answer', admin)
+    ).rejects.toBeInstanceOf(ConflictError);
+
+    expect(prisma.outboundMessage.create).not.toHaveBeenCalled();
+  });
+
+  it('propagates queue creation failure', async () => {
+    prisma.outboundMessage.create.mockRejectedValue(
+      new Error('Queue write failed')
+    );
+
+    await expect(
+      service.respondToMessage('bk-1', 'Test answer', admin)
+    ).rejects.toThrow('Queue write failed');
+  });
+
+  it('rejects answers longer than 20000 characters', async () => {
+    await expect(
+      service.respondToMessage('bk-1', 'A'.repeat(20001), admin)
+    ).rejects.toBeInstanceOf(ValidationError);
+
+    expect(prisma.outboundMessage.create).not.toHaveBeenCalled();
+  });
+
+  it('completes booking without sending WhatsApp', async () => {
+    await service.completeMessageBooking('bk-1');
+
+    expect(prisma.outboundMessage.create).not.toHaveBeenCalled();
   });
 });
