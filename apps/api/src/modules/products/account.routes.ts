@@ -2,6 +2,11 @@ import { FastifyInstance, FastifyRequest, FastifyReply } from 'fastify';
 import { productsService } from './products.service';
 import { ShippingAddressInput, shippingAddressSchema, updateShippingAddressSchema } from './products.schemas';
 import { requireActiveCustomer } from './shop-http';
+import {
+  guestAddressSchema,
+  saveGuestAddress,
+} from '../checkout/guest-address.service';
+import { assertCheckoutRequest } from '../checkout/checkout-guard';
 
 export async function accountRoutes(fastify: FastifyInstance) {
   // All account routes require authentication
@@ -113,6 +118,28 @@ export async function accountRoutes(fastify: FastifyInstance) {
       data: addresses,
     });
   });
+
+  fastify.post(
+    '/addresses/guest',
+    { config: { rateLimit: { max: 10, timeWindow: '1 minute' } } },
+    async (request: FastifyRequest, reply: FastifyReply) => {
+      assertCheckoutRequest(request);
+
+      const user = request.user as { id: string };
+      const input = guestAddressSchema.parse(request.body);
+      const address = await saveGuestAddress(user.id, input);
+
+      return reply
+        .header('Cache-Control', 'no-store')
+        .status(200)
+        .send({
+          statusCode: 200,
+          success: true,
+          message: 'Shipping address saved successfully',
+          data: address,
+        });
+    }
+  );
 
   fastify.post(
     '/addresses',

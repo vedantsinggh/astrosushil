@@ -3,6 +3,9 @@
 import React, { useEffect } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import { useCartStore } from "../../store/useCartStore";
+import { useGuestCartStore } from "../../store/useGuestCartStore";
+import { useGuestCartQuote } from "../../hooks/useGuestCartQuote";
+import { CHECKOUT_OTP_ENABLED } from "../../config/features";
 import { useAuthStore } from "../../store/useAuthStore";
 import { useNavigate } from "react-router-dom";
 import { useCurrency } from "../../hooks/useCurrency";
@@ -237,15 +240,53 @@ const CartPage = () => {
   const { convert } =
   useCurrency();
   const navigate = useNavigate();
-  const { user } = useAuthStore();
+  const { user, isAuthenticated, authInitialized } = useAuthStore();
+  const guestMode =
+    CHECKOUT_OTP_ENABLED && authInitialized && !isAuthenticated;
+
+  const guestItems = useGuestCartStore(s => s.items);
+  const guestQuote = useGuestCartQuote(guestMode);
   const {
-    cart,
-    loading,
+    cart: accountCart,
+    loading: accountLoading,
     getCartItems,
-    incrementQuantity,
-    decrementQuantity,
-    removeFromCart,
+    incrementQuantity: accountIncrement,
+    decrementQuantity: accountDecrement,
+    removeFromCart: accountRemove,
   } = useCartStore();
+
+  const cart = guestMode ? guestQuote.cart : accountCart;
+  const loading = guestMode ? guestQuote.loading : accountLoading;
+
+  const changeGuestQuantity = (productId, variantId, delta) => {
+    const store = useGuestCartStore.getState();
+    const item = store.items.find(
+      i => i.productId === productId &&
+        (i.variantId || null) === (variantId || null)
+    );
+
+    if (!item) return;
+
+    const quantity = item.quantity + delta;
+
+    if (quantity <= 0) {
+      store.removeItem(productId, variantId);
+    } else {
+      store.updateQuantity(productId, variantId, quantity);
+    }
+  };
+
+  const incrementQuantity = guestMode
+    ? (p, v) => changeGuestQuantity(p, v, 1)
+    : accountIncrement;
+
+  const decrementQuantity = guestMode
+    ? (p, v) => changeGuestQuantity(p, v, -1)
+    : accountDecrement;
+
+  const removeFromCart = guestMode
+    ? (p, v) => useGuestCartStore.getState().removeItem(p, v)
+    : accountRemove;
 
   // Free-delivery threshold from site settings (paise); no text when it is not set.
   const freeShippingThreshold = useSettingStore(
@@ -253,8 +294,8 @@ const CartPage = () => {
   );
 
   useEffect(() => {
-    if (user) getCartItems();
-  }, [user]);
+    if (authInitialized && isAuthenticated && user) getCartItems();
+  }, [user, authInitialized, isAuthenticated]);
 
   const items      = cart?.items    ?? (Array.isArray(cart) ? cart : []);
   const hasPhysicalProduct = items.some((item) => item?.productType === "physical");
@@ -273,7 +314,7 @@ const CartPage = () => {
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-16 py-8 sm:py-10 lg:py-12">
 
         {/* Page heading */}
-        {user && !isEmpty && (
+        {(user || guestMode) && !isEmpty && (
           <motion.div
             initial={{ opacity: 0, y: -10 }}
             animate={{ opacity: 1, y: 0 }}
@@ -292,7 +333,19 @@ const CartPage = () => {
         )}
 
         {/* States */}
-        {!user ? (
+        {!authInitialized ? (
+          <SkeletonRow />
+        ) : guestMode && guestQuote.error ? (
+          <div className="space-y-4 py-8 text-center">
+            <p className="text-red-600">{guestQuote.error}</p>
+            <button
+              onClick={guestQuote.refresh}
+              className="px-5 py-2 rounded-xl bg-primary text-white"
+            >
+              Retry
+            </button>
+          </div>
+        ) : !user && !guestMode ? (
           <LoginPrompt navigate={navigate} />
         ) : loading && items.length === 0 ? (
           <div className="space-y-3">
@@ -428,6 +481,11 @@ const CartPage = () => {
                   <motion.button
                     whileHover={{ scale: 1.02, boxShadow: "0 12px 32px rgba(0,0,0,0.15)" }}
                     whileTap={{ scale: 0.97 }}
+                    disabled={
+                  !authInitialized ||
+                  (guestMode && !guestQuote.ready) ||
+                  cart?.canCheckout === false
+                }
                     onClick={() => navigate("/checkout")}
                     className="w-full py-3.5 sm:py-4 bg-primary hover:bg-primary/85 text-white font-heading font-bold rounded-2xl text-sm sm:text-base flex items-center justify-center gap-2 shadow-lg shadow-primary/20 transition-colors"
                   >

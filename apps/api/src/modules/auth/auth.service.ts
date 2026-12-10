@@ -135,6 +135,52 @@ export class AuthService {
       : prisma.user.findFirst({ where: { email: identifier } });
   }
 
+  public async issueCheckoutSession(
+    userId: string,
+    channel: 'PHONE' | 'EMAIL',
+    identifier: string,
+    signJwt: SignJwt,
+  ) {
+    if (!config.CHECKOUT_OTP_ENABLED) {
+      throw new NotFoundError();
+    }
+
+    const user = await prisma.user.findUnique({
+      where: { id: userId },
+    });
+
+    const verified = user && identifier && (
+      channel === 'PHONE'
+        ? user.phoneNumber === identifier &&
+          Boolean(user.phoneVerifiedAt)
+        : channel === 'EMAIL' &&
+          user.email?.toLowerCase() === identifier &&
+          Boolean(user.emailVerifiedAt)
+    );
+
+    if (!user || !verified) {
+      throw new AuthenticationError(
+        'Customer verification required.',
+      );
+    }
+
+    await this.refuseBlockedAccount(
+      user.id,
+      'checkout-otp',
+    );
+
+    if (await this.isStaffAccount(user)) {
+      throw new AuthorizationError(
+        'Customer account required.',
+      );
+    }
+
+    return {
+      user: this.formatUser(user),
+      tokens: await this.issueSession(user, signJwt),
+    };
+  }
+
   private async issueSession(user: User, signJwt: SignJwt) {
     const accessToken = signJwt({ sub: user.id, role: user.role });
     const refreshToken = TokenService.generateRawRefreshToken();

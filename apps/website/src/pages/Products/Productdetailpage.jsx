@@ -1,3 +1,5 @@
+import { CHECKOUT_OTP_ENABLED } from "../../config/features";
+import { useGuestCartStore } from "../../store/useGuestCartStore";
 /* eslint-disable react-hooks/exhaustive-deps */
 /* eslint-disable no-unused-vars */
 import React, { useState, useEffect, useMemo } from "react";
@@ -315,6 +317,22 @@ export default function ProductDetailPage() {
   const maxQty = stockTracked ? activeStock : 50;
 
   const handleAddCart = async () => {
+    if (!user && CHECKOUT_OTP_ENABLED) {
+      if (isOutOfStock) return;
+      const payload = {
+        productId: p.id,
+        quantity: qty,
+        variantId: selectedVariant?.value || null,
+      };
+      const result = useGuestCartStore.getState().addItem(payload);
+      if (!result.success) {
+        toast.error(result.error || "Unable to add product");
+        return;
+      }
+      toast.success("Added to cart");
+      return;
+    }
+
     if (!user) {
       setShowLoginModal(true);
       return;
@@ -339,6 +357,31 @@ export default function ProductDetailPage() {
     }, 2000);
   };
   const handleBuyNow = async () => {
+    if (!user && CHECKOUT_OTP_ENABLED) {
+      if (isOutOfStock) return;
+      const payload = {
+        productId: p.id,
+        quantity: qty,
+        variantId: selectedVariant?.value || null,
+      };
+      const store = useGuestCartStore.getState();
+
+      const existing = store.items.find(
+        item => item.productId === payload.productId &&
+          (item.variantId || null) === (payload.variantId || null)
+      );
+
+      const result = existing
+        ? { success: true }
+        : store.addItem(payload);
+      if (!result.success) {
+        toast.error(result.error || "Unable to add product");
+        return;
+      }
+      navigate("/cart");
+      return;
+    }
+
     if (!user) {
       setShowLoginModal(true);
       return;

@@ -1,3 +1,4 @@
+import { CHECKOUT_OTP_ENABLED } from "../../config/features";
 /* eslint-disable no-unused-vars */
 /* eslint-disable react-hooks/exhaustive-deps */
 import { useState, useEffect, useRef } from "react";
@@ -22,6 +23,7 @@ import {
 import PageHero from "../../components/HeroPage";
 import { useConsultationStore } from "../../store/useConsultationStore";
 import { useAuthStore } from "../../store/useAuthStore";
+import GuestCheckoutOtp from "../../components/GuestCheckoutOtp";
 import { SavedProfilePicker } from "../../components/BirthProfiles";
 import { useNavigate, Link } from "react-router-dom";
 import MiniCalendar from "./MiniCalendar";
@@ -52,6 +54,12 @@ const FIELDS = [
     label: "Phone Number",
     type: "tel",
     placeholder: "Mobile number",
+  },
+  {
+    key: "email",
+    label: "Email Address",
+    type: "email",
+    placeholder: "Your email address",
   },
   { key: "dob", label: "Date of Birth", type: "date", placeholder: "" },
   { key: "tob", label: "Time of Birth", type: "time", placeholder: "" },
@@ -699,12 +707,14 @@ export default function Bookappointment() {
   const [form, setForm] = useState({
     name: "",
     phone: "",
+    email: "",
     dob: "",
     tob: "",
     pob: "",
     notes: "",
   });
   const [errors, setErrors] = useState({});
+  const [guestOtpOpen, setGuestOtpOpen] = useState(false);
 
   const {
     consultations,
@@ -729,6 +739,7 @@ export default function Bookappointment() {
       ...prev,
       name: prev.name || user.fullName || "",
       phone: prev.phone || user.phoneNumber || "",
+      email: prev.email || user.email || "",
     }));
   }, [user]);
   const navigate = useNavigate();
@@ -813,9 +824,13 @@ export default function Bookappointment() {
   };
 
   const handleConfirmAndPay = async () => {
-    if (!isAuthenticated) {
-      toast.error("Please login to book a consultation");
-      navigate("/register");
+    if (!useAuthStore.getState().isAuthenticated) {
+      if (CHECKOUT_OTP_ENABLED) {
+        setGuestOtpOpen(true);
+      } else {
+        toast.error("Please login to book a consultation");
+        navigate("/register");
+      }
       return;
     }
 
@@ -825,7 +840,8 @@ export default function Bookappointment() {
       ...(isMessageConsultation
         ? {}
         : { date: toBackendDate(selectedDate), slot: toBackendSlot(selectedSlot) }),
-      userId: user?.id ?? user?._id,
+      userId: useAuthStore.getState().user?.id
+        ?? useAuthStore.getState().user?._id,
       name: form.name,
       phone: form.phone,
       dob: form.dob,
@@ -1020,7 +1036,7 @@ export default function Bookappointment() {
               ) : (
                 <motion.button
                   type="button"
-                  onClick={handleConfirmAndPay}
+                  onClick={() => handleConfirmAndPay()}
                   disabled={isProcessing}
                   whileHover={!isProcessing ? { scale: 1.02 } : {}}
                   whileTap={!isProcessing ? { scale: 0.97 } : {}}
@@ -1044,6 +1060,31 @@ export default function Bookappointment() {
           </div>
         </div>
       </section>
+
+    {guestOtpOpen && (
+      <GuestCheckoutOtp
+        fullName={form.name}
+        phoneNumber={form.phone}
+        email={form.email}
+        onCancel={() => setGuestOtpOpen(false)}
+        onComplete={async (verifiedUserId) => {
+          const auth = useAuthStore.getState();
+          const currentId = auth.user?.id ?? auth.user?._id;
+
+          if (
+            !verifiedUserId ||
+            !auth.isAuthenticated ||
+            currentId !== verifiedUserId
+          ) {
+            throw new Error("Customer session changed.");
+          }
+
+          setGuestOtpOpen(false);
+          await handleConfirmAndPay();
+        }}
+      />
+    )}
+
     </>
   );
 }
