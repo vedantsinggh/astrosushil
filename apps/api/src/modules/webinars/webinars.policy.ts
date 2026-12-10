@@ -9,7 +9,6 @@ import type {
 import { ConflictError, ValidationError } from '../../errors/app-error';
 import type { WebinarAccessDecision, WebinarDiscoveryStatusFilter, WebinarJoinAvailabilityDto } from './webinars.types';
 
-const APPROVED_ZOOM_PATH_RE = /^\/(j|w|s|my)\/[A-Za-z0-9._-]+/i;
 const APPROVED_RECORDING_HOSTS = [
   'youtube.com',
   'www.youtube.com',
@@ -20,29 +19,27 @@ const APPROVED_RECORDING_HOSTS = [
   'cloudflarestream.com',
 ];
 
-export function isApprovedZoomUrl(rawUrl: string): boolean {
+/**
+ * Meeting links may point to any provider (Zoom, Google Meet, Teams, etc.).
+ * Only HTTPS URLs with a real host are accepted, so script or plain-HTTP links
+ * cannot be handed to entitled users.
+ */
+export function isApprovedMeetingUrl(rawUrl: string): boolean {
   try {
     const parsed = new URL(rawUrl.trim());
     if (parsed.protocol !== 'https:') return false;
-    const host = parsed.hostname.toLowerCase();
-    const isZoomHost =
-      host === 'zoom.us' ||
-      host.endsWith('.zoom.us') ||
-      host === 'zoom.gov' ||
-      host.endsWith('.zoom.gov');
-    if (!isZoomHost) return false;
-    return APPROVED_ZOOM_PATH_RE.test(parsed.pathname);
+    return parsed.hostname.length > 0;
   } catch {
     return false;
   }
 }
 
-export function assertValidZoomMeetingUrl(url: string | null | undefined): void {
+export function assertValidMeetingUrl(url: string | null | undefined): void {
   if (!url) return;
-  if (!isApprovedZoomUrl(url)) {
+  if (!isApprovedMeetingUrl(url)) {
     throw new ValidationError(
-      'Zoom meeting URL must be a valid HTTPS Zoom link (e.g. https://zoom.us/j/...)',
-      [{ field: 'zoomMeetingUrl', message: 'Must be an HTTPS Zoom meeting URL' }]
+      'Meeting URL must be a valid HTTPS link',
+      [{ field: 'zoomMeetingUrl', message: 'Must be an HTTPS meeting URL' }]
     );
   }
 }

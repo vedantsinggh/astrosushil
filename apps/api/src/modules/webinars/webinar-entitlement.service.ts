@@ -9,7 +9,7 @@ import { ConflictError, ForbiddenError, NotFoundError } from '../../errors/app-e
 import { prisma } from '../../services/prisma.service';
 import { getUploadedFileSignedUrl } from '../../services/storage/storage-refs';
 import { logger } from '../../utils/logger';
-import { evaluateJoinAvailability, evaluateWebinarAccess, isApprovedZoomUrl } from './webinars.policy';
+import { evaluateJoinAvailability, evaluateWebinarAccess, isApprovedMeetingUrl } from './webinars.policy';
 import { webinarsRepository } from './webinars.repository';
 import type { WebinarAccessDecision } from './webinars.types';
 
@@ -68,7 +68,7 @@ export const webinarEntitlementService = {
   },
 
   /**
-   * Returns the protected Zoom join link only when the authenticated user is authorized
+   * Returns the protected meeting join link only when the authenticated user is authorized
    * and the webinar is within the configured joining availability window.
    */
   async getJoinLink(userId: string, webinarIdOrSlug: string) {
@@ -89,8 +89,8 @@ export const webinarEntitlementService = {
     if (!availability.canJoin) {
       throw new ConflictError(availability.message);
     }
-    if (!webinar.zoomMeetingUrl || !isApprovedZoomUrl(webinar.zoomMeetingUrl)) {
-      throw new ConflictError('A valid Zoom meeting link is not available.');
+    if (!webinar.zoomMeetingUrl || !isApprovedMeetingUrl(webinar.zoomMeetingUrl)) {
+      throw new ConflictError('A valid meeting link is not available.');
     }
 
     return {

@@ -7,11 +7,27 @@ import {
   assertValidLifecycleTransition,
   assertValidTimezone,
   evaluateWebinarAccess,
+  isApprovedMeetingUrl,
   isValidLifecycleTransition,
   mapDiscoveryStatusToLifecycle,
 } from '../../src/modules/webinars/webinars.policy';
 
 describe('Webinar Policy Unit Tests', () => {
+  describe('Meeting URL validation', () => {
+    it('accepts HTTPS links from any meeting provider', () => {
+      expect(isApprovedMeetingUrl('https://zoom.us/j/12345')).toBe(true);
+      expect(isApprovedMeetingUrl('https://meet.google.com/abc-defg-hij')).toBe(true);
+      expect(isApprovedMeetingUrl('https://teams.microsoft.com/l/meetup-join/xyz')).toBe(true);
+      expect(isApprovedMeetingUrl('https://example.com/live')).toBe(true);
+    });
+
+    it('rejects non-HTTPS and malformed links', () => {
+      expect(isApprovedMeetingUrl('http://zoom.us/j/12345')).toBe(false);
+      expect(isApprovedMeetingUrl('javascript:alert(1)')).toBe(false);
+      expect(isApprovedMeetingUrl('not a url')).toBe(false);
+    });
+  });
+
   describe('Lifecycle transitions', () => {
     it('allows valid transitions: SCHEDULED -> LIVE, SCHEDULED -> CANCELLED, LIVE -> COMPLETED, LIVE -> CANCELLED', () => {
       expect(isValidLifecycleTransition('SCHEDULED', 'LIVE')).toBe(true);

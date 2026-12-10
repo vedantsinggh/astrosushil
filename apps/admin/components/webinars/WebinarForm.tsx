@@ -127,11 +127,11 @@ export function WebinarForm({ initial }: { initial?: AdminWebinarItem }) {
     if (zoomMeetingUrl.trim()) {
       try {
         const parsed = new URL(zoomMeetingUrl.trim());
-        if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') {
-          return 'Zoom meeting URL must use http:// or https://.';
+        if (parsed.protocol !== 'https:') {
+          return 'Meeting URL must use https://.';
         }
       } catch {
-        return 'Zoom meeting URL is not a valid URL.';
+        return 'Meeting URL is not a valid URL.';
       }
     }
     return null;
@@ -387,21 +387,21 @@ export function WebinarForm({ initial }: { initial?: AdminWebinarItem }) {
         </div>
       </div>
 
-      {/* 4. Zoom Configuration */}
+      {/* 4. Meeting Link */}
       <div className="card">
-        <h2 style={{ fontSize: '1.05rem', fontWeight: 600, marginBottom: '0.5rem' }}>4. Zoom Configuration</h2>
+        <h2 style={{ fontSize: '1.05rem', fontWeight: 600, marginBottom: '0.5rem' }}>4. Meeting Link</h2>
         <p style={{ fontSize: '0.82rem', color: 'var(--text-secondary)', marginBottom: '0.85rem' }}>
-          The Zoom URL is never returned in public discovery or admin listing APIs. It is only shared with entitled users.
+          Any HTTPS meeting link works (Zoom, Google Meet, Teams, etc.). The link is never returned in public discovery or admin listing APIs. It is only shared with entitled users.
         </p>
         <div>
-          <label htmlFor="webinar-zoom" style={labelStyle}>Zoom Meeting URL</label>
+          <label htmlFor="webinar-zoom" style={labelStyle}>Meeting URL</label>
           <input
             id="webinar-zoom"
             type="url"
             className="input-control"
             value={zoomMeetingUrl}
             onChange={(e) => setZoomMeetingUrl(e.target.value)}
-            placeholder="https://zoom.us/j/..."
+            placeholder="https://meet.google.com/... or https://zoom.us/j/..."
           />
         </div>
       </div>

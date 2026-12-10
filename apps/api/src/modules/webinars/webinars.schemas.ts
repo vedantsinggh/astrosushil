@@ -4,7 +4,7 @@ import {
   WebinarLifecycleStatus,
   WebinarPublicationStatus,
 } from '@prisma/client';
-import { isApprovedRecordingUrl, isApprovedZoomUrl, isValidIanaTimezone } from './webinars.policy';
+import { isApprovedRecordingUrl, isApprovedMeetingUrl, isValidIanaTimezone } from './webinars.policy';
 
 const accessTypeFilterSchema = z
   .string()
@@ -96,8 +96,8 @@ export const CreateWebinarSchema = z
     zoomMeetingUrl: z
       .string()
       .trim()
-      .url('Zoom meeting URL must be a valid URL')
-      .refine(isApprovedZoomUrl, 'Zoom meeting URL must be an HTTPS Zoom link (e.g. https://zoom.us/j/...)')
+      .url('Meeting URL must be a valid URL')
+      .refine(isApprovedMeetingUrl, 'Meeting URL must be an HTTPS link')
       .nullable()
       .optional(),
     accessType: z.nativeEnum(WebinarAccessType).default('FREE'),
@@ -161,8 +161,8 @@ export const UpdateWebinarSchema = z.object({
   zoomMeetingUrl: z
     .string()
     .trim()
-    .url('Zoom meeting URL must be a valid URL')
-    .refine(isApprovedZoomUrl, 'Zoom meeting URL must be an HTTPS Zoom link (e.g. https://zoom.us/j/...)')
+    .url('Meeting URL must be a valid URL')
+    .refine(isApprovedMeetingUrl, 'Meeting URL must be an HTTPS link')
     .nullable()
     .optional(),
   accessType: z.nativeEnum(WebinarAccessType).optional(),

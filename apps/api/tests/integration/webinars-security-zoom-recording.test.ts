@@ -64,12 +64,12 @@ describe('Webinar Zoom & Recording Security Audit Tests (Phase 6)', () => {
     expect(LOG_REDACT_KEYS).toContain('signedUrl');
   });
 
-  it('rejects non-HTTPS or non-Zoom meeting URLs and unapproved recording hosts', async () => {
+  it('rejects non-HTTPS meeting URLs and unapproved recording hosts', async () => {
     for (const badZoom of [
       'http://zoom.us/j/12345',
-      'https://evil.example.com/j/12345',
+      'http://meet.google.com/abc-defg-hij',
       'javascript:alert(1)',
-      'https://zoom.us/unknown-path',
+      'not a url',
     ]) {
       const res = await app.inject({
         method: 'POST',
