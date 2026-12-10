@@ -6,6 +6,11 @@ import { z } from 'zod/v3';
 dotenv.config({ path: path.resolve(process.cwd(), '.env') });
 
 const configSchema = z.object({
+  CHECKOUT_OTP_ENABLED: z
+    .enum(['true', 'false'])
+    .default('false')
+    .transform((value) => value === 'true'),
+
   NODE_ENV: z.enum(['development', 'production', 'test']).default('development'),
   PORT: z.coerce.number().int().positive().default(3000),
   HOST: z.string().default('0.0.0.0'),

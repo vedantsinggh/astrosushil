@@ -12,6 +12,7 @@ import { Breadcrumb } from "../../components/HeroPage";
 import Include from "./Include";
 import { useAuthStore } from "@/store/useAuthStore";
 import LoginRequiredModal from "@/utils/LoginRequiredModal";
+import { CHECKOUT_OTP_ENABLED } from "../../config/features";
 import {
   SHARED_REPORT_ASSETS,
   getReportMeta,
@@ -32,7 +33,7 @@ export default function ReportsDetails() {
 
   const handleOrderNow = () => {
     if (!isReportPurchasable(report)) return;
-    if (!user) {
+    if (!user && !CHECKOUT_OTP_ENABLED) {
       setLoginModalOpen(true);
       return;
     }

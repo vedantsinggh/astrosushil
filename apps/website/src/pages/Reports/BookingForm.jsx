@@ -8,6 +8,9 @@ import { useAstrologyStore } from "../../store/useAstrologyStore";
 import { trackPurchase } from "../../utils/analytics";
 import PhoneInput from "@/lib/phoneInput";
 import { SavedProfilePicker } from "../../components/BirthProfiles";
+import GuestCheckoutOtp from "../../components/GuestCheckoutOtp";
+import { CHECKOUT_OTP_ENABLED } from "../../config/features";
+import { useAuthStore } from "../../store/useAuthStore";
 import { useBirthProfileStore } from "../../store/useBirthProfileStore";
 import { toLocalDateKey } from "../../utils/date";
 import { getReportMeta, isReportPurchasable } from "../../data/reportCatalogMeta";
@@ -92,6 +95,15 @@ export default function BookingForm() {
     groomTimezone: "",
   });
   const [errors, setErrors] = useState({});
+  const authInitialized = useAuthStore((s) => s.authInitialized);
+  const isAuthenticated = useAuthStore((s) => s.isAuthenticated);
+  const [purchaserOpen, setPurchaserOpen] = useState(false);
+  const [guestOtpOpen, setGuestOtpOpen] = useState(false);
+  const [purchaser, setPurchaser] = useState({
+    fullName: "",
+    email: "",
+    phoneNumber: "",
+  });
   const [btnState, setBtnState] = useState("idle"); // "idle" | "buying" | "verifying"
 
   const [suggestions, setSuggestions] = useState([]);
@@ -284,12 +296,40 @@ export default function BookingForm() {
     });
 
   const handleSubmit = async () => {
+    if (!isReportPurchasable(report)) return;
+
+    if (
+      CHECKOUT_OTP_ENABLED &&
+      !useAuthStore.getState().authInitialized
+    ) return;
     // Double click guard
     if (processingRef.current) return;
 
     const errs = validate();
     if (Object.keys(errs).length > 0) {
       setErrors(errs);
+      return;
+    }
+
+    if (
+      CHECKOUT_OTP_ENABLED &&
+      !useAuthStore.getState().isAuthenticated
+    ) {
+      if (isMatchMaking) {
+        setPurchaser({
+          fullName: form.brideFullName.trim(),
+          email: form.brideEmail.trim(),
+          phoneNumber: form.brideWhatsapp.trim(),
+        });
+        setPurchaserOpen(true);
+      } else {
+        setPurchaser({
+          fullName: form.fullName.trim(),
+          email: form.email.trim(),
+          phoneNumber: form.whatsapp.trim(),
+        });
+        setGuestOtpOpen(true);
+      }
       return;
     }
 
@@ -521,10 +561,149 @@ export default function BookingForm() {
   }
 
   const includedItems = report.benefits?.length > 0 ? report.benefits : meta.highlights || [];
-  const isDisabled = btnState !== "idle";
+  const isDisabled =
+    btnState !== "idle" ||
+    (CHECKOUT_OTP_ENABLED &&
+      (!authInitialized || purchaserOpen || guestOtpOpen));
 
   return (
     <div className="min-h-screen bg-[#f5f0e8] font-body py-10 px-4">
+      {CHECKOUT_OTP_ENABLED && purchaserOpen && (
+        <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/60 p-4">
+          <div className="w-full max-w-md rounded-2xl bg-white p-6">
+            <h2 className="text-xl font-bold text-primary">
+              Purchaser details
+            </h2>
+            <p className="mt-2 text-sm text-gray-600">
+              Confirm your own contact details to verify your account.
+            </p>
+
+            <form
+              className="mt-4 space-y-3"
+              onSubmit={(e) => {
+                e.preventDefault();
+                if (
+                  !purchaser.fullName.trim() ||
+                  (!purchaser.email.trim() &&
+                    !purchaser.phoneNumber.trim())
+                ) {
+                  alert("Enter your name and email or mobile number.");
+                  return;
+                }
+                setPurchaserOpen(false);
+                setGuestOtpOpen(true);
+              }}
+            >
+              {isMatchMaking && (
+                <div className="flex gap-2">
+                  <button
+                    type="button"
+                    className="flex-1 rounded-lg border p-2"
+                    onClick={() => setPurchaser({
+                      fullName: form.brideFullName,
+                      email: form.brideEmail,
+                      phoneNumber: form.brideWhatsapp,
+                    })}
+                  >
+                    Use Bride Details
+                  </button>
+                  <button
+                    type="button"
+                    className="flex-1 rounded-lg border p-2"
+                    onClick={() => setPurchaser({
+                      fullName: form.groomFullName,
+                      email: form.groomEmail,
+                      phoneNumber: form.groomWhatsapp,
+                    })}
+                  >
+                    Use Groom Details
+                  </button>
+                </div>
+              )}
+
+              <input
+                required
+                maxLength={150}
+                placeholder="Your full name"
+                className="w-full rounded-xl border p-3"
+                value={purchaser.fullName}
+                onChange={(e) =>
+                  setPurchaser((p) => ({
+                    ...p, fullName: e.target.value
+                  }))
+                }
+              />
+
+              <input
+                type="email"
+                maxLength={254}
+                placeholder="Your email address"
+                className="w-full rounded-xl border p-3"
+                value={purchaser.email}
+                onChange={(e) =>
+                  setPurchaser((p) => ({
+                    ...p, email: e.target.value
+                  }))
+                }
+              />
+
+              <PhoneInput
+                country="in"
+                value={purchaser.phoneNumber.replace(/^\\+/, "")}
+                onChange={(value) =>
+                  setPurchaser((p) => ({
+                    ...p,
+                    phoneNumber: value ? "+" + value : ""
+                  }))
+                }
+                inputStyle={getPhoneInputStyle(false)}
+                buttonStyle={getPhoneButtonStyle(false)}
+              />
+
+              <button
+                type="submit"
+                className="w-full rounded-xl bg-primary p-3 text-white"
+              >
+                Continue to verification
+              </button>
+
+              <button
+                type="button"
+                className="w-full p-2 text-gray-600"
+                onClick={() => setPurchaserOpen(false)}
+              >
+                Cancel
+              </button>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {CHECKOUT_OTP_ENABLED && guestOtpOpen && (
+        <GuestCheckoutOtp
+          fullName={purchaser.fullName}
+          email={purchaser.email}
+          phoneNumber={purchaser.phoneNumber}
+          onCancel={() => {
+            setGuestOtpOpen(false);
+          }}
+          onComplete={async (verifiedUserId) => {
+            const auth = useAuthStore.getState();
+            const currentId = auth.user?.id ?? auth.user?._id;
+
+            if (
+              !verifiedUserId ||
+              !auth.isAuthenticated ||
+              currentId !== verifiedUserId
+            ) {
+              throw new Error("Customer session changed.");
+            }
+
+            setGuestOtpOpen(false);
+            await handleSubmit();
+          }}
+        />
+      )}
       <div className="text-center mb-10">
         <p className="text-gold font-body text-sm tracking-widest uppercase mb-1">
           Jyotish Vedic Astrology
@@ -593,7 +772,9 @@ export default function BookingForm() {
             Your Details
           </h3>
 
-          {!isMatchMaking && <SavedProfilePicker onPick={fillFromProfile("")} />}
+          {!isMatchMaking &&
+            (!CHECKOUT_OTP_ENABLED || isAuthenticated) &&
+            <SavedProfilePicker onPick={fillFromProfile("")} />}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-5">
             {!isMatchMaking ? (
               <>
@@ -796,7 +977,7 @@ export default function BookingForm() {
                     <h4 className="font-heading text-lg text-primary mb-2">
                       Bride Details
                     </h4>
-                    <SavedProfilePicker label="Fill from a saved birth profile" onPick={fillFromProfile("bride")} />
+                    {(!CHECKOUT_OTP_ENABLED || isAuthenticated) && <SavedProfilePicker label="Fill from a saved birth profile" onPick={fillFromProfile("bride")} />}
                     <p className="text-sm text-[#555]">
                       Enter the bride's details for matchmaking report
                       generation.
@@ -1007,7 +1188,7 @@ export default function BookingForm() {
                     <h4 className="font-heading text-lg text-primary mb-2">
                       Groom Details
                     </h4>
-                    <SavedProfilePicker label="Fill from a saved birth profile" onPick={fillFromProfile("groom")} />
+                    {(!CHECKOUT_OTP_ENABLED || isAuthenticated) && <SavedProfilePicker label="Fill from a saved birth profile" onPick={fillFromProfile("groom")} />}
                     <p className="text-sm text-[#555]">
                       Enter the groom's details for matchmaking report
                       generation.

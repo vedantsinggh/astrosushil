@@ -19,6 +19,7 @@ import PageHero from "../../components/HeroPage";
 import { useConsultationStore } from "../../store/useConsultationStore";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { useAuthStore } from "../../store/useAuthStore";
+import { CHECKOUT_OTP_ENABLED } from "../../config/features";
 import BookingModal from "./BookingModal";
 import toast from "react-hot-toast";
 import Seo from "../../components/Seo";
@@ -213,7 +214,15 @@ export default function ConsultationSection() {
   const plans = consultations.filter((c) => c.type === activeTab && c.isActive);
 
   const handleBook = (plan) => {
-    if (!isAuthenticated) {
+    if (
+      CHECKOUT_OTP_ENABLED &&
+      !useAuthStore.getState().authInitialized
+    ) return;
+
+    if (
+      !useAuthStore.getState().isAuthenticated &&
+      !CHECKOUT_OTP_ENABLED
+    ) {
       toast.error("Please login to book a consultation");
       navigate("/dashboard/");
       return;

@@ -18,11 +18,21 @@ const slideUp = {
   },
   exit: { opacity: 0, y: 30, transition: { duration: 0.25 } },
 };
-export function AddAddressModal({ isOpen, onClose, onAdd,  }) {
+export function AddAddressModal({
+  isOpen,
+  onClose,
+  onAdd,
+  guestMode = false,
+  contactOnly = false,
+  onGuestDetails,
+  inline = false,
+  submitDisabled = false,
+}) {
  const { addAddress, loading } = useAuthStore();
 
   const [form, setForm] = useState({
     name: "",
+    email: "",
     phone: "",
     addressLine1: "",
     addressLine2: "",
@@ -36,14 +46,34 @@ export function AddAddressModal({ isOpen, onClose, onAdd,  }) {
   const validate = () => {
     const e = {};
     if (form.name.trim().length < 2) e.name = "Name is required";
-    if (!/^\+?[1-9]\d{6,14}$/.test(form.phone)) e.phone = "Enter a valid phone number";
-    if (!form.addressLine1.trim()) e.addressLine1 = "Address is required";
-    else if (form.addressLine1.trim().length < 5)
-      e.addressLine1 = "Address must be at least 5 characters";
-    if (form.city.trim().length < 2) e.city = "City is required";
-    if (form.state.trim().length < 2) e.state = "State is required";
-    if (!/^\d{6}$/.test(form.pincode))
-      e.pincode = "Enter valid 6-digit pincode";
+    if (
+      (!guestMode || !contactOnly || form.phone.trim()) &&
+      !/^\+?[1-9]\d{6,14}$/.test(form.phone)
+    ) e.phone = "Enter a valid phone number";
+    if (!guestMode || !contactOnly) {
+      if (!form.addressLine1.trim()) e.addressLine1 = "Address is required";
+      else if (form.addressLine1.trim().length < 5)
+        e.addressLine1 = "Address must be at least 5 characters";
+      if (form.city.trim().length < 2) e.city = "City is required";
+      if (form.state.trim().length < 2) e.state = "State is required";
+      if (!/^\d{6}$/.test(form.pincode))
+        e.pincode = "Enter valid 6-digit pincode";
+    }
+    if (
+      guestMode &&
+      form.email.trim() &&
+      !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(form.email.trim())
+    ) {
+      e.email = "Enter a valid email address";
+    }
+
+    if (
+      guestMode && contactOnly &&
+      !form.phone.trim() && !form.email.trim()
+    ) {
+      e.email = "Enter your email or mobile number";
+    }
+
     return e;
   };
 const handleSubmit = async () => {
@@ -71,6 +101,17 @@ const handleSubmit = async () => {
     isDefault: false,
   };
 
+  if (guestMode) {
+    if (typeof onGuestDetails !== "function") return;
+
+    onGuestDetails({
+      ...payload,
+      email: form.email.trim(),
+    });
+
+    return;
+  }
+
   const res = await addAddress(payload);
 
   if (res?.success) {
@@ -78,6 +119,7 @@ const handleSubmit = async () => {
 
     setForm({
       name: "",
+      email: "",
       phone: "",
       addressLine1: "",
       addressLine2: "",
@@ -115,45 +157,29 @@ const handleSubmit = async () => {
     </div>
   );
 
-  return (
-    <AnimatePresence>
-      {isOpen && (
-        <motion.div
-          variants={overlayVariant}
-          initial="hidden"
-          animate="show"
-          exit="exit"
-          className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-4 bg-black/50 backdrop-blur-sm"
-          onClick={(e) => e.target === e.currentTarget && onClose()}
-        >
-          <motion.div
-            variants={slideUp}
-            initial="hidden"
-            animate="show"
-            exit="exit"
-            className="w-full max-w-lg bg-white rounded-3xl shadow-2xl overflow-hidden"
-          >
+  const content = (
+    <>
             {/* Header */}
             <div className="flex items-center justify-between px-6 py-5 border-b border-gray-100">
               <div>
                 <h2 className="text-lg font-bold text-gray-900">
-                  Add New Address
+                  {guestMode ? (contactOnly ? "Contact Details" : "Customer Details & Delivery Address") : "Add New Address"}
                 </h2>
                 <p className="text-xs text-gray-500 mt-0.5">
-                  Fill in your delivery details
+                  {guestMode && contactOnly ? "Fill in your contact details" : "Fill in your delivery details"}
                 </p>
               </div>
-              <button
+              {!inline && <button
                 onClick={onClose}
                 className="w-8 h-8 flex items-center justify-center rounded-full hover:bg-gray-100 transition-colors text-gray-400 hover:text-gray-600"
               >
                 <X className="w-4 h-4" />
-              </button>
+              </button>}
             </div>
 
             {/* Form */}
-            <div className="px-6 py-5 max-h-[70vh] overflow-y-auto">
-              <div className="mb-5">
+            <div className={inline ? "px-6 py-5" : "px-6 py-5 max-h-[70vh] overflow-y-auto"}>
+              <div className="mb-5" hidden={guestMode && contactOnly}>
                 <label className="block text-xs font-semibold text-gray-500 uppercase tracking-wider mb-2">
                   Address Type
                 </label>
@@ -183,6 +209,13 @@ const handleSubmit = async () => {
 
               <div className="grid grid-cols-2 gap-4">
                 {field("name", "Full Name", "Your full name")}
+
+                {guestMode && field(
+                  "email",
+                  "Email Address (Optional)",
+                  "Your email address",
+                  "email"
+                )}
                 <div className="col-span-2">
                   <label className="block text-xs font-semibold text-gray-500 uppercase tracking-wider mb-1.5">
                     Phone Number
@@ -228,6 +261,8 @@ const handleSubmit = async () => {
                     </p>
                   )}
                 </div>
+                {(!guestMode || !contactOnly) && (
+                  <>
                 {field(
                   "addressLine1",
                   "Address Line 1",
@@ -241,22 +276,24 @@ const handleSubmit = async () => {
                 {field("city", "City", "City", "text", true)}
                 {field("state", "State", "State", "text", true)}
                 {field("pincode", "Pincode", "6-digit pincode", "text", true)}
+                  </>
+                )}
               </div>
             </div>
 
             {/* Footer */}
             <div className="px-6 py-4 border-t border-gray-100 flex gap-3">
-              <button
+              {!inline && <button
                 onClick={onClose}
                 className="flex-1 py-2.5 rounded-xl border-2 border-gray-200 text-sm font-semibold text-gray-600 hover:bg-gray-50 transition-colors"
               >
                 Cancel
-              </button>
+              </button>}
               <motion.button
                 whileHover={{ scale: 1.02 }}
                 whileTap={{ scale: 0.98 }}
                 onClick={handleSubmit}
-                disabled={loading}
+                disabled={loading || submitDisabled}
                 className="flex-1 py-2.5 rounded-xl bg-primary text-white text-sm font-semibold hover:bg-teal-800 transition-colors disabled:opacity-60 flex items-center justify-center gap-2 shadow-md shadow-teal-200"
               >
                 {loading ? (
@@ -264,10 +301,40 @@ const handleSubmit = async () => {
                     <Loader2 className="w-4 h-4 animate-spin" /> Saving…
                   </>
                 ) : (
-                  "Save Address"
+                  guestMode ? "Continue to Verification" : "Save Address"
                 )}
               </motion.button>
             </div>
+    </>
+  );
+
+  if (inline) {
+    return (
+      <div className="bg-white rounded-2xl border border-gray-100">
+        {content}
+      </div>
+    );
+  }
+
+  return (
+    <AnimatePresence>
+      {isOpen && (
+        <motion.div
+          variants={overlayVariant}
+          initial="hidden"
+          animate="show"
+          exit="exit"
+          className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-4 bg-black/50 backdrop-blur-sm"
+          onClick={(e) => e.target === e.currentTarget && onClose()}
+        >
+          <motion.div
+            variants={slideUp}
+            initial="hidden"
+            animate="show"
+            exit="exit"
+            className="w-full max-w-lg bg-white rounded-3xl shadow-2xl overflow-hidden"
+          >
+            {content}
           </motion.div>
         </motion.div>
       )}

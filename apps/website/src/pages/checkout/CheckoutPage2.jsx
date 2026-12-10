@@ -31,6 +31,12 @@ import toast from "react-hot-toast";
 import axios from "axios";
 import { API_BASE_URL } from "../../config/api";
 import { useAuthStore } from "../../store/useAuthStore";
+import { useGuestCartQuote } from "../../hooks/useGuestCartQuote";
+import { useGuestCartStore } from "../../store/useGuestCartStore";
+import { CHECKOUT_OTP_ENABLED } from "../../config/features";
+import GuestCheckoutOtp from "../../components/GuestCheckoutOtp";
+import { completeGuestCartTransfer } from "../../utils/guest-cart-transfer";
+import { saveGuestAddress } from "../../utils/checkout-api";
 import { useSettingStore } from "../../store/usSettingStore";
 import { paiseToRupees } from "../../utils/money";
 import { AddAddressModal } from "../Profile/AddAddressModal";
@@ -363,7 +369,23 @@ function PaymentMethodSelector({ selected, onChange, stepNumber, methods }) {
 export default function CheckoutPage2() {
   const { convert, currency, rates } = useCurrency();
   const [open, setOpen] = useState(false);
-  const { user, isAuthenticated, addresses: rawAddresses, getAddresses, addAddress } = useAuthStore();
+  const {
+    user, isAuthenticated, authInitialized,
+    addresses: rawAddresses, getAddresses, addAddress
+  } = useAuthStore();
+
+  const guestMode =
+    CHECKOUT_OTP_ENABLED && authInitialized && !isAuthenticated;
+
+  const guestQuote = useGuestCartQuote(guestMode);
+  const guestItems = useGuestCartStore(s => s.items);
+  const pendingTransfer = useGuestCartStore(s => s.pendingTransfer);
+  const [guestDetails, setGuestDetails] = useState(null);
+  const [guestVerifiedUserId, setGuestVerifiedUserId] = useState(null);
+  const [guestAddressId, setGuestAddressId] = useState(null);
+  const [guestOtpOpen, setGuestOtpOpen] = useState(false);
+  const [guestTransferBusy, setGuestTransferBusy] = useState(false);
+  const [guestTransferError, setGuestTransferError] = useState(null);
   // The address API returns `id`, `phoneNumber`, `postalCode` and an upper-case `type`.
   const addresses = useMemo(() => (rawAddresses || []).map(toAddressView), [rawAddresses]);
 
@@ -382,7 +404,7 @@ export default function CheckoutPage2() {
   const [paymentMethod, setPaymentMethod] = useState("razorpay");
 
   const {
-    cart,
+    cart: accountCart,
     getCartItems,
     getCartTotal,
     applyCoupon,
@@ -392,6 +414,8 @@ export default function CheckoutPage2() {
     couponError,
   } = useCartStore();
 
+  const cart = guestMode ? guestQuote.cart : accountCart;
+
   const { processPayment, processingPayment } = usePaymentStore();
 
   const hasPhysicalProduct = (cart?.items || []).some(
@@ -399,13 +423,20 @@ export default function CheckoutPage2() {
   );
 
   useEffect(() => {
+    if (!authInitialized) return;
+
     if (!isAuthenticated) {
+      if (CHECKOUT_OTP_ENABLED) {
+        fetchSettings();
+        return;
+      }
+
       navigate("/dashboard/");
       return;
     }
     getCartItems();
     fetchSettings(); // ← fetch settings on mount
-  }, [isAuthenticated]);
+  }, [isAuthenticated, authInitialized]);
 
   // The cart loads after mount, so addresses are fetched once it turns out to need shipping.
   useEffect(() => {
@@ -440,7 +471,7 @@ export default function CheckoutPage2() {
     !!shippingQuote?.data;
 
   useEffect(() => {
-    if (!hasPhysicalProduct || !selectedAddress) return;
+    if (!isAuthenticated || !hasPhysicalProduct || !selectedAddress) return;
 
     const controller = new AbortController();
 
@@ -465,7 +496,7 @@ export default function CheckoutPage2() {
     });
 
     return () => controller.abort();
-  }, [selectedAddressId, cart, hasPhysicalProduct, selectedAddress]);
+  }, [selectedAddressId, cart, hasPhysicalProduct, selectedAddress, isAuthenticated]);
 
   const subtotal = quoteReady
     ? paiseToRupees(shippingQuote.data.subTotal)
@@ -486,6 +517,87 @@ export default function CheckoutPage2() {
   const total = quoteReady
     ? paiseToRupees(shippingQuote.data.totalAmount)
     : (cart?.totalAmount ?? Math.max(0, subtotal + shipping + tax - couponDiscount));
+
+  const handleVerifiedGuestCart = async (verifiedUserId) => {
+    const auth = useAuthStore.getState();
+    const currentUserId = auth.user?.id || auth.user?._id;
+    const expectedUserId =
+      typeof verifiedUserId === "string"
+        ? verifiedUserId
+        : guestVerifiedUserId;
+
+    if (
+      !auth.isAuthenticated ||
+      !currentUserId ||
+      (guestDetails && expectedUserId !== currentUserId)
+    ) {
+      setGuestTransferError("Customer session changed. Please verify again.");
+      return;
+    }
+
+    setGuestTransferBusy(true);
+    setGuestTransferError(null);
+
+    try {
+      const result = await completeGuestCartTransfer();
+
+      if (!result.success || result.refreshRequired) {
+        throw new Error("Unable to refresh your cart. Please retry.");
+      }
+
+      if (guestDetails?.addressLine1) {
+        const address = await saveGuestAddress(
+          currentUserId,
+          guestDetails
+        );
+
+        const refreshed = await getAddresses();
+
+        if (!refreshed?.success) {
+          throw new Error("Unable to refresh delivery address. Please retry.");
+        }
+
+        const latestAuth = useAuthStore.getState();
+        const latestUserId =
+          latestAuth.user?.id || latestAuth.user?._id;
+
+        if (!latestAuth.isAuthenticated || latestUserId !== currentUserId) {
+          throw new Error("Customer session changed. Please verify again.");
+        }
+
+        setGuestAddressId(address.id);
+        setSelectedAddressId(address.id);
+      }
+
+      const refreshedCart = await getCartItems();
+
+      if (!refreshedCart?.success) {
+        throw new Error("Unable to refresh cart. Please retry.");
+      }
+    } catch (err) {
+      setGuestTransferError(
+        err.response?.data?.error?.message ||
+        err.message ||
+        "Unable to complete cart transfer."
+      );
+    } finally {
+      setGuestTransferBusy(false);
+    }
+  };
+
+  const handleGuestDetails = (data) => {
+    if (!guestMode || !guestQuote.ready) return;
+
+    setGuestDetails({
+      ...data,
+      name: data.fullName || data.name || "",
+      phone: data.phoneNumber || data.phone || "",
+      email: data.email || "",
+    });
+
+    setOpen(false);
+    setGuestOtpOpen(true);
+  };
 
   const handleAddAddress = async (data) => {
     const result = await addAddress({
@@ -524,6 +636,21 @@ export default function CheckoutPage2() {
   };
 
   const handlePlaceOrder = async () => {
+    if (!useAuthStore.getState().isAuthenticated) {
+      toast.error("Customer verification required");
+      return;
+    }
+
+    const guestCart = useGuestCartStore.getState();
+
+    if (
+      CHECKOUT_OTP_ENABLED &&
+      (guestCart.items.length || guestCart.pendingTransfer)
+    ) {
+      toast.error("Complete guest cart transfer first");
+      return;
+    }
+
     if (hasPhysicalProduct && !quoteReady) {
       toast.error("Please wait for shipping calculation");
       return;
@@ -566,6 +693,52 @@ export default function CheckoutPage2() {
     }
   };
 
+  if (guestTransferBusy) {
+    return (
+      <div className="min-h-screen flex flex-col items-center justify-center gap-4">
+        <Loader2 className="w-7 h-7 animate-spin text-primary" />
+        <p>Preparing your verified checkout...</p>
+      </div>
+    );
+  }
+
+  if (
+    CHECKOUT_OTP_ENABLED &&
+    isAuthenticated &&
+    (guestTransferError || guestItems.length > 0 || pendingTransfer)
+  ) {
+    return (
+      <div className="min-h-screen flex flex-col items-center justify-center gap-4 p-5">
+        <p>{guestTransferError || "Complete your cart transfer to continue."}</p>
+        <button
+          type="button"
+          onClick={handleVerifiedGuestCart}
+          className="px-5 py-3 bg-primary text-white rounded-xl"
+        >
+          Continue Checkout
+        </button>
+      </div>
+    );
+  }
+
+  if (!authInitialized || (guestMode && guestQuote.loading)) {
+    return (
+      <div className="min-h-screen flex items-center justify-center">
+        <Loader2 className="w-7 h-7 animate-spin text-primary" />
+      </div>
+    );
+  }
+
+  if (guestMode && guestQuote.error) {
+    return (
+      <div className="min-h-screen flex flex-col items-center justify-center gap-4 p-5">
+        <p className="text-red-600">{guestQuote.error}</p>
+        <button onClick={guestQuote.refresh}>Retry</button>
+        <button onClick={() => navigate("/cart")}>Back to Cart</button>
+      </div>
+    );
+  }
+
   if ((cart?.items || []).length === 0) {
     return (
       <motion.div
@@ -606,7 +779,24 @@ export default function CheckoutPage2() {
             animate="show"
             className="space-y-5"
           >
-            {hasPhysicalProduct && (
+            {guestMode && (
+              <AddAddressModal
+                inline
+                isOpen
+                guestMode
+                contactOnly={!hasPhysicalProduct}
+                onGuestDetails={handleGuestDetails}
+                submitDisabled={
+                  !guestQuote.ready ||
+                  cart?.canCheckout === false ||
+                  guestOtpOpen ||
+                  guestTransferBusy
+                }
+                onClose={() => {}}
+              />
+            )}
+
+            {!guestMode && hasPhysicalProduct && (
               <motion.div
                 variants={fadeUp}
                 className="bg-white rounded-2xl shadow-sm border border-gray-100 overflow-hidden"
@@ -876,6 +1066,11 @@ export default function CheckoutPage2() {
               whileTap={{ scale: 0.98 }}
               onClick={handlePlaceOrder}
               disabled={
+                !isAuthenticated ||
+                guestTransferBusy ||
+                !!guestTransferError ||
+                (CHECKOUT_OTP_ENABLED &&
+                  (guestItems.length > 0 || !!pendingTransfer)) ||
                 processingPayment ||
                 (hasPhysicalProduct && !quoteReady) ||
                 (hasPhysicalProduct && !selectedAddress) ||
@@ -904,7 +1099,7 @@ export default function CheckoutPage2() {
               )}
             </motion.button>
 
-            {hasPhysicalProduct && !selectedAddress && (
+            {!guestMode && hasPhysicalProduct && !selectedAddress && (
               <motion.p
                 initial={{ opacity: 0 }}
                 animate={{ opacity: 1 }}
@@ -926,14 +1121,42 @@ export default function CheckoutPage2() {
       </div>
 
       <AnimatePresence>
-        {hasPhysicalProduct && (
+        {(!guestMode && hasPhysicalProduct) && (
           <AddAddressModal
+            guestMode={guestMode}
+            contactOnly={guestMode && !hasPhysicalProduct}
+            onGuestDetails={handleGuestDetails}
             isOpen={open}
             onClose={() => setOpen(false)}
             onAdd={handleAddAddress}
           />
         )}
       </AnimatePresence>
+
+      {guestOtpOpen && guestDetails && (
+        <GuestCheckoutOtp
+          fullName={guestDetails.name}
+          phoneNumber={guestDetails.phone}
+          email={guestDetails.email}
+          onCancel={() => setGuestOtpOpen(false)}
+          onComplete={(verifiedId) => {
+            const auth = useAuthStore.getState();
+            const currentId = auth.user?.id ?? auth.user?._id;
+
+            if (
+              !verifiedId ||
+              !auth.isAuthenticated ||
+              currentId !== verifiedId
+            ) {
+              throw new Error("Customer session changed.");
+            }
+
+            setGuestVerifiedUserId(verifiedId);
+            setGuestOtpOpen(false);
+            void handleVerifiedGuestCart(verifiedId);
+          }}
+        />
+      )}
     </div>
   );
 }

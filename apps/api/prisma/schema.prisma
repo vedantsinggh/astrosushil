@@ -2137,3 +2137,16 @@ model NotificationCampaign {
   @@map("notification_campaigns")
 }
 // ===== end admin notification campaigns =====
+
+
+model GuestCartTransfer {
+  id          String   @id @default(uuid())
+  userId      String
+  transferKey String
+  payloadHash String
+  createdAt   DateTime @default(now())
+
+  @@unique([userId, transferKey])
+  @@index([createdAt])
+  @@map("guest_cart_transfers")
+}
