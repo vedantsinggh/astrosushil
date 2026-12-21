@@ -23,7 +23,9 @@ export interface WhatsAppMessage {
   /** E.164 */
   to: string;
   template: WhatsAppTemplateKey;
-  /** WhatChimp query variables, e.g. { "templateVariable-otp-2": "123456" }. */
+  purpose?: 'signup' | 'login' | 'reset';
+  mode?: string;
+  /** Provider-specific template variables. */
   variables: Record<string, string>;
 }
 

@@ -4,13 +4,26 @@ import { prisma } from '../../services/prisma.service';
 import { paymentService } from '../../services/payment.service';
 import { AppError, ConflictError, NotFoundError, ValidationError } from '../../errors/app-error';
 import { logger } from '../../utils/logger';
-import { normalizePhoneNumber } from '../../utils/phone';
 import { commerceService } from '../commerce/commerce.service';
 import { settleOrderPaid } from '../commerce/money/settlement';
 import { fulfillmentService } from '../fulfillment/fulfillment.service';
 import { transactionsService } from '../transactions/transactions.service';
 import { webReportsService } from '../web-astrology/web-reports.service';
 import { staffReportItemSchema } from '../web-astrology/web-reports.schemas';
+import {
+  manualPaymentSchema,
+  resolveStaffCustomer,
+  STAFF_CUSTOMER_REQUIRED_MESSAGE,
+  staffCustomerFields,
+  staffDisplayName,
+  staffMetaOf,
+  staffPaymentSchema,
+  withStaffMeta,
+  type StaffActor,
+  type StaffOrderMeta,
+} from '../staff-orders/staff-order-core';
+
+export { MANUAL_PAYMENT_METHODS, type ManualPaymentMethod, type StaffActor, type StaffOrderMeta } from '../staff-orders/staff-order-core';
 
 /**
  * Staff order a report for a customer (admin "Order report for customer"). Owner decision
@@ -30,37 +43,11 @@ import { staffReportItemSchema } from '../web-astrology/web-reports.schemas';
  * fulfilled exactly like a website purchase.
  */
 
-export const MANUAL_PAYMENT_METHODS = ['CASH', 'UPI', 'BANK_TRANSFER', 'CARD', 'CHEQUE', 'OTHER'] as const;
-export type ManualPaymentMethod = (typeof MANUAL_PAYMENT_METHODS)[number];
-
-const manualPaymentSchema = z
-  .object({
-    method: z.enum(MANUAL_PAYMENT_METHODS),
-    /** UPI / bank reference, cheque number, ... */
-    reference: z.string().trim().max(200).optional(),
-  })
-  .strict();
-
 export const createStaffReportOrderSchema = z
   .object({
-    userId: z.string().uuid().optional(),
-    /** New customer (when no userId): OTP login, no password. */
-    name: z.string().trim().min(1).max(100).optional(),
-    phone: z.string().trim().min(6).max(20).optional(),
-    email: z.string().trim().toLowerCase().email().max(254).optional(),
+    ...staffCustomerFields,
     item: staffReportItemSchema,
-    payment: z.discriminatedUnion('option', [
-      z.object({
-        option: z.literal('PAYMENT_LINK'),
-        notifySms: z.boolean().default(true),
-        notifyEmail: z.boolean().default(true),
-        /** Days the link stays payable (1–30). */
-        expiresInDays: z.number().int().min(1).max(30).default(7),
-      }),
-      z.object({ option: z.literal('MANUAL'), received: manualPaymentSchema }),
-      z.object({ option: z.literal('PAY_LATER') }),
-      z.object({ option: z.literal('COMPLIMENTARY') }),
-    ]),
+    payment: staffPaymentSchema,
     couponCode: z.string().trim().min(3).max(20).optional(),
     /** Staff discount in INR paise, spread over the order before GST (as a coupon would be). */
     discountPaise: z.number().int().min(0).max(100_000_000).optional(),
@@ -68,7 +55,7 @@ export const createStaffReportOrderSchema = z
   })
   .strict()
   .refine((d) => Boolean(d.userId) || Boolean(d.name && d.phone), {
-    message: 'Give an existing customer (userId) or a new customer (name and phone)',
+    message: STAFF_CUSTOMER_REQUIRED_MESSAGE,
     path: ['userId'],
   })
   .refine((d) => !(d.couponCode && d.discountPaise), {
@@ -94,33 +81,6 @@ export const staffReportOrderListQuerySchema = z.object({
   pageSize: z.coerce.number().int().min(1).max(100).default(25),
 });
 
-type PaymentOption = CreateStaffReportOrderInput['payment']['option'];
-
-/** Stored on `orders.metadata.staffOrder`. */
-export interface StaffOrderMeta {
-  createdByAdminId: string;
-  createdByName: string | null;
-  paymentOption: PaymentOption;
-  note: string | null;
-  paymentLink?: { id: string; shortUrl: string; expiresAt: string; isTestMode: boolean };
-  received?: { method: ManualPaymentMethod; reference: string | null; recordedByAdminId: string; recordedAt: string };
-  cancelledAt?: string;
-}
-
-export interface StaffActor {
-  id: string;
-}
-
-function staffMetaOf(metadata: Prisma.JsonValue | null): StaffOrderMeta | null {
-  if (!metadata || typeof metadata !== 'object' || Array.isArray(metadata)) return null;
-  const meta = (metadata as Record<string, unknown>).staffOrder;
-  return meta && typeof meta === 'object' ? (meta as unknown as StaffOrderMeta) : null;
-}
-
-function withStaffMeta(metadata: Prisma.JsonValue | null, staff: StaffOrderMeta): Prisma.InputJsonValue {
-  const base = metadata && typeof metadata === 'object' && !Array.isArray(metadata) ? (metadata as Record<string, unknown>) : {};
-  return { ...base, staffOrder: staff } as unknown as Prisma.InputJsonValue;
-}
 
 const ORDER_INCLUDE = {
   items: true,
@@ -158,14 +118,11 @@ function view(order: StaffOrderRow, invoiceNumber: string | null = null) {
 export type StaffReportOrderView = ReturnType<typeof view>;
 
 export class StaffReportOrdersService {
-  private async staffName(adminId: string): Promise<string | null> {
-    const admin = await prisma.user.findUnique({ where: { id: adminId }, select: { fullName: true, email: true } });
-    return admin?.fullName?.trim() || admin?.email || null;
-  }
-
   private async load(orderId: string): Promise<StaffOrderRow> {
     const order = await prisma.order.findUnique({ where: { id: orderId }, include: ORDER_INCLUDE });
-    if (!order || !staffMetaOf(order.metadata)) throw new NotFoundError('Staff report order not found');
+    if (!order || !staffMetaOf(order.metadata) || !order.items.some((i) => i.itemType === OrderItemType.REPORT)) {
+      throw new NotFoundError('Staff report order not found');
+    }
     return order;
   }
 
@@ -182,33 +139,10 @@ export class StaffReportOrdersService {
     return (await this.views([await this.load(orderId)]))[0];
   }
 
-  private async resolveCustomer(input: CreateStaffReportOrderInput) {
-    const select = { id: true, fullName: true, phoneNumber: true, email: true } as const;
-    if (input.userId) {
-      const found = await prisma.user.findUnique({ where: { id: input.userId }, select });
-      if (!found) throw new NotFoundError('Customer not found');
-      return { user: found, created: false };
-    }
-    const phoneNumber = normalizePhoneNumber(input.phone as string);
-    const email = input.email || null;
-    const clash = await prisma.user.findFirst({
-      where: { OR: [{ phoneNumber }, ...(email ? [{ email }] : [])] },
-      select: { id: true },
-    });
-    if (clash) {
-      throw new ConflictError('A customer with this phone number or e-mail already exists. Select the existing customer instead.');
-    }
-    // No passwordHash: the customer logs in with an OTP sent to this phone.
-    const user = await prisma.user.create({
-      data: { fullName: (input.name as string).trim(), phoneNumber, email, role: 'USER' },
-      select,
-    });
-    return { user, created: true };
-  }
 
   public async create(input: CreateStaffReportOrderInput, actor: StaffActor) {
     const option = input.payment.option;
-    const { user, created } = await this.resolveCustomer(input);
+    const { user, created } = await resolveStaffCustomer(input);
     const line = await webReportsService.prepareStaffOrderItem(user, input.item);
 
     // Complimentary: the full price is taken off, so the order totals ₹0.
@@ -231,7 +165,8 @@ export class StaffReportOrdersService {
 
     const staff: StaffOrderMeta = {
       createdByAdminId: actor.id,
-      createdByName: await this.staffName(actor.id),
+      createdByName: await staffDisplayName(actor.id),
+      kind: 'REPORT',
       paymentOption: option,
       note: input.note?.trim() || null,
     };
@@ -396,6 +331,8 @@ export class StaffReportOrdersService {
             : {};
     const where: Prisma.OrderWhereInput = {
       metadata: { path: ['staffOrder', 'createdByAdminId'], not: Prisma.AnyNull },
+      // Staff product orders share the metadata record; this list is report orders only.
+      items: { some: { itemType: OrderItemType.REPORT } },
       ...statusFilter,
     };
     const [rows, total] = await Promise.all([

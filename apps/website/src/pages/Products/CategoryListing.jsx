@@ -20,6 +20,7 @@ import { slugifyCategoryName, unslugifyCategoryName } from "../../utils/category
 const PAGE_SIZE = 12;
 
 const SORT_OPTIONS = [
+  { value: "recommended", label: "Recommended" },
   { value: "newest", label: "Newest" },
   { value: "oldest", label: "Oldest" },
   { value: "price_asc", label: "Price: Low to High" },
@@ -103,7 +104,7 @@ export default function CategoryListing() {
   const filters = filtersFromSearchParams(searchParams);
   const productType =
     location.state?.productType || searchParams.get("productType") || "physical";
-  const sort = searchParams.get("sort") || "newest";
+  const sort = searchParams.get("sort") || "recommended";
   const page = Number(searchParams.get("page")) || 1;
   const [directProducts, setDirectProducts] = useState([]);
   // The price/weight *slider track bounds* — deliberately frozen from the
@@ -197,6 +198,7 @@ export default function CategoryListing() {
       page,
       limit: PAGE_SIZE,
       sort,
+      displayOrder: sort === "recommended",
       includeFacets: true,
     };
 
@@ -241,7 +243,7 @@ export default function CategoryListing() {
   useEffect(() => {
     if (!hasChildren || !activeCategoryIds.length) return;
 
-    getProducts({ category: activeCategoryIds.join(","), type: productType, limit: 100 }).then((res) => {
+    getProducts({ category: activeCategoryIds.join(","), type: productType, limit: 100, displayOrder: true }).then((res) => {
       const ownIds = new Set(activeCategoryIds.map(String));
       const direct = (res?.data || []).filter((p) =>
         // `categoryId` is the category row id; `category` is the product's legacy category code.
@@ -295,7 +297,7 @@ export default function CategoryListing() {
   };
 
   const handleSortChange = (value) => {
-    updateSearchParams({ sort: value === "newest" ? undefined : value, page: undefined });
+    updateSearchParams({ sort: value === "recommended" ? undefined : value, page: undefined });
   };
 
   const handlePageChange = (nextPage) => {

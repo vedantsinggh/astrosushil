@@ -15,6 +15,7 @@ import {
 } from '../../../lib/api/sales';
 import { formatDateTime, formatMinor, formatPaise, shortId, titleCase } from '../../../components/sales/format';
 import { StatusPill } from '../../../components/sales/badges';
+import { StaffProductOrderPanel } from '../../../components/sales/StaffProductOrderPanel';
 import { SortableTh, useTableControls } from '../../../components/table/useTableControls';
 import {
   ConfirmDialog,
@@ -428,6 +429,8 @@ function ShopOrderDetailScreen() {
               </div>
             )}
           </div>
+
+          <StaffProductOrderPanel orderId={order.id} onChanged={load} />
 
           <div className="card">
             <SectionTitle>Customer</SectionTitle>

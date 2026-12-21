@@ -393,6 +393,10 @@ export function addBookingNote(id: string, note: string): Promise<Booking> {
 }
 
 /** Answer a paid MESSAGE consultation once; the customer sees it and the booking is completed. */
+export function completeMessageBooking(id: string): Promise<Booking> {
+  return callData<Booking>(`/admin/bookings/${encodeURIComponent(id)}/message-complete`, jsonBody('PATCH', {}));
+}
+
 export function respondToMessageBooking(id: string, response: string): Promise<Booking> {
   return callData<Booking>(`/admin/bookings/${encodeURIComponent(id)}/message-response`, jsonBody('PATCH', { response }));
 }

@@ -1,4 +1,5 @@
 export interface ListProductsQuery {
+  displayOrder?: boolean;
   category?: string;
   productType?: string;
   search?: string;
@@ -82,6 +83,7 @@ export const listProductsSchema = {
       type: { type: 'string', enum: ['physical', 'digital', 'service'] },
       page: { type: 'integer', minimum: 1 },
       featured: { type: 'boolean' },
+      displayOrder: { type: 'boolean' },
     },
   },
 };

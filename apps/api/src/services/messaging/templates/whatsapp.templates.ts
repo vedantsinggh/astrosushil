@@ -11,6 +11,7 @@ import type { WhatsAppTemplateKey } from '../config';
 export interface WhatsAppTemplatePayload {
   template: WhatsAppTemplateKey;
   variables: Record<string, string>;
+  mode?: string;
 }
 
 /** Fixed support number written into the approved booking templates' call instructions. */
@@ -146,6 +147,7 @@ export const whatsappTemplates = {
     mode: string;
   }): WhatsAppTemplatePayload => ({
     template: 'CONSULTATION_REMINDER',
+    mode,
     variables: {
       'templateVariable-User-Name-1': userName,
       'templateVariable-consultationTitle-2': consultationTitle,

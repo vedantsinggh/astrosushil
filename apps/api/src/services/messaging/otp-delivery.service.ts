@@ -153,7 +153,7 @@ export class OtpDeliveryService {
     // One channel failing never blocks the other.
     const [smsResult, whatsappResult] = await Promise.all([
       guard(() => sms.send({ to, text })),
-      guard(() => whatsapp.send({ to, ...wa })),
+      guard(() => whatsapp.send({ to, ...wa, purpose: input.purpose })),
     ]);
 
     const log = { to: maskPhone(to), sms: describe(smsResult), whatsapp: describe(whatsappResult) };

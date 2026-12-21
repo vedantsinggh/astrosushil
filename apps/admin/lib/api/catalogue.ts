@@ -147,6 +147,14 @@ export interface ShopProductVariant {
   downloadableFile: { key: string; name: string | null } | null;
 }
 
+export type IndiaShipping = 'STANDARD' | 'FREE' | 'REDUCED';
+
+export const INDIA_SHIPPING_LABELS: Record<IndiaShipping, string> = {
+  STANDARD: 'Normal shipping charge',
+  FREE: 'Free shipping in India',
+  REDUCED: 'Reduced shipping in India (₹150)',
+};
+
 export interface ShopProduct {
   id: string;
   slug: string;
@@ -190,6 +198,8 @@ export interface ShopProduct {
   metaDescription: string | null;
   keywords: string[];
   weightGrams: number | null;
+  /** Shipping rate for addresses in India: normal rule, free, or flat Rs 150. */
+  indiaShipping: IndiaShipping;
   dimensions: { length?: number; width?: number; height?: number } | null;
   downloadableFile: { key: string } | null;
   metadata: Record<string, unknown> | null;
@@ -236,6 +246,7 @@ export interface ShopProductInput {
   downloadableFile?: PrivateFileInput | null;
   gst?: { enabled?: boolean; rate?: number; type?: 'inclusive' | 'exclusive' };
   weightGrams?: number | null;
+  indiaShipping?: IndiaShipping;
   dimensions?: { length?: number; width?: number; height?: number } | null;
   metaTitle?: string | null;
   metaDescription?: string | null;
@@ -598,4 +609,26 @@ export function updateReportCatalogEntry(catalogId: string, body: ReportCatalogU
 
 export function resetReportCatalogEntry(catalogId: string): Promise<ReportCatalogEntry> {
   return unwrap<ReportCatalogEntry>(`/api/v1/admin/report-catalogue/${encodeURIComponent(catalogId)}/reset`, { method: 'POST', body: '{}' });
+}
+
+
+export interface ProductPosition {
+  id: string;
+  title: string;
+  displayOrder: number | null;
+  isPublished: boolean;
+  isAvailable: boolean;
+}
+
+export function fetchProductPositions(categoryId: string) {
+  return unwrap<ProductPosition[]>(
+    `${ADMIN}/shop-products/positions/${encodeURIComponent(categoryId)}`
+  );
+}
+
+export function saveProductPositions(categoryId: string, productIds: string[]) {
+  return unwrap<{ updated: number }>(
+    `${ADMIN}/shop-products/positions`,
+    { method: 'PUT', body: JSON.stringify({ categoryId, productIds }) }
+  );
 }

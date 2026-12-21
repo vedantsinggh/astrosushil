@@ -94,7 +94,7 @@ export async function computeCartFromItems(
   const buyable = lines.filter((l) => l.resolved !== null);
   const inputs = buyable.map((l) => ({
     key: lineKey(l.productId, l.variantKey),
-    productId: l.productId,
+    indiaShipping: l.resolved!.product.indiaShipping,
     unitPricePaise: l.resolved!.unitPricePaise,
     quantity: l.quantity,
     gst: l.resolved!.gst,

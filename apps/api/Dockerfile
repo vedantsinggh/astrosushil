@@ -1,4 +1,4 @@
-FROM node:20.19.0-bookworm-slim AS builder
+FROM node:22.12.0-bookworm-slim AS builder
 
 # Prisma picks its engine binaries from the OpenSSL it detects during `npm ci` /
 # `prisma generate`. Without openssl here it falls back to openssl-1.1.x engines, which
@@ -20,7 +20,7 @@ RUN npm run db:generate --workspace=apps/api
 RUN npm run build:packages
 RUN npm run build:api
 
-FROM node:20.19.0-bookworm-slim AS runner
+FROM node:22.12.0-bookworm-slim AS runner
 
 WORKDIR /app
 
