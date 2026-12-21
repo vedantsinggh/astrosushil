@@ -38,7 +38,7 @@ export async function loadAuthCsrfToken(force = false) {
   const version = csrfVersion;
 
   const pending = axios
-    .get(`${AUTH_URL}/csrf`, { withCredentials: true })
+    .post(`${AUTH_URL}/csrf`, {}, { withCredentials: true })
     .then(response => {
       if (csrfVersion === version) {
         updateCsrfToken(response.data?.csrfToken);
@@ -98,7 +98,8 @@ axios.interceptors.request.use(async request => {
 
   if (
     !SAFE_METHODS.has(method) &&
-    !isGuestCheckoutEndpoint(request.url || '')
+    !isGuestCheckoutEndpoint(request.url || '') &&
+    !/\/auth\/csrf$/.test((request.url || '').split('?')[0])
   ) {
     if (checkoutTransition) {
       throw new axios.CanceledError(

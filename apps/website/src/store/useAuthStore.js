@@ -376,6 +376,15 @@ export const useAuthStore = create((set, get) => ({
 
       setAuthCsrfToken(csrfToken);
 
+      const confirmedCsrfToken = await loadAuthCsrfToken(true);
+
+      if (confirmedCsrfToken !== csrfToken) {
+        setAuthCsrfToken(null);
+        throw new Error(
+          "Unable to confirm checkout session. Please restart checkout."
+        );
+      }
+
       set({
         user,
         isAuthenticated: true,
