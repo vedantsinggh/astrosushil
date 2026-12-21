@@ -373,6 +373,17 @@ export interface ManualBookingInput {
   note?: string;
 }
 
+export interface ManualBookingQuote {
+  discountPaise: number;
+  totalPaise: number;
+}
+
+export function quoteManualBooking(
+  body: Pick<ManualBookingInput, 'consultationId' | 'mode' | 'discountType' | 'discountValue'>
+): Promise<ManualBookingQuote> {
+  return callData<ManualBookingQuote>('/admin/bookings/quote', jsonBody('POST', body));
+}
+
 export function createManualBooking(body: ManualBookingInput): Promise<Booking> {
   return callData<Booking>('/admin/bookings', jsonBody('POST', body));
 }
