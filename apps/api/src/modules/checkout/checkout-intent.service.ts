@@ -108,10 +108,12 @@ export async function createCheckoutIntent(input: {
     automatic: input.channel === 'AUTO',
     allowPhone: automatic?.allowPhone ?? (channel === 'PHONE'),
     allowEmail: automatic?.allowEmail ?? (channel === 'EMAIL'),
-    expectedEmailUserIds: emailUsers.map(
-      (user) => user.id,
-    ).sort(),
-    expectedPhoneUserId: existing?.id ?? null,
+    expectedEmailUserIds: automatic
+      ? automatic.emailUserIds
+      : emailUsers.map(user => user.id).sort(),
+    expectedPhoneUserId: automatic
+      ? automatic.phoneUserId
+      : existing?.id ?? null,
     phoneNumber,
     email,
     fullName,
@@ -269,12 +271,11 @@ export async function getAllowedCheckoutChannels(
     email: intent.email,
   });
 
-  const expectedCustomerId =
-    intent.expectedPhoneUserId ??
-    intent.expectedEmailUserIds[0] ??
-    null;
-
-  if (current.existingCustomerId !== expectedCustomerId) {
+  if (
+    current.phoneUserId !== intent.expectedPhoneUserId ||
+    JSON.stringify(current.emailUserIds) !==
+      JSON.stringify(intent.expectedEmailUserIds)
+  ) {
     throw new AuthenticationError(
       'Checkout details changed. Please restart verification.',
     );
@@ -359,11 +360,14 @@ export async function bindVerifiedCheckoutChannel(
 
     redis.call('SET', KEYS[1], updated, 'KEEPTTL')
 
+    redis.call('DEL', KEYS[3])
     return 1
     `,
-    2,
+    3,
     keyFor(checkoutId),
     'checkout:otp:v1:' + checkoutId + ':' + channel,
+    'checkout:otp:v1:' + checkoutId + ':' +
+      (channel === 'PHONE' ? 'EMAIL' : 'PHONE'),
     channel,
   );
 

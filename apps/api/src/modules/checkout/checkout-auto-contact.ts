@@ -44,28 +44,19 @@ export async function resolveAutomaticCheckoutContact(input: {
 
   const emailUser = emailUsers[0] ?? null;
 
-  if (
-    phoneUser &&
-    emailUser &&
-    phoneUser.id !== emailUser.id
-  ) {
-    throw new ConflictError(
-      'Please contact support to verify your account.',
-    );
-  }
 
   const existing = phoneUser ?? emailUser;
 
   if (existing) {
     const allowPhone = Boolean(
       phoneUser &&
-      phoneUser.id === existing.id &&
+      phoneUser.role === 'USER' &&
       phoneUser.phoneVerifiedAt
     );
 
     const allowEmail = Boolean(
       emailUser &&
-      emailUser.id === existing.id &&
+      emailUser.role === 'USER' &&
       emailUser.emailVerifiedAt
     );
 
@@ -79,7 +70,8 @@ export async function resolveAutomaticCheckoutContact(input: {
       channel: allowEmail ? 'EMAIL' as const : 'PHONE' as const,
       allowPhone,
       allowEmail,
-      existingCustomerId: existing.id,
+      phoneUserId: phoneUser?.id ?? null,
+      emailUserIds: emailUsers.map(u => u.id).sort(),
     };
   }
 
@@ -87,6 +79,27 @@ export async function resolveAutomaticCheckoutContact(input: {
     channel: email ? 'EMAIL' as const : 'PHONE' as const,
     allowPhone: Boolean(phoneNumber),
     allowEmail: Boolean(email),
-    existingCustomerId: null,
+    phoneUserId: null,
+    emailUserIds: [] as string[],
   };
+}
+
+
+export function hasDistinctCheckoutOwners(input: {
+  expectedPhoneUserId: string | null;
+  expectedEmailUserIds: string[];
+}): boolean {
+  return Boolean(
+    input.expectedPhoneUserId &&
+    input.expectedEmailUserIds.length === 1 &&
+    input.expectedPhoneUserId !== input.expectedEmailUserIds[0]
+  );
+}
+
+export function conflictingCheckoutOtpChannel(
+  otp: string,
+): 'PHONE' | 'EMAIL' {
+  return Number(otp.slice(-1)) % 2 === 0
+    ? 'PHONE'
+    : 'EMAIL';
 }

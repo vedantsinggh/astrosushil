@@ -10,6 +10,7 @@ export async function resolveCheckoutCustomer(input: {
   phoneNumber: string;
   email?: string;
   fullName: string;
+  allowDistinctAccounts?: boolean;
   expectedPhoneUserId: string | null;
   expectedEmailUserIds: string[];
 }) {
@@ -63,6 +64,7 @@ export async function resolveCheckoutCustomer(input: {
         }
 
         if (
+          !input.allowDistinctAccounts &&
           phoneUser &&
           emailUser &&
           phoneUser.id !== emailUser.id

@@ -104,6 +104,7 @@ export async function completeCheckoutVerification(input: {
     phoneNumber: intent.phoneNumber,
     email: intent.email || undefined,
     fullName: intent.fullName,
+    allowDistinctAccounts: intent.automatic === true,
     expectedPhoneUserId: intent.expectedPhoneUserId,
     expectedEmailUserIds: intent.expectedEmailUserIds,
   });

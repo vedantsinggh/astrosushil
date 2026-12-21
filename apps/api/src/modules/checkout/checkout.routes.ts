@@ -1,4 +1,9 @@
 import {
+  hasDistinctCheckoutOwners,
+  conflictingCheckoutOtpChannel,
+} from './checkout-auto-contact';
+
+import {
   guestCartQuoteSchema,
   quoteGuestCart,
 } from './guest-cart-quote.service';
@@ -227,7 +232,7 @@ export async function checkoutRoutes(
   }, async (request, reply) => {
     const input = z.object({
       checkoutId: z.string().regex(/^[a-f0-9]{64}$/),
-      otp: z.string().regex(/^\\d{6}$/),
+      otp: z.string().regex(/^\d{6}$/),
     }).strict().parse(request.body);
 
     if (
@@ -258,7 +263,13 @@ export async function checkoutRoutes(
       input.checkoutId,
     );
 
-    for (const channel of channels) {
+    const candidates = hasDistinctCheckoutOwners(intent)
+      ? channels.filter(
+          channel => channel === conflictingCheckoutOtpChannel(input.otp),
+        )
+      : channels;
+
+    for (const channel of candidates) {
       const identifier = channel === 'PHONE'
         ? intent.phoneNumber
         : intent.email;

@@ -1,4 +1,9 @@
 import {
+  hasDistinctCheckoutOwners,
+  conflictingCheckoutOtpChannel,
+} from './checkout-auto-contact';
+
+import {
   AuthenticationError,
   NotFoundError,
   ValidationError,
@@ -185,7 +190,13 @@ export const checkoutOtpService = {
       throw new RateLimitError('Too many OTP requests');
     }
 
-    const otp = generateCheckoutOtp();
+    const otpOwnerIntent = await getCheckoutIntent(checkoutId);
+    let otp = generateCheckoutOtp();
+    if (otpOwnerIntent.automatic && hasDistinctCheckoutOwners(otpOwnerIntent)) {
+      while (conflictingCheckoutOtpChannel(otp) !== channel) {
+        otp = generateCheckoutOtp();
+      }
+    }
 
     const saved = await checkoutOtpStore.save(
       checkoutId,

@@ -2,7 +2,11 @@
 import { create } from "zustand";
 import axios from "axios";
 import { showError, showSuccess } from "../utils/toast";
-import { loadAuthCsrfToken, setAuthCsrfToken } from "../utils/auth-cookie-client";
+import {
+  loadAuthCsrfToken,
+  setAuthCsrfToken,
+  beginCheckoutSessionTransition,
+} from "../utils/auth-cookie-client";
 
 import { API_BASE_URL as BASE_URL } from "../config/api";
 import * as checkoutApi from "../utils/checkout-api";
@@ -355,8 +359,12 @@ export const useAuthStore = create((set, get) => ({
     }
   },
   completeCheckoutSession: async (checkoutId) => {
+    let endTransition;
+
     try {
       set({ loading: true, error: null });
+
+      endTransition = await beginCheckoutSessionTransition();
 
       const res = await checkoutApi.completeCheckout(checkoutId);
       const user = res.data?.user || null;
@@ -388,6 +396,7 @@ export const useAuthStore = create((set, get) => ({
       set({ error: message });
       return { success: false, error: message };
     } finally {
+      endTransition?.();
       set({ loading: false });
     }
   },
