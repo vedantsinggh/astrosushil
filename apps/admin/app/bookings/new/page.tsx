@@ -49,8 +49,14 @@ function NewBookingScreen() {
     for (const option of options) if (!seen.has(option.consultationTypeId)) seen.set(option.consultationTypeId, option);
     return [...seen.values()];
   }, [options]);
-  const modeOptions = options.filter((o) => o.consultationTypeId === typeId);
-  const chosen = modeOptions.find((o) => o.mode === mode) ?? null;
+  const modeOptions = useMemo(
+    () => options.filter((o) => o.consultationTypeId === typeId),
+    [options, typeId],
+  );
+  const chosen = useMemo(
+    () => modeOptions.find((o) => o.mode === mode) ?? null,
+    [modeOptions, mode],
+  );
 
   const quoteRequest = useMemo(() => {
     if (!chosen || discountKind === 'NONE') return null;
