@@ -117,7 +117,11 @@ export type Permission =
   | 'settings:read'
   | 'settings:update'
   | 'permissions:read'
-  | 'uploads:create';
+  | 'uploads:create'
+  | 'webinars:read'
+  | 'webinars:create'
+  | 'webinars:update'
+  | 'webinars:delete';
 
 /**
  * Default permissions of the three seeded system roles (docs/integration/modules/rbac.md).
@@ -249,6 +253,10 @@ const ROLE_PERMISSIONS: Record<AdminRole, Permission[]> = {
     'settings:update',
     'permissions:read',
     'uploads:create',
+    'webinars:read',
+    'webinars:create',
+    'webinars:update',
+    'webinars:delete',
   ],
   ADMIN: [
     'dashboard:read',
@@ -355,6 +363,10 @@ const ROLE_PERMISSIONS: Record<AdminRole, Permission[]> = {
     'settings:read',
     'settings:update',
     'uploads:create',
+    'webinars:read',
+    'webinars:create',
+    'webinars:update',
+    'webinars:delete',
   ],
   SUPPORT: [
     'dashboard:read',
@@ -369,6 +381,7 @@ const ROLE_PERMISSIONS: Record<AdminRole, Permission[]> = {
     'notifications:read',
     'live_sessions:read',
     'orders:read',
+    'webinars:read',
   ],
 };
 

@@ -25,6 +25,7 @@ Welcome to the authoritative documentation for the **Astro Sushil** monorepo (`a
 | [report-system/PLATFORM.md](./report-system/PLATFORM.md) | Universal report platform architecture (`packages/report-engine`) |
 | [report-assets/README.md](./report-assets/README.md) | Report cover and illustration set v2: what each file is, source quality, and the redesign brief |
 | [report-storage-architecture.md](./report-storage-architecture.md) | S3 / local storage keys, signed downloads, and retention |
+| [webinars.md](./webinars.md) | Live Webinar Management Module: schema, APIs, Razorpay checkout, Zoom/recording security, and reminders |
 | [jyoti.md](./jyoti.md) | Jyoti AI assistant (`Calculations -> Deterministic Prediction -> LLM Explanation`) |
 
 ## Website Integration & Testing

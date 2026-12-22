@@ -288,6 +288,96 @@ export function renderNotificationTemplate(
       };
     }
 
+    case 'WEBINAR_ANNOUNCEMENT': {
+      const webinarTitle = data.webinarTitle || 'Live Webinar';
+      const schedule = data.scheduledDisplay || '';
+      return {
+        title: `New webinar announced: ${webinarTitle}`,
+        body: schedule
+          ? `New webinar announced: ${webinarTitle}. Scheduled for ${schedule}.`
+          : `New webinar announced: ${webinarTitle}.`,
+        emailSubject: `New Webinar: ${webinarTitle}`,
+        emailText: `Hello ${userName},\n\nNew webinar announced: ${webinarTitle}.${schedule ? `\nScheduled for: ${schedule}` : ''}`,
+        emailHtml: `<div style="font-family: Arial, sans-serif; padding: 20px;"><h2>New Webinar Announced</h2><p>Hello <strong>${userName}</strong>,</p><p>New webinar announced: <strong>${webinarTitle}</strong>.</p>${schedule ? `<p>Scheduled for: ${schedule}</p>` : ''}</div>`,
+        route: data.route || 'OPEN_WEBINARS',
+      };
+    }
+
+    case 'WEBINAR_PURCHASE_CONFIRMED': {
+      const webinarTitle = data.webinarTitle || 'Webinar';
+      const schedule = data.scheduledDisplay || '';
+      return {
+        title: `Webinar Access Confirmed`,
+        body: `Your access to "${webinarTitle}" is confirmed.${schedule ? ` Starts ${schedule}.` : ''}`,
+        emailSubject: `Confirmed: ${webinarTitle}`,
+        emailText: `Hello ${userName},\n\nYour purchase for "${webinarTitle}" is confirmed.${schedule ? `\nScheduled for: ${schedule}` : ''}`,
+        emailHtml: `<div style="font-family: Arial, sans-serif; padding: 20px;"><h2>Webinar Access Confirmed</h2><p>Hello <strong>${userName}</strong>,</p><p>Your purchase for <strong>${webinarTitle}</strong> is confirmed.${schedule ? ` Starts ${schedule}.` : ''}</p></div>`,
+        route: data.route || 'OPEN_WEBINARS',
+      };
+    }
+
+    case 'WEBINAR_REMINDER_24H': {
+      const webinarTitle = data.webinarTitle || 'Webinar';
+      const schedule = data.scheduledDisplay || '';
+      return {
+        title: `Your webinar starts tomorrow.`,
+        body: `"${webinarTitle}" starts tomorrow${schedule ? ` (${schedule})` : ''}.`,
+        emailSubject: `Reminder: ${webinarTitle} starts tomorrow`,
+        emailText: `Hello ${userName},\n\nYour webinar "${webinarTitle}" starts tomorrow${schedule ? ` (${schedule})` : ''}.`,
+        emailHtml: `<div style="font-family: Arial, sans-serif; padding: 20px;"><h2>Webinar Reminder</h2><p>Hello <strong>${userName}</strong>,</p><p>Your webinar <strong>${webinarTitle}</strong> starts tomorrow${schedule ? ` (${schedule})` : ''}.</p></div>`,
+        route: data.route || 'OPEN_WEBINARS',
+      };
+    }
+
+    case 'WEBINAR_REMINDER_15M': {
+      const webinarTitle = data.webinarTitle || 'Webinar';
+      return {
+        title: `Your webinar starts in 15 minutes.`,
+        body: `"${webinarTitle}" starts in 15 minutes. Open Astro Sushil to join.`,
+        emailSubject: `Starting in 15 minutes: ${webinarTitle}`,
+        emailText: `Hello ${userName},\n\nYour webinar "${webinarTitle}" starts in 15 minutes.`,
+        emailHtml: `<div style="font-family: Arial, sans-serif; padding: 20px;"><h2>Starting Soon</h2><p>Hello <strong>${userName}</strong>,</p><p>Your webinar <strong>${webinarTitle}</strong> starts in 15 minutes.</p></div>`,
+        route: data.route || 'OPEN_WEBINARS',
+      };
+    }
+
+    case 'WEBINAR_RESCHEDULED': {
+      const webinarTitle = data.webinarTitle || 'Webinar';
+      const schedule = data.scheduledDisplay || '';
+      return {
+        title: `Webinar Rescheduled`,
+        body: `"${webinarTitle}" has been rescheduled${schedule ? ` to ${schedule}` : ''}.`,
+        emailSubject: `Rescheduled: ${webinarTitle}`,
+        emailText: `Hello ${userName},\n\n"${webinarTitle}" has been rescheduled${schedule ? ` to ${schedule}` : ''}.`,
+        emailHtml: `<div style="font-family: Arial, sans-serif; padding: 20px;"><h2>Webinar Rescheduled</h2><p>Hello <strong>${userName}</strong>,</p><p><strong>${webinarTitle}</strong> has been rescheduled${schedule ? ` to ${schedule}` : ''}.</p></div>`,
+        route: data.route || 'OPEN_WEBINARS',
+      };
+    }
+
+    case 'WEBINAR_CANCELLED': {
+      const webinarTitle = data.webinarTitle || 'Webinar';
+      return {
+        title: `Webinar Cancelled`,
+        body: `The scheduled webinar "${webinarTitle}" has been cancelled.`,
+        emailSubject: `Cancelled: ${webinarTitle}`,
+        emailText: `Hello ${userName},\n\nThe scheduled webinar "${webinarTitle}" has been cancelled.`,
+        emailHtml: `<div style="font-family: Arial, sans-serif; padding: 20px;"><h2>Webinar Cancelled</h2><p>Hello <strong>${userName}</strong>,</p><p>The scheduled webinar <strong>${webinarTitle}</strong> has been cancelled.</p></div>`,
+        route: data.route || 'OPEN_WEBINARS',
+      };
+    }
+
+    case 'WEBINAR_RECORDING_AVAILABLE': {
+      const webinarTitle = data.webinarTitle || 'Webinar';
+      return {
+        title: `Recording Available`,
+        body: `The recording of your webinar "${webinarTitle}" is now available.`,
+        emailSubject: `Recording Available: ${webinarTitle}`,
+        emailText: `Hello ${userName},\n\nThe recording of your webinar "${webinarTitle}" is now available in Astro Sushil.`,
+        emailHtml: `<div style="font-family: Arial, sans-serif; padding: 20px;"><h2>Recording Available</h2><p>Hello <strong>${userName}</strong>,</p><p>The recording of your webinar <strong>${webinarTitle}</strong> is now available.</p></div>`,
+        route: data.route || 'OPEN_WEBINARS',
+      };
+    }
+
     case 'PROMOTIONAL':
     case 'SYSTEM':
     default: {

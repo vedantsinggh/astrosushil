@@ -9,6 +9,8 @@ import { recordCaptureForCancelledOrder, settleOrderPaid } from '../commerce/mon
 import { shopOrdersService } from '../shop-orders/shop-orders.service';
 import { webReportsService } from '../web-astrology/web-reports.service';
 import { transactionsService } from '../transactions/transactions.service';
+import { webinarEntitlementService } from '../webinars/webinar-entitlement.service';
+import { webinarNotificationsService } from '../webinars/webinar-notifications.service';
 import { OrderStatus, PaymentStatus, RefundStatus, BookingStatus, SlotStatus, ConsultationMode, FulfillmentStatus, FulfillmentUnitStatus, OrderItemType, EntitlementSource, EntitlementStatus, SalePaymentMethod } from '@prisma/client';
 
 /**
@@ -221,6 +223,10 @@ export async function webhooksRoutes(fastify: FastifyInstance, _options: Fastify
                   await shopOrdersService.applyPaidEffects(tx, order.id);
                 }
 
+                if (order.items.some((item) => item.itemType === OrderItemType.WEBINAR)) {
+                  await webinarEntitlementService.grantEntitlementsForPaidOrder(tx, order.id);
+                }
+
                 await fulfillmentService.reconcileOrderFulfillment(order.id, tx);
 
                 // Money: ledger transaction -> SUCCESS and the invoice number, in this same
@@ -250,6 +256,11 @@ export async function webhooksRoutes(fastify: FastifyInstance, _options: Fastify
                 // the payment. Never throws.
                 if (hasProductItems) {
                   await shopOrdersService.notifyOrderStatus(order.id);
+                }
+                for (const item of order.items) {
+                  if (item.itemType === OrderItemType.WEBINAR) {
+                    webinarNotificationsService.onWebinarPurchased(order.userId, item.catalogId).catch(() => {});
+                  }
                 }
               }
 
@@ -434,6 +445,7 @@ export async function webhooksRoutes(fastify: FastifyInstance, _options: Fastify
                   where: { orderId: order.id },
                   data: { status: EntitlementStatus.REVOKED },
                 });
+                await webinarEntitlementService.revokeEntitlementsForRefundedOrder(prisma, order.id);
                 await prisma.fulfillmentUnit.updateMany({
                   where: {
                     orderId: order.id,

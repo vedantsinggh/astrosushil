@@ -19,6 +19,7 @@ export type UploadPurpose =
   | 'product'
   | 'category'
   | 'course'
+  | 'webinar'
   | 'consultation'
   | 'testimonial'
   | 'seo'

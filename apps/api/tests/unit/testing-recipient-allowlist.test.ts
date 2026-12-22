@@ -298,7 +298,7 @@ describe('push (FCM) with the allowlist', () => {
 
 describe('individual scheduler switches (default on, as in production)', () => {
   it('messaging sweeps are all on when unset', () => {
-    expect(messagingSweepFlags({})).toEqual({ outboxDispatch: true, reportRelease: true, consultationReminder: true, otpCleanup: true });
+    expect(messagingSweepFlags({})).toEqual({ outboxDispatch: true, reportRelease: true, consultationReminder: true, webinarReminder: true, otpCleanup: true });
   });
 
   it('each messaging sweep can be switched off on its own', () => {

@@ -4,8 +4,10 @@ import { messagingEnv } from './config';
 import { otpSendLimiter } from './otp-delivery.service';
 import { outboxService } from './outbox.service';
 import { reportReleaseSweep } from '../../modules/reports/report-release.sweep';
+import { webinarNotificationsService } from '../../modules/webinars/webinar-notifications.service';
 
 const REMINDER_INTERVAL_MS = 15 * 60 * 1000;
+const WEBINAR_SWEEP_INTERVAL_MS = 60 * 1000;
 const CLEANUP_INTERVAL_MS = 60 * 60 * 1000;
 
 /**
@@ -28,6 +30,8 @@ export interface MessagingSweepFlags {
   reportRelease: boolean;
   /** CONSULTATION_REMINDER_SCHEDULER_ENABLED: daily reminder for tomorrow's consultations. */
   consultationReminder: boolean;
+  /** WEBINAR_REMINDER_SCHEDULER_ENABLED: webinar announcement, reminder, reschedule, cancel, and recording sweeps. */
+  webinarReminder: boolean;
   /** OTP_CLEANUP_SCHEDULER_ENABLED: hourly removal of old OTP send-counter rows. */
   otpCleanup: boolean;
 }
@@ -43,6 +47,7 @@ export function messagingSweepFlags(env: NodeJS.ProcessEnv = process.env): Messa
     outboxDispatch: on('OUTBOX_DISPATCH_SCHEDULER_ENABLED'),
     reportRelease: on('REPORT_RELEASE_SCHEDULER_ENABLED'),
     consultationReminder: on('CONSULTATION_REMINDER_SCHEDULER_ENABLED'),
+    webinarReminder: on('WEBINAR_REMINDER_SCHEDULER_ENABLED'),
     otpCleanup: on('OTP_CLEANUP_SCHEDULER_ENABLED'),
   };
 }
@@ -79,6 +84,12 @@ export class MessagingScheduler {
     if (flags.consultationReminder) {
       this.every(REMINDER_INTERVAL_MS, 'consultation reminder', async () => {
         await consultationReminderSweep.tick();
+      });
+    }
+    if (flags.webinarReminder) {
+      this.every(WEBINAR_SWEEP_INTERVAL_MS, 'webinar notifications', async () => {
+        await webinarNotificationsService.recoverStaleProcessingJobs();
+        await webinarNotificationsService.processDueJobs();
       });
     }
     if (flags.otpCleanup) {
