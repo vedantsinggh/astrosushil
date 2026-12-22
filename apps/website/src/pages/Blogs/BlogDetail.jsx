@@ -72,6 +72,47 @@ function estimateReadTime(content) {
   return `${mins} min read`;
 }
 
+function normalizeInternalBlogLinks(html) {
+  if (!html || typeof window === "undefined") return html || "";
+
+  const parsed = new DOMParser().parseFromString(html, "text/html");
+  parsed.querySelectorAll("a[href]").forEach((link) => {
+    let url;
+    try {
+      url = new URL(link.getAttribute("href"), window.location.origin);
+    } catch {
+      return;
+    }
+
+    const host = url.hostname.toLowerCase();
+    const internal =
+      url.origin === window.location.origin ||
+      host === "astrosushil.com" ||
+      host.endsWith(".astrosushil.com");
+
+    if (!internal) return;
+
+    if (host === "oldwebsite.astrosushil.com") {
+      url.protocol = "https:";
+      url.hostname = "astrosushil.com";
+      url.port = "";
+      link.setAttribute("href", url.toString());
+    } else if (host === "astrosushil.com" && url.protocol === "http:") {
+      url.protocol = "https:";
+      link.setAttribute("href", url.toString());
+    }
+
+    const rel = (link.getAttribute("rel") || "")
+      .split(/\s+/)
+      .filter((token) => token && token.toLowerCase() !== "nofollow");
+
+    if (rel.length) link.setAttribute("rel", rel.join(" "));
+    else link.removeAttribute("rel");
+  });
+
+  return parsed.body.innerHTML;
+}
+
 export default function BlogDetail() {
   const navigate = useNavigate();
   const { slug } = useParams();
@@ -138,10 +179,12 @@ export default function BlogDetail() {
 
   const plainContent = stripHtml(blog.content);
   const readTime = estimateReadTime(blog.content);
+  const normalizedContent = normalizeInternalBlogLinks(blog.content);
 
   return (
     <>
       <Seo
+        canonical={`https://astrosushil.com/${encodeURIComponent(blog.slug)}`}
         title={blog?.seo?.metaTitle || blog?.title}
         description={blog?.seo?.metaDescription || blog?.shortDescription}
         keywords={blog?.seo?.keywords?.join(", ")}
@@ -420,7 +463,7 @@ export default function BlogDetail() {
                       [&_td]:px-5 [&_td]:py-3 [&_td]:text-sm [&_td]:text-gray-700 [&_td]:border [&_td]:border-gray-200 [&_td]:align-middle [&_td]:text-left
                       [&_td:first-child]:whitespace-nowrap [&_th:first-child]:whitespace-nowrap [&_tbody_tr:nth-child(even)]:bg-gray-50
                       [&_tbody_tr:hover]:bg-primary/5 [&_tbody_tr]:transition-colors [&_tbody_tr]:duration-150 [&_table]:block [&_table]:overflow-x-auto sm:[&_table]:table"
-                    dangerouslySetInnerHTML={{ __html: blog.content }}
+                    dangerouslySetInnerHTML={{ __html: normalizedContent }}
                   />
                 ) : (
                   <p className="text-gray-700 leading-relaxed text-sm sm:text-base text-justify whitespace-pre-line">

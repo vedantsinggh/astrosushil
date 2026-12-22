@@ -123,7 +123,6 @@ const HOSTNAME = "https://astrosushil.com";
 
 // Static routes
 const staticRoutes = [
-  { url: "/", changefreq: "weekly", priority: 1.0 },
   // Core services
   { url: "/online-consultations", changefreq: "weekly", priority: 0.9 },
   { url: "/book-appointment", changefreq: "weekly", priority: 0.9 },
@@ -153,18 +152,61 @@ const staticRoutes = [
   { url: "/cancellation-refund-policy", changefreq: "yearly", priority: 0.3 },
 ];
 
+async function fetchAllBlogItems(apiUrl) {
+  const pageSize = 100;
+
+  async function fetchPage(page) {
+    const response = await fetch(
+      `${apiUrl}/blogs?page=${page}&limit=${pageSize}`,
+    );
+    if (!response.ok) throw new Error(`Blogs API HTTP ${response.status}`);
+
+    const json = await response.json();
+    const data = json?.data ?? {};
+    const blogs = Array.isArray(data.blogs) ? data.blogs : [];
+    const total = Number(data.total);
+
+    if (!Number.isFinite(total) || total < 0) {
+      throw new Error("Blogs API returned an invalid total");
+    }
+
+    return { blogs, total };
+  }
+
+  const first = await fetchPage(1);
+  const pageCount = Math.ceil(first.total / pageSize);
+  const remaining = await Promise.all(
+    Array.from({ length: Math.max(0, pageCount - 1) }, (_, index) =>
+      fetchPage(index + 2),
+    ),
+  );
+  const blogs = [first, ...remaining].flatMap((page) => page.blogs);
+
+  if (blogs.length < first.total) {
+    throw new Error(
+      `Blogs API returned ${blogs.length} of ${first.total} published blogs`,
+    );
+  }
+
+  return blogs.slice(0, first.total);
+}
+
 async function fetchDynamicRoutes(apiUrl) {
   const routes = [];
 
+  const blogs = await fetchAllBlogItems(apiUrl);
+  blogs.forEach((item) => {
+    if (item.slug) {
+      routes.push({
+        url: `/${item.slug}`,
+        changefreq: "weekly",
+        priority: 0.6,
+      });
+    }
+  });
+  console.info(`[sitemap] ${blogs.length} routes from ${apiUrl}/blogs`);
+
   const fetchers = [
-    {
-      endpoint: `${apiUrl}/blogs`,
-      extract: (json) => json?.data?.blogs ?? [],
-      map: (item) =>
-        item.slug
-          ? { url: `/${item.slug}`, changefreq: "weekly", priority: 0.6 }
-          : null,
-    },
     {
       endpoint: `${apiUrl}/courses`,
       extract: (json) => json?.data?.items ?? [],
