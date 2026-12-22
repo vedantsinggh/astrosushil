@@ -197,11 +197,11 @@ export default function Footer() {
                 </li>
                 <li>
                   <a
-                    href="tel:+919621127233"
+                    href="tel:+919217409443"
                     className="text-white/75 text-[15px] hover:text-white transition-colors duration-200 block"
-                    aria-label="Call +91-96211-27233"
+                    aria-label="Call +91-92174-09443"
                   >
-                    +91-96211-27233
+                    +91-92174-09443
                   </a>
                 </li>
                 <li>

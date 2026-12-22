@@ -17,11 +17,11 @@ const ORGANIZATION_SCHEMA = {
     name: "Astro Sushil Kumar Singh",
   },
   email: "connect@astrosushil.com",
-  telephone: "+91-9621127233",
+  telephone: "+91-9217409443",
   contactPoint: [
     {
       "@type": "ContactPoint",
-      telephone: "+91-9621127233",
+      telephone: "+91-9217409443",
       contactType: "customer support",
       areaServed: "IN",
       availableLanguage: ["English", "Hindi"],
