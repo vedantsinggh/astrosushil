@@ -5,7 +5,7 @@ import Link from 'next/link';
 import { useParams, useRouter } from 'next/navigation';
 import { useAuth } from '../../../lib/auth-context';
 import { apiErrorMessage } from '../../../lib/api/uploads';
-import { ShopProduct, deleteShopProduct, discountLabel, fetchShopProduct, formatPaise } from '../../../lib/api/catalogue';
+import { INDIA_SHIPPING_LABELS, ShopProduct, deleteShopProduct, discountLabel, fetchShopProduct, formatPaise } from '../../../lib/api/catalogue';
 import {
   Breadcrumbs,
   ConfirmDialog,
@@ -235,6 +235,7 @@ function ShopProductViewScreen() {
           {product.type === 'physical' && (
             <SectionCard title="Shipping Details">
               <Row label="Weight">{product.weightGrams !== null && product.weightGrams !== undefined ? `${product.weightGrams} g` : none}</Row>
+              <Row label="Shipping in India">{INDIA_SHIPPING_LABELS[product.indiaShipping ?? 'STANDARD']}</Row>
               <Row label="Dimensions (L×W×H)">
                 {product.dimensions
                   ? `${product.dimensions.length ?? '—'} × ${product.dimensions.width ?? '—'} × ${product.dimensions.height ?? '—'} cm`

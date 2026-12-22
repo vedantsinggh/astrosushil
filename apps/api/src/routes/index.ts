@@ -1,6 +1,9 @@
+import { consultationPdfRoutes } from '../services/messaging/consultation-pdf.routes';
 import { FastifyInstance } from 'fastify';
 import { healthRoutes } from './health';
 import { authRoutes } from '../modules/auth/auth.routes';
+import { checkoutRoutes } from '../modules/checkout/checkout.routes';
+
 import { usersRoutes } from '../modules/users/users.routes';
 import { birthProfilesRoutes } from '../modules/birth-profiles/birth-profiles.routes';
 import { astrologyRoutes } from '../modules/astrology/astrology.routes';
@@ -19,9 +22,11 @@ import { locationsRoutes } from '../modules/locations/locations.routes';
 import { consultationsRoutes } from '../modules/consultations/consultations.routes';
 import { bookingsAdminRoutes } from '../modules/bookings/bookings.admin.routes';
 import { staffReportOrdersRoutes } from '../modules/reports/staff-report-orders.routes';
+import { staffProductOrdersRoutes } from '../modules/shop-orders/staff-product-orders.routes';
 import { coursesRoutes } from '../modules/courses/courses.routes';
 import { productsRoutes } from '../modules/products/products.routes';
 import { accountRoutes } from '../modules/products/account.routes';
+import { digitalDownloadRoutes } from '../modules/products/digital-download.routes';
 import { categoriesRoutes, adminCategoriesRoutes } from '../modules/categories/categories.routes';
 import { adminReportCatalogRoutes } from '../modules/commerce/report-catalog.admin';
 import { adminProductsRoutes } from '../modules/products/products.admin.routes';
@@ -50,6 +55,8 @@ export async function registerRoutes(app: FastifyInstance) {
     async (v1) => {
       await v1.register(healthRoutes);
       await v1.register(authRoutes, { prefix: '/auth' });
+      await v1.register(checkoutRoutes, { prefix: '/checkout' });
+
       await v1.register(usersRoutes, { prefix: '/users' });
       await v1.register(birthProfilesRoutes, { prefix: '/birth-profiles' });
       await v1.register(locationsRoutes, { prefix: '/locations' });
@@ -66,11 +73,14 @@ export async function registerRoutes(app: FastifyInstance) {
       await v1.register(consultationsRoutes, { prefix: '/consultation' });
       await v1.register(bookingsAdminRoutes); // /admin/consultation-types, /admin/availability, /admin/bookings
       await v1.register(staffReportOrdersRoutes); // /admin/report-orders
+      await v1.register(staffProductOrdersRoutes); // /admin/product-orders
       await v1.register(coursesRoutes, { prefix: '/courses' });
       await v1.register(coursesRoutes, { prefix: '/course' });
       await v1.register(productsRoutes, { prefix: '/products' });
       await v1.register(productsRoutes, { prefix: '/shop' });
       await v1.register(accountRoutes, { prefix: '/account' });
+      await v1.register(digitalDownloadRoutes, { prefix: '/digital-download' });
+      await v1.register(consultationPdfRoutes, { prefix: '/consultation-pdf' });
       // shop (website integration): docs/integration/modules/shop.md
       await v1.register(categoriesRoutes, { prefix: '/categories' });
       await v1.register(cartRoutes, { prefix: '/cart' });

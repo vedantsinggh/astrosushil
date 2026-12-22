@@ -135,16 +135,15 @@ describe('booking confirmed', () => {
     date: '25-11-2026', slot: '10:00-10:30', amountMinor: 150000,
   };
 
-  it('queues customer e-mail, admin e-mail, WhatsApp, SMS and admin WhatsApp', async () => {
+  it('queues customer e-mail, admin e-mail, customer WhatsApp and SMS only', async () => {
     const result = await events.bookingConfirmed(event);
     expect(keys()).toEqual([
       'booking-confirmed:b1:ADMIN:EMAIL',
-      'booking-confirmed:b1:ADMIN:WHATSAPP',
       'booking-confirmed:b1:CUSTOMER:EMAIL',
       'booking-confirmed:b1:CUSTOMER:SMS',
       'booking-confirmed:b1:CUSTOMER:WHATSAPP',
     ]);
-    expect(result.queued).toHaveLength(5);
+    expect(result.queued).toHaveLength(4);
     expect(row('CUSTOMER:SMS').recipient).toBe('+919876543210');
     expect(smsOf('CUSTOMER:SMS').text).toBe(
       'Hello Ravi, Your consultation has been booked. We look forward to connecting with you. Service Name: Career Guidance Date: 25-11-2026 Service Mode: video Time: 10:00-10:30 Amount: 1500 Thank you for choosing ASTRO SUSHIL PRIVATE LIMITED'
@@ -152,7 +151,7 @@ describe('booking confirmed', () => {
     expect(waOf('CUSTOMER:WHATSAPP')).toMatchObject({ template: 'BOOKING_CONFIRMED' });
     expect(waOf('CUSTOMER:WHATSAPP').variables['templateVariable-ordervalue-6']).toBe('1500');
     expect(waOf('CUSTOMER:WHATSAPP').variables['templateVariable-ServiceMode-4']).toBe('Video');
-    expect(row('ADMIN:WHATSAPP').recipient).toBe('+919125000013');
+    expect(keys()).not.toContain('booking-confirmed:b1:ADMIN:WHATSAPP');
     expect(row('ADMIN:EMAIL').recipient).toBe('admin@example.com');
     expect(emailOf('CUSTOMER:EMAIL').subject).toBe('Booking Confirmed #b1 — Astro Sushil');
     expect(emailOf('CUSTOMER:EMAIL').html).toContain('₹1,500');
@@ -164,10 +163,10 @@ describe('booking confirmed', () => {
     await outbox.processDue();
     const again = await events.bookingConfirmed(event);
     expect(again.queued).toEqual([]);
-    expect(again.duplicates).toHaveLength(5);
+    expect(again.duplicates).toHaveLength(4);
     await outbox.processDue();
     expect(sms.sent).toHaveLength(1);
-    expect(whatsapp.sent).toHaveLength(2);
+    expect(whatsapp.sent).toHaveLength(1);
     expect(email.sent).toHaveLength(2);
   });
 
@@ -187,7 +186,7 @@ describe('booking confirmed', () => {
   it('is transactional: sent even when the user switched e-mail and report alerts off', async () => {
     prefs = { emailEnabled: false, reportAlerts: false };
     await events.bookingConfirmed(event);
-    expect(keys()).toHaveLength(5);
+    expect(keys()).toHaveLength(4);
   });
 });
 
@@ -278,7 +277,11 @@ describe('orders', () => {
     await events.digitalOrderConfirmed({ ...order, items: [{ name: 'Wallpaper Pack', quantity: 1, unitPriceMinor: 9900 }], totalMinor: 9900 });
     const wa = waOf('CUSTOMER:WHATSAPP');
     expect(wa.template).toBe('DIGITAL_ORDER');
-    expect(wa.variables['templateVariable-Downloadlink-6']).toBe('https://site.example/dashboard?tab=downloads');
+    const link = new URL(wa.variables['templateVariable-Downloadlink-6']);
+    expect(link.origin).toBe(new URL(process.env.PUBLIC_API_URL!).origin);
+    expect(link.pathname).toBe('/api/v1/digital-download/o1');
+    expect(link.searchParams.get('token')).toMatch(/^[a-f0-9]{64}$/);
+    expect(emailOf('CUSTOMER:EMAIL').html).toContain('https://site.example/dashboard?tab=downloads');
     expect(wa.variables['templateVariable-OrderStatus-4']).toBe('delivered');
     expect(emailOf('CUSTOMER:EMAIL').html).toContain('Your Digital Products Are Ready');
     expect(row('CUSTOMER:SMS').dedupeKey).toBe('order-confirmed:o1:delivered:CUSTOMER:SMS');
@@ -362,6 +365,58 @@ describe('bridge from the notifications this backend already raises', () => {
     // The account's own contact details win over the ones typed into the booking.
     expect(row('CUSTOMER:SMS').recipient).toBe('+919876543210');
     expect(row('CUSTOMER:EMAIL').recipient).toBe('ravi@example.com');
+  });
+
+  it('MESSAGE booking queues WhatsApp only, without duplicate messages', async () => {
+    db.prisma.consultationBooking.findUnique.mockResolvedValue({
+      id: 'chat-b1',
+      confirmedAt: new Date('2026-12-06T20:00:00Z'),
+      title: 'Chat Consultation - Single Question',
+      mode: 'MESSAGE',
+      date: null,
+      startTime: null,
+      endTime: null,
+      consultationId: 'consult-chat',
+      customerName: 'Ravi',
+      customerEmail: 'ravi@example.com',
+      customerPhone: '9876543210',
+      order: {
+        amount: 150000,
+        currency: 'INR',
+        items: [{
+          itemType: 'CONSULTATION',
+          catalogId: 'consult-chat',
+          totalAmount: 150000
+        }]
+      }
+    });
+
+    const input = {
+      userId: 'u1',
+      type: 'BOOKING_CONFIRMED' as const,
+      entityId: 'chat-b1'
+    };
+
+    expect(await bridge.raise(input)).toEqual({
+      handled: true,
+      emailQueued: false
+    });
+
+    expect(store.rows).toHaveLength(1);
+    expect(row('CUSTOMER:WHATSAPP').recipient)
+      .toBe('+919876543210');
+
+    const wa = waOf('CUSTOMER:WHATSAPP');
+    expect(wa.template).toBe('BOOKING_CONFIRMED');
+    expect(wa.variables['templateVariable-ServiceMode-4'])
+      .toBe('Message');
+    expect(wa.variables['templateVariable-Date-3'])
+      .toBe('07-12-2026');
+    expect(wa.variables['templateVariable-ordervalue-6'])
+      .toBe('1500');
+
+    await bridge.raise(input);
+    expect(store.rows).toHaveLength(1);
   });
 
   it('BOOKING_RESCHEDULED uses the previous schedule when the caller passes it', async () => {

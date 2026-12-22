@@ -88,6 +88,8 @@ const productFields = {
   downloadableFile: privateFileSchema.nullable().optional(),
   gst: gstSchema.optional(),
   weightGrams: z.number().int().min(0).nullable().optional(),
+  /** Shipping rate for addresses in India (shop-pricing.ts resolveOrderShipping). */
+  indiaShipping: z.enum(['STANDARD', 'FREE', 'REDUCED']).optional(),
   dimensions: z
     .object({ length: z.number().min(0).optional(), width: z.number().min(0).optional(), height: z.number().min(0).optional() })
     .nullable()
@@ -177,7 +179,85 @@ function metadataObject(value: Prisma.JsonValue | null | undefined): Record<stri
   return value && typeof value === 'object' && !Array.isArray(value) ? { ...(value as Record<string, unknown>) } : {};
 }
 
+export const productPositionSchema = z.object({
+  categoryId: z.string().uuid(),
+  productIds: z.array(z.string().uuid()).min(1).max(2000),
+}).refine(
+  (input) => new Set(input.productIds).size === input.productIds.length,
+  { message: 'Duplicate products are not allowed' }
+);
+
 export class ProductsAdminService {
+  public async listPositions(categoryId: string) {
+    await this.assertCategory(categoryId);
+    const products = await prisma.product.findMany({
+      where: { categoryId },
+      select: {
+        id: true,
+        title: true,
+        displayOrder: true,
+        isPublished: true,
+        isAvailable: true,
+      },
+      orderBy: [
+        { displayOrder: { sort: 'asc', nulls: 'last' } },
+        { createdAt: 'asc' },
+        { id: 'asc' },
+      ],
+      take: 2001,
+    });
+    if (products.length > 2000) {
+      throw new ValidationError('Category exceeds position limit');
+    }
+    return products;
+  }
+
+  public async savePositions(
+    input: z.infer<typeof productPositionSchema>,
+    actor: AdminActor
+  ) {
+    await prisma.$transaction(async (tx) => {
+      const products = await tx.product.findMany({
+        where: { categoryId: input.categoryId },
+        select: { id: true },
+      });
+
+      const ids = new Set(products.map((p) => p.id));
+
+      if (
+        ids.size !== input.productIds.length ||
+        input.productIds.some((id) => !ids.has(id))
+      ) {
+        throw new ValidationError(
+          'Product list changed. Refresh and try again.'
+        );
+      }
+
+      for (const [index, id] of input.productIds.entries()) {
+        const result = await tx.product.updateMany({
+          where: { id, categoryId: input.categoryId },
+          data: { displayOrder: index + 1 },
+        });
+
+        if (result.count !== 1) {
+          throw new ValidationError('Product category changed');
+        }
+      }
+    }, {
+      isolationLevel: Prisma.TransactionIsolationLevel.Serializable,
+      timeout: 30000,
+    });
+
+    await audit(
+      actor,
+      'UPDATE_PRODUCT_POSITIONS',
+      'products',
+      JSON.stringify(input)
+    );
+
+    return { updated: input.productIds.length };
+  }
+
   public async list(query: AdminListProductsQuery) {
     const { page, limit, skip } = pageParams(query.page, query.limit, 200);
     const where: Prisma.ProductWhereInput = {};
@@ -306,6 +386,7 @@ export class ProductsAdminService {
         metaDescription: input.metaDescription ?? null,
         keywords: input.keywords ?? [],
         weightGrams: input.weightGrams ?? null,
+        indiaShipping: input.indiaShipping ?? 'STANDARD',
         dimensions: input.dimensions ?? Prisma.JsonNull,
         metadata: metadata as Prisma.InputJsonValue,
         managedByAdmin: true,
@@ -424,6 +505,9 @@ export class ProductsAdminService {
     if (input.categoryId !== undefined) {
       const category = await this.assertCategory(input.categoryId);
       data.categoryId = input.categoryId;
+      if (input.categoryId !== existing.categoryId) {
+        data.displayOrder = null;
+      }
       if (category) data.category = category.slug;
     }
     if (input.stock !== undefined) data.stock = input.stock;
@@ -441,6 +525,7 @@ export class ProductsAdminService {
     if (input.metaDescription !== undefined) data.metaDescription = input.metaDescription;
     if (input.keywords !== undefined) data.keywords = input.keywords;
     if (input.weightGrams !== undefined) data.weightGrams = input.weightGrams;
+    if (input.indiaShipping !== undefined) data.indiaShipping = input.indiaShipping;
     if (input.dimensions !== undefined) data.dimensions = input.dimensions ?? Prisma.JsonNull;
 
     const metadata = metadataObject(existing.metadata);

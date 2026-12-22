@@ -2,9 +2,14 @@
 import { create } from "zustand";
 import axios from "axios";
 import { showError, showSuccess } from "../utils/toast";
-import { loadAuthCsrfToken, setAuthCsrfToken } from "../utils/auth-cookie-client";
+import {
+  loadAuthCsrfToken,
+  setAuthCsrfToken,
+  beginCheckoutSessionTransition,
+} from "../utils/auth-cookie-client";
 
 import { API_BASE_URL as BASE_URL } from "../config/api";
+import * as checkoutApi from "../utils/checkout-api";
 const AUTH_URL = `${BASE_URL}/auth`;
 const ADDRESS_URL = `${BASE_URL}/account/addresses`;
 
@@ -353,6 +358,58 @@ export const useAuthStore = create((set, get) => ({
       set({ loading: false });
     }
   },
+  completeCheckoutSession: async (checkoutId) => {
+    let endTransition;
+
+    try {
+      set({ loading: true, error: null });
+
+      endTransition = await beginCheckoutSessionTransition();
+
+      const res = await checkoutApi.completeCheckout(checkoutId);
+      const user = res.data?.user || null;
+      const csrfToken = res.data?.csrfToken;
+
+      if (!user || !csrfToken) {
+        throw new Error("Unable to establish customer session.");
+      }
+
+      setAuthCsrfToken(csrfToken);
+
+      const confirmedCsrfToken = await loadAuthCsrfToken(true);
+
+      if (confirmedCsrfToken !== csrfToken) {
+        setAuthCsrfToken(null);
+        throw new Error(
+          "Unable to confirm checkout session. Please restart checkout."
+        );
+      }
+
+      set({
+        user,
+        isAuthenticated: true,
+        authInitialized: true,
+        identifier: null,
+        pendingFullName: null,
+        error: null,
+      });
+
+      return { success: true, data: user };
+    } catch (err) {
+      const message =
+        err.response?.data?.error?.message ||
+        err.response?.data?.message ||
+        err.message ||
+        "Guest checkout verification failed.";
+
+      set({ error: message });
+      return { success: false, error: message };
+    } finally {
+      endTransition?.();
+      set({ loading: false });
+    }
+  },
+
   logout: async () => {
     try {
       await axios.post(`${AUTH_URL}/logout`, {}, { withCredentials: true });

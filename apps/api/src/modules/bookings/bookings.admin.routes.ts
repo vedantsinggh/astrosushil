@@ -478,6 +478,17 @@ export async function bookingsAdminRoutes(fastify: FastifyInstance) {
       },
     });
 
+    admin.patch('/admin/bookings/:id/message-complete', {
+      preHandler: [checkPermission('bookings:update')],
+      schema: { tags: ['Admin Bookings'], summary: 'Complete a message consultation without submitting an answer' },
+      handler: async (request, reply) => {
+        const { id } = bookingIdParamSchema.parse(request.params);
+        const booking = await bookingsService.completeMessageBooking(id);
+        await audit(request, 'BOOKING_MESSAGE_COMPLETE', `ConsultationBooking:${id}`);
+        return send(reply, booking, 'Message consultation completed');
+      },
+    });
+
     admin.patch('/admin/bookings/:id/message-response', {
       preHandler: [checkPermission('bookings:update')],
       schema: { tags: ['Admin Bookings'], summary: 'Answer a paid message consultation (shown to the customer)' },

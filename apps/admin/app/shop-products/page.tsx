@@ -136,6 +136,12 @@ function ShopProductsScreen() {
         subtitle="Physical and digital products sold in the shop"
         actions={
           <>
+            {canUpdate && (
+              <Link href="/shop-products/positions"
+                className="btn btn-secondary">
+                Manage Positions
+              </Link>
+            )}
             {canCreate && (
               <Link href="/shop-products/new" className="btn btn-primary" style={{ fontSize: '0.85rem' }}>
                 Add Product

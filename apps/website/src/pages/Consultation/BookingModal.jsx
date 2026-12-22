@@ -1,3 +1,4 @@
+import { CHECKOUT_OTP_ENABLED } from "../../config/features";
 // BookingModal.jsx
 /* eslint-disable no-unused-vars */
 import { useState, useEffect } from "react";
@@ -13,6 +14,7 @@ import {
 } from "lucide-react";
 import { useConsultationStore } from "../../store/useConsultationStore";
 import { useAuthStore } from "../../store/useAuthStore";
+import GuestCheckoutOtp from "../../components/GuestCheckoutOtp";
 import { SavedProfilePicker } from "../../components/BirthProfiles";
 import MiniCalendar from "./MiniCalendar";
 import { MODE_LABELS, fmt } from "./Consultationconstants";
@@ -170,6 +172,12 @@ const FIELDS = [
     label: "Phone Number",
     type: "tel",
     placeholder: "Mobile number",
+  },
+  {
+    key: "email",
+    label: "Email Address",
+    type: "email",
+    placeholder: "Your email address",
   },
   { key: "dob", label: "Date of Birth", type: "date", placeholder: "" },
   { key: "tob", label: "Time of Birth", type: "time", placeholder: "" },
@@ -407,12 +415,14 @@ export default function BookingModal({ consultation, onClose, onConfirm }) {
   const [form, setForm] = useState({
     name: "",
     phone: "",
+    email: "",
     dob: "",
     tob: "",
     pob: "",
     notes: "",
   });
   const [errors, setErrors] = useState({});
+  const [guestOtpOpen, setGuestOtpOpen] = useState(false);
 
   // The account's own name and phone, unless the customer has typed something already.
   useEffect(() => {
@@ -422,6 +432,7 @@ export default function BookingModal({ consultation, onClose, onConfirm }) {
       ...prev,
       name: prev.name || user.fullName || "",
       phone: prev.phone || user.phoneNumber || "",
+      email: prev.email || user.email || "",
     }));
   }, [user]);
 
@@ -507,7 +518,7 @@ export default function BookingModal({ consultation, onClose, onConfirm }) {
       currency: currency?.toUpperCase() || "INR",
 
       exchangeRate: rates?.[currency?.toUpperCase()] || 1,
-      userId,
+      userId: useAuthStore.getState().user?.id ?? userId,
       name: form.name,
       phone: form.phone,
       dob: form.dob,
@@ -517,8 +528,12 @@ export default function BookingModal({ consultation, onClose, onConfirm }) {
       ...(form.birthProfileId ? { birthProfileId: form.birthProfileId } : {}),
     };
 
-    if (!isAuthenticated) {
-      toast.error("Please login to book a consultation");
+    if (!useAuthStore.getState().isAuthenticated) {
+      if (CHECKOUT_OTP_ENABLED) {
+        setGuestOtpOpen(true);
+      } else {
+        toast.error("Please login to book a consultation");
+      }
       return;
     }
     const bookingRes = await createUserBooking(bookingPayload);
@@ -694,7 +709,7 @@ export default function BookingModal({ consultation, onClose, onConfirm }) {
           ) : (
             <motion.button
               type="button"
-              onClick={handleConfirmAndPay}
+              onClick={() => handleConfirmAndPay()}
               disabled={isProcessing}
               whileTap={!isProcessing ? { scale: 0.97 } : {}}
               className="flex-1 flex items-center justify-center gap-2 py-2.5 rounded-xl bg-primary text-white font-body font-bold text-sm hover:bg-gold disabled:opacity-60 disabled:cursor-not-allowed transition-all duration-700 shadow-md shadow-primary/20"
@@ -714,6 +729,31 @@ export default function BookingModal({ consultation, onClose, onConfirm }) {
           )}
         </div>
       </motion.div>
+
+    {guestOtpOpen && (
+      <GuestCheckoutOtp
+        fullName={form.name}
+        phoneNumber={form.phone}
+        email={form.email}
+        onCancel={() => setGuestOtpOpen(false)}
+        onComplete={async (verifiedUserId) => {
+          const auth = useAuthStore.getState();
+          const currentId = auth.user?.id ?? auth.user?._id;
+
+          if (
+            !verifiedUserId ||
+            !auth.isAuthenticated ||
+            currentId !== verifiedUserId
+          ) {
+            throw new Error("Customer session changed.");
+          }
+
+          setGuestOtpOpen(false);
+          await handleConfirmAndPay();
+        }}
+      />
+    )}
+
     </motion.div>
   );
 }

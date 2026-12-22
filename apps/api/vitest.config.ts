@@ -10,6 +10,7 @@ export default defineConfig({
     pool: 'forks',
     env: {
       NODE_ENV: 'test',
+      PUBLIC_API_URL: 'https://api.example.test',
       DATABASE_URL: process.env.TEST_DATABASE_URL || 'postgresql://postgres:postgres_password@localhost:5432/astro_sushil_test?schema=public',
       JWT_SECRET: 'super_secret_jwt_key_that_is_at_least_32_characters_long_for_testing_1234567890',
     },

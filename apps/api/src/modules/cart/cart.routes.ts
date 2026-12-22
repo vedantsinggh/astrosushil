@@ -1,3 +1,8 @@
+import {
+  guestCartTransferSchema,
+  transferGuestCart,
+} from '../checkout/guest-cart-transfer.service';
+import { assertCheckoutRequest } from '../checkout/checkout-guard';
 import { FastifyInstance } from 'fastify';
 import { addToCartSchema, applyCouponSchema, cartService, removeItemSchema, updateCartSchema } from './cart.service';
 import { requireActiveCustomer, sendOk } from '../products/shop-http';
@@ -18,6 +23,25 @@ export async function cartRoutes(fastify: FastifyInstance) {
   fastify.post('/add', async (request, reply) => {
     const body = addToCartSchema.parse(request.body);
     return sendOk(reply, await cartService.add(request.user.id, body), 'Added to cart');
+  });
+
+  fastify.post('/guest-transfer', {
+    config: {
+      rateLimit: { max: 10, timeWindow: '1 minute' },
+    },
+  }, async (request, reply) => {
+    assertCheckoutRequest(request);
+
+    const body = guestCartTransferSchema.parse(request.body);
+
+    const result = await transferGuestCart(
+      request.user.id,
+      body,
+    );
+
+    reply.header('Cache-Control', 'no-store');
+
+    return sendOk(reply, result, 'Guest cart transferred');
   });
 
   fastify.put('/update', async (request, reply) => {

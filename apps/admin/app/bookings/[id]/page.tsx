@@ -19,6 +19,7 @@ import {
   MODE_LABELS,
   rescheduleBooking,
   respondToMessageBooking,
+  completeMessageBooking,
 } from '../../../lib/api/bookings';
 import { errorMessage } from '../../../lib/api/sales';
 import { basisPointsToPercent, formatDateTime, formatDay, formatMinor, formatPaise, titleCase, todayIst } from '../../../components/sales/format';
@@ -97,6 +98,20 @@ function MessageResponsePanel({ booking, canUpdate, onDone }: { booking: Booking
   const [error, setError] = useState<string | null>(null);
   const answerable = ['CONFIRMED', 'RESCHEDULED'].includes(booking.status) && !booking.responseText;
 
+  const complete = async () => {
+    if (!window.confirm('Mark this consultation as completed without sending an answer?')) return;
+    setBusy(true);
+    setError(null);
+    try {
+      await completeMessageBooking(booking.id);
+      onDone('Consultation marked as completed.');
+    } catch (err) {
+      setError(errorMessage(err));
+    } finally {
+      setBusy(false);
+    }
+  };
+
   const send = async () => {
     if (!text.trim()) return setError('Write the answer first.');
     if (!window.confirm('Send this answer? The customer sees it at once and it cannot be changed afterwards.')) return;
@@ -129,9 +144,12 @@ function MessageResponsePanel({ booking, canUpdate, onDone }: { booking: Booking
           <p style={{ fontSize: '0.8rem', color: 'var(--text-secondary)', marginBottom: '0.5rem' }}>
             The customer sends their question on WhatsApp. Write the answer and remedies here; it is shown in the customer&rsquo;s bookings on the website and in the app.
           </p>
-          <textarea className="input-control" rows={8} maxLength={5000} value={text} onChange={(e) => setText(e.target.value)} />
+          <textarea className="input-control" rows={8} maxLength={20000} value={text} onChange={(e) => setText(e.target.value)} />
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: '0.5rem' }}>
-            <span style={{ fontSize: '0.75rem', color: 'var(--text-muted)' }}>{text.length} / 5000</span>
+            <span style={{ fontSize: '0.75rem', color: 'var(--text-muted)' }}>{text.length} / 20000</span>
+            <button type="button" className="btn btn-primary" onClick={complete} disabled={busy}>
+              Mark as Completed
+            </button>
             <button type="button" className="btn btn-primary" onClick={send} disabled={busy}>
               {busy ? 'Sending…' : 'Send answer'}
             </button>
@@ -139,7 +157,7 @@ function MessageResponsePanel({ booking, canUpdate, onDone }: { booking: Booking
         </>
       ) : (
         <p style={{ fontSize: '0.85rem', color: 'var(--text-secondary)' }}>
-          {answerable ? 'You do not have permission to answer.' : 'This consultation can be answered once it is paid.'}
+          {booking.status === 'COMPLETED' ? 'This consultation has been completed.' : answerable ? 'You do not have permission to answer.' : 'This consultation can be answered once it is paid.'}
         </p>
       )}
     </div>

@@ -6,6 +6,7 @@ import MainLayout from "../components/layout/MainLayout";
 import AuthLayout from "../components/layout/AuthLayout";
 import PublicRoute from "./PublicRoute";
 import ProtectedRoute from "./ProtectedRoute";
+import { CHECKOUT_OTP_ENABLED } from "../config/features";
 import ScrollToTop from "../hooks/ScrollToTop";
 import Loader from "../components/layout/Loader";
 import Home from "../pages/Home/Home";
@@ -139,6 +140,13 @@ export default function AppRouter() {
               element={<ThankYouPage type="report" />}
             />
 
+            {CHECKOUT_OTP_ENABLED && (
+              <>
+                <Route path="/cart" element={<CartPage />} />
+                <Route path="/checkout" element={<CheckoutPage2 />} />
+              </>
+            )}
+
             <Route path="/dashboard/" element={<DashboardRoute />} />
 
             <Route path="/:slug" element={<BlogDetail />} />
@@ -153,8 +161,12 @@ export default function AppRouter() {
 
           <Route element={<ProtectedRoute />}>
             <Route element={<MainLayout />}>
-              <Route path="/cart" element={<CartPage />} />
-              <Route path="/checkout" element={<CheckoutPage2 />} />
+              {!CHECKOUT_OTP_ENABLED && (
+                <Route path="/cart" element={<CartPage />} />
+              )}
+              {!CHECKOUT_OTP_ENABLED && (
+                <Route path="/checkout" element={<CheckoutPage2 />} />
+              )}
               <Route
                 path="/dashboard/orders/:orderId"
                 element={<OrderDetailPage />}

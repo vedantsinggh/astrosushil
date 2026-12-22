@@ -2,6 +2,7 @@ import { FastifyInstance } from 'fastify';
 import {
   adminListProductsQuerySchema,
   createProductSchema,
+  productPositionSchema,
   productsAdminService,
   updateProductSchema,
 } from './products.admin.service';
@@ -13,6 +14,35 @@ import { adminActor, protectAdminScope, requirePermission, sendOk } from './shop
  */
 export async function adminProductsRoutes(fastify: FastifyInstance) {
   protectAdminScope(fastify);
+
+  fastify.get(
+    '/shop-products/positions/:categoryId',
+    { preHandler: [requirePermission('products:read')] },
+    async (request, reply) => {
+      const { categoryId } = request.params as { categoryId: string };
+      return sendOk(
+        reply,
+        await productsAdminService.listPositions(categoryId),
+        'Product positions fetched'
+      );
+    }
+  );
+
+  fastify.put(
+    '/shop-products/positions',
+    { preHandler: [requirePermission('products:update')] },
+    async (request, reply) => {
+      const body = productPositionSchema.parse(request.body);
+      return sendOk(
+        reply,
+        await productsAdminService.savePositions(
+          body,
+          await adminActor(request)
+        ),
+        'Product positions saved'
+      );
+    }
+  );
 
   fastify.get('/shop-products', { preHandler: [requirePermission('products:read')] }, async (request, reply) => {
     const query = adminListProductsQuerySchema.parse(request.query);

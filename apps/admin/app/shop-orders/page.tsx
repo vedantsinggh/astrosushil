@@ -173,6 +173,11 @@ function ShopOrdersScreen() {
         subtitle="Product orders placed on the website and the app"
         actions={
           <>
+            {hasPermission('orders:create') && (
+              <Link href="/shop-orders/new" className="btn btn-primary" style={smallButton}>
+                Order product for customer
+              </Link>
+            )}
             {canExport && (
               <Link href="/shop-orders/reports" className="btn btn-secondary" style={smallButton}>
                 Order reports

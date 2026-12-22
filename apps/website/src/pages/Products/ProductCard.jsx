@@ -1,3 +1,5 @@
+import { CHECKOUT_OTP_ENABLED } from "../../config/features";
+import { useGuestCartStore } from "../../store/useGuestCartStore";
 /* eslint-disable no-unused-vars */
 import { useState } from "react";
 import {
@@ -88,6 +90,21 @@ const displayOriginalPrice = (() => {
  
 
   const handleAddToCart = async () => {
+    if (!user && CHECKOUT_OTP_ENABLED) {
+      const payload = {
+        productId: _id,
+        quantity: 1,
+        variantId: hasVariants ? selectedVariant?._id : null,
+      };
+      const result = useGuestCartStore.getState().addItem(payload);
+      if (!result.success) {
+        toast.error(result.error || "Unable to add product");
+        return;
+      }
+      toast.success("Added to cart");
+      return;
+    }
+
     if (!user) {
       onLoginRequired?.();
       return;
@@ -114,6 +131,30 @@ const displayOriginalPrice = (() => {
   };
 
   const handleBuyNow = async () => {
+    if (!user && CHECKOUT_OTP_ENABLED) {
+      const payload = {
+        productId: _id,
+        quantity: 1,
+        variantId: hasVariants ? selectedVariant?._id : null,
+      };
+      const store = useGuestCartStore.getState();
+
+      const existing = store.items.find(
+        item => item.productId === payload.productId &&
+          (item.variantId || null) === (payload.variantId || null)
+      );
+
+      const result = existing
+        ? { success: true }
+        : store.addItem(payload);
+      if (!result.success) {
+        toast.error(result.error || "Unable to add product");
+        return;
+      }
+      navigate("/cart");
+      return;
+    }
+
     if (!user) {
       onLoginRequired?.();
       return;

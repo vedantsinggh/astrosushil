@@ -1,5 +1,9 @@
 import { Menu, X, User, ShoppingCart } from "lucide-react";
 import { useCartStore } from "../../store/useCartStore";
+import { useAuthStore } from "../../store/useAuthStore";
+import { useGuestCartStore } from "../../store/useGuestCartStore";
+import { useGuestCartQuote } from "../../hooks/useGuestCartQuote";
+import { CHECKOUT_OTP_ENABLED } from "../../config/features";
 import { Link } from "react-router-dom";
 import { useCurrency } from "../../hooks/useCurrency";
 export const CartDropdown = ({ onClose }) => {
@@ -8,7 +12,22 @@ export const CartDropdown = ({ onClose }) => {
   const formatPrice = (amount) => {
     return convert(Number(amount || 0));
   };
-  const { cart, removeFromCart, loading } = useCartStore();
+  const {
+    cart: accountCart,
+    removeFromCart,
+    loading: accountLoading
+  } = useCartStore();
+
+  const authenticated = useAuthStore(s => s.isAuthenticated);
+  const initialized = useAuthStore(s => s.authInitialized);
+  const guestMode =
+    CHECKOUT_OTP_ENABLED && initialized && !authenticated;
+
+  const quote = useGuestCartQuote(guestMode);
+  const cart = guestMode ? quote.cart : accountCart;
+  const loading = guestMode
+    ? quote.loading
+    : accountLoading || (CHECKOUT_OTP_ENABLED && !initialized);
   const items = cart?.items ?? [];
   const hasPhysicalProduct = items.some((item) => item?.productType === "physical");
   const tax = cart?.tax ?? 0;
@@ -44,6 +63,11 @@ export const CartDropdown = ({ onClose }) => {
         {loading ? (
           <div className="flex items-center justify-center py-10">
             <div className="w-5 h-5 border-2 border-primary/20 border-t-primary rounded-full animate-spin" />
+          </div>
+        ) : guestMode && quote.error ? (
+          <div className="p-4 text-center">
+            <p className="text-sm text-red-600">{quote.error}</p>
+            <Link to="/cart" onClick={onClose}>View Cart</Link>
           </div>
         ) : items.length === 0 ? (
           <div className="flex flex-col items-center justify-center py-12 gap-3">
@@ -93,7 +117,15 @@ export const CartDropdown = ({ onClose }) => {
 
               {/* Remove */}
               <button
-                onClick={() => removeFromCart(item.product, item.variantId)}
+                onClick={() => {
+                  if (guestMode) {
+                    useGuestCartStore.getState().removeItem(
+                      item.product, item.variantId
+                    );
+                  } else {
+                    removeFromCart(item.product, item.variantId);
+                  }
+                }}
                 className="p-1.5 rounded-lg text-black/20 hover:text-red-500 hover:bg-red-50 transition-colors shrink-0"
               >
                 <X size={12} />
@@ -156,7 +188,7 @@ export const CartDropdown = ({ onClose }) => {
               View Cart
             </Link>
             <Link
-              to="/checkout"
+              to={guestMode ? "/cart" : "/checkout"}
               onClick={onClose}
               className="flex-1 py-2.5 rounded-xl text-xs font-body font-bold text-white bg-primary hover:bg-primary/85 transition-colors flex items-center justify-center gap-1.5 shadow-md shadow-primary/20"
             >

@@ -178,7 +178,10 @@ prod_compose() {
   PROD_ROOT="$PROD_ROOT" docker compose \
     --project-name "$PROD_PROJECT" \
     --env-file "$build_env" \
-    -f "$PROD_COMPOSE_FILE" "$@"
+    -f "$PROD_COMPOSE_FILE" \
+    -f "$PROD_ROOT/overrides/api-runtime.yml" \
+    -f "$PROD_ROOT/overrides/worker-runtime.yml" \
+    -f "$PROD_ROOT/overrides/interakt-runtime.yml" "$@"
 }
 
 prod_container_id() {

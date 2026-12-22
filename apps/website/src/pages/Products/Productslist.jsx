@@ -133,7 +133,7 @@ export default function ProductsList() {
       fetchTopLevelCategories(activeTab);
       return;
     }
-    getProducts({ type: activeTab, limit: 1000 });
+    getProducts({ type: activeTab, limit: 1000, displayOrder: activeTab === 'digital' });
   }, [activeTab, search]);
 
   // Global search — matches products of *any* type, regardless of which

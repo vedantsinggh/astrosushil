@@ -195,7 +195,13 @@ export class ProductsService {
         where,
         take: limit,
         skip: offset,
-        orderBy: [{ requiresShipping: 'desc' }, { createdAt: 'desc' }],
+        orderBy: query.displayOrder === true && (query.category || query.type === 'digital')
+          ? [
+              { displayOrder: { sort: 'asc', nulls: 'last' } },
+              { createdAt: 'asc' },
+              { id: 'asc' },
+            ]
+          : [{ requiresShipping: 'desc' }, { createdAt: 'desc' }],
         include: PRODUCT_INCLUDE,
       }),
       prisma.product.count({ where }),
@@ -294,7 +300,7 @@ export class ProductsService {
     const priced = priceCart(
       resolvedLines.map((line, index) => ({
         key: String(index),
-        productId: line.resolved.product.id,
+        indiaShipping: line.resolved.product.indiaShipping,
         unitPricePaise: line.resolved.unitPricePaise,
         quantity: line.quantity,
         gst: line.resolved.gst,

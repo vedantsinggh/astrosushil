@@ -59,6 +59,13 @@ export const useCartStore = create((set, get) => {
     couponLoading: false,
     couponError: null,
 
+    // Prices the saved cart for one delivery address (shipping depends on the country), in rupees.
+    // Does not change the stored cart.
+    fetchShippingQuote: async (addressId, signal) => {
+      const res = await axios.get(CART_URL, { ...getAuthHeaders(), params: { addressId }, signal });
+      return normalizeCart(res.data.data);
+    },
+
     getCartItems: async () => {
       try {
         set({

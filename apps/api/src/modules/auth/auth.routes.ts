@@ -48,8 +48,7 @@ const birthProfileBodySchema = {
 } as const;
 
 export async function authRoutes(fastify: FastifyInstance, _options: FastifyPluginOptions) {
-  const signJwt = (payload: object, options?: { expiresIn: string }) =>
-    (fastify as any).jwt.sign(payload, options);
+  const signJwt = (payload: object) => (fastify as any).jwt.sign(payload);
   const sendSession = <T extends { tokens: { accessToken: string; refreshToken: string; expiresIn: string } }>(
     request: FastifyRequest,
     reply: FastifyReply,
@@ -67,14 +66,19 @@ export async function authRoutes(fastify: FastifyInstance, _options: FastifyPlug
   // PHONE NUMBER + OTP ROUTES
   // =========================================================================
 
-  fastify.get('/csrf', {
+  fastify.route({
+    method: ['GET', 'POST'],
+    url: '/csrf',
     schema: { tags: ['Auth'], summary: 'Get the CSRF request token for the current browser session' },
     handler: async (request, reply) => {
       const accessToken = getAccessCookie(request);
       if (!isAllowedAuthOrigin(request.headers.origin) || !accessToken) {
         return reply.status(401).send({ error: { code: 'AUTHENTICATION_ERROR', message: 'Browser session is unavailable', requestId: request.id } });
       }
-      return reply.status(200).send({ csrfToken: createCsrfToken(accessToken) });
+      return reply
+        .header('Cache-Control', 'no-store')
+        .status(200)
+        .send({ csrfToken: createCsrfToken(accessToken) });
     },
   });
 

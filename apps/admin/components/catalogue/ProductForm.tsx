@@ -9,6 +9,8 @@ import type { UploadedFileRef } from '../../lib/api/uploads';
 import {
   CategoryTreeNode,
   ShopDiscountType,
+  INDIA_SHIPPING_LABELS,
+  IndiaShipping,
   ShopProduct,
   ShopProductInput,
   ShopProductType,
@@ -61,6 +63,7 @@ interface FormState {
   gstRate: string;
   gstType: 'inclusive' | 'exclusive';
   weightGrams: string;
+  indiaShipping: IndiaShipping;
   length: string;
   width: string;
   height: string;
@@ -113,6 +116,7 @@ function initialState(product?: ShopProduct): FormState {
       gstRate: '0',
       gstType: 'exclusive',
       weightGrams: '',
+      indiaShipping: 'STANDARD',
       length: '',
       width: '',
       height: '',
@@ -151,6 +155,7 @@ function initialState(product?: ShopProduct): FormState {
     gstRate: numberText(product.gst.rate),
     gstType: product.gst.type,
     weightGrams: numberText(product.weightGrams),
+    indiaShipping: product.indiaShipping ?? 'STANDARD',
     length: numberText(product.dimensions?.length),
     width: numberText(product.dimensions?.width),
     height: numberText(product.dimensions?.height),
@@ -283,6 +288,7 @@ export function ProductForm({ product, onSaved }: { product?: ShopProduct; onSav
       isFeatured: form.isFeatured,
       isTrending: form.isTrending,
       isBestSeller: form.isBestSeller,
+      indiaShipping: form.indiaShipping,
     };
 
     // Discount: a percentage (0 to 100) or a fixed amount in rupees, sent as paise.
@@ -752,6 +758,13 @@ export function ProductForm({ product, onSaved }: { product?: ShopProduct; onSav
             </Field>
             <Field label="Height (cm)">
               <input type="text" inputMode="decimal" className="input-control" value={form.height} onChange={(e) => set('height', e.target.value)} />
+            </Field>
+            <Field label="Shipping in India" hint="Free applies when every shipped item in the order is free; ₹150 when every shipped item is free or reduced.">
+              <select className="input-control" value={form.indiaShipping} onChange={(e) => set('indiaShipping', e.target.value as IndiaShipping)}>
+                {(Object.keys(INDIA_SHIPPING_LABELS) as IndiaShipping[]).map((k) => (
+                  <option key={k} value={k}>{INDIA_SHIPPING_LABELS[k]}</option>
+                ))}
+              </select>
             </Field>
           </div>
         </SectionCard>

@@ -12,6 +12,8 @@ import React, {
 import { Link, useLocation } from "react-router-dom";
 import { useAuthStore } from "../../store/useAuthStore";
 import { useCartStore } from "../../store/useCartStore";
+import { useGuestCartStore } from "../../store/useGuestCartStore";
+import { CHECKOUT_OTP_ENABLED } from "../../config/features";
 import { useCurrencyStore } from "../../store/useCurrencyStore";
 import { useSettingStore } from "../../store/usSettingStore";
 import { CartDropdown } from "../../pages/Cart/CartDropdown";
@@ -219,7 +221,16 @@ const firstNameOf = (user) =>
 
 function useCartCount() {
   const cart = useCartStore((s) => s.cart);
-  const items = cart?.items ?? (Array.isArray(cart) ? cart : []);
+  const guestItems = useGuestCartStore(s => s.items);
+  const authenticated = useAuthStore(s => s.isAuthenticated);
+  const initialized = useAuthStore(s => s.authInitialized);
+
+  if (CHECKOUT_OTP_ENABLED && !initialized) return 0;
+
+  const items = CHECKOUT_OTP_ENABLED && !authenticated
+    ? guestItems
+    : cart?.items ?? (Array.isArray(cart) ? cart : []);
+
   return items.reduce((sum, i) => sum + (i.quantity || 0), 0);
 }
 

@@ -373,6 +373,17 @@ export interface ManualBookingInput {
   note?: string;
 }
 
+export interface ManualBookingQuote {
+  discountPaise: number;
+  totalPaise: number;
+}
+
+export function quoteManualBooking(
+  body: Pick<ManualBookingInput, 'consultationId' | 'mode' | 'discountType' | 'discountValue'>
+): Promise<ManualBookingQuote> {
+  return callData<ManualBookingQuote>('/admin/bookings/quote', jsonBody('POST', body));
+}
+
 export function createManualBooking(body: ManualBookingInput): Promise<Booking> {
   return callData<Booking>('/admin/bookings', jsonBody('POST', body));
 }
@@ -393,6 +404,10 @@ export function addBookingNote(id: string, note: string): Promise<Booking> {
 }
 
 /** Answer a paid MESSAGE consultation once; the customer sees it and the booking is completed. */
+export function completeMessageBooking(id: string): Promise<Booking> {
+  return callData<Booking>(`/admin/bookings/${encodeURIComponent(id)}/message-complete`, jsonBody('PATCH', {}));
+}
+
 export function respondToMessageBooking(id: string, response: string): Promise<Booking> {
   return callData<Booking>(`/admin/bookings/${encodeURIComponent(id)}/message-response`, jsonBody('PATCH', { response }));
 }

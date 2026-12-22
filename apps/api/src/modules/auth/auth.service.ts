@@ -135,6 +135,52 @@ export class AuthService {
       : prisma.user.findFirst({ where: { email: identifier } });
   }
 
+  public async issueCheckoutSession(
+    userId: string,
+    channel: 'PHONE' | 'EMAIL',
+    identifier: string,
+    signJwt: SignJwt,
+  ) {
+    if (!config.CHECKOUT_OTP_ENABLED) {
+      throw new NotFoundError();
+    }
+
+    const user = await prisma.user.findUnique({
+      where: { id: userId },
+    });
+
+    const verified = user && identifier && (
+      channel === 'PHONE'
+        ? user.phoneNumber === identifier &&
+          Boolean(user.phoneVerifiedAt)
+        : channel === 'EMAIL' &&
+          user.email?.toLowerCase() === identifier &&
+          Boolean(user.emailVerifiedAt)
+    );
+
+    if (!user || !verified) {
+      throw new AuthenticationError(
+        'Customer verification required.',
+      );
+    }
+
+    await this.refuseBlockedAccount(
+      user.id,
+      'checkout-otp',
+    );
+
+    if (await this.isStaffAccount(user)) {
+      throw new AuthorizationError(
+        'Customer account required.',
+      );
+    }
+
+    return {
+      user: this.formatUser(user),
+      tokens: await this.issueSession(user, signJwt),
+    };
+  }
+
   private async issueSession(user: User, signJwt: SignJwt) {
     const accessToken = signJwt({ sub: user.id, role: user.role });
     const refreshToken = TokenService.generateRawRefreshToken();
@@ -483,8 +529,8 @@ export class AuthService {
     return { message: 'Password has been reset successfully. Please sign in with your new password.' };
   }
 
-  public async refresh(rawRefreshToken: string, signJwt: (payload: object, options?: { expiresIn: string }) => string) {
-    const { userId, newRawRefreshToken, expiresAt } = await TokenService.rotateRefreshToken(
+  public async refresh(rawRefreshToken: string, signJwt: (payload: object) => string) {
+    const { userId, newRawRefreshToken } = await TokenService.rotateRefreshToken(
       rawRefreshToken,
       config.JWT_REFRESH_EXPIRES_IN
     );
@@ -502,16 +548,7 @@ export class AuthService {
     // the token that the rotation above has just issued.
     await this.refuseBlockedAccount(user.id, 'refresh');
 
-    const isStaff = ['SUPER_ADMIN', 'ADMIN', 'SUPPORT'].includes(user.role);
-    const remainingSeconds = Math.floor((expiresAt.getTime() - Date.now()) / 1000);
-    if (isStaff && remainingSeconds <= 0) {
-      throw new AuthenticationError('Session expired');
-    }
-    const accessSeconds = Math.floor(TokenService.parseDurationToMs(config.JWT_ACCESS_EXPIRES_IN) / 1000);
-    const accessToken = signJwt(
-      { sub: user.id, role: user.role },
-      isStaff ? { expiresIn: `${Math.min(remainingSeconds, accessSeconds)}s` } : undefined
-    );
+    const accessToken = signJwt({ sub: user.id, role: user.role });
 
     return {
       accessToken,

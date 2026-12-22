@@ -2,7 +2,7 @@
 
 import React, { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
-import { Booking, ConsultationMode, ConsultationOption, createManualBooking, listConsultationOptions, ManualBookingInput, MODE_LABELS } from '../../../lib/api/bookings';
+import { Booking, ConsultationMode, ConsultationOption, createManualBooking, quoteManualBooking, ManualBookingQuote, listConsultationOptions, ManualBookingInput, MODE_LABELS } from '../../../lib/api/bookings';
 import { CustomerOption, errorMessage } from '../../../lib/api/sales';
 import { basisPointsToPercent, formatDay, formatPaise, percentInputToBasisPoints, rupeeInputToPaise, todayIst } from '../../../components/sales/format';
 import { CustomerSearch } from '../../../components/sales/CustomerSearch';
@@ -52,6 +52,64 @@ function NewBookingScreen() {
   const modeOptions = options.filter((o) => o.consultationTypeId === typeId);
   const chosen = modeOptions.find((o) => o.mode === mode) ?? null;
 
+  const quoteRequest = useMemo(() => {
+    if (!chosen || discountKind === 'NONE') return null;
+    const value = discountKind === 'FLAT'
+      ? rupeeInputToPaise(discountText)
+      : percentInputToBasisPoints(discountText);
+    if (value === null || !Number.isSafeInteger(value) || value <= 0 ||
+        value > 1000000000 ||
+        (discountKind === 'FLAT' && value > chosen.pricePaise) ||
+        (discountKind === 'PERCENTAGE' && value > 10000)) return null;
+    return {
+      consultationId: chosen.consultationTypeId,
+      mode: chosen.mode,
+      discountType: discountKind,
+      discountValue: value,
+    };
+  }, [chosen, discountKind, discountText]);
+
+  const [quote, setQuote] = useState<{
+    key: string;
+    data: ManualBookingQuote | null;
+  } | null>(null);
+
+  const quoteKey = quoteRequest ? JSON.stringify(quoteRequest) : '';
+  const activeQuote = quote?.key === quoteKey ? quote : null;
+
+  useEffect(() => {
+    if (!quoteRequest) return;
+    let cancelled = false;
+    const timer = setTimeout(() => {
+      quoteManualBooking(quoteRequest)
+        .then(data => {
+          if (!cancelled) setQuote({ key: quoteKey, data });
+        })
+        .catch(() => {
+          if (!cancelled) setQuote({ key: quoteKey, data: null });
+        });
+    }, 350);
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
+  }, [quoteRequest, quoteKey]);
+
+  const zeroDiscount = discountKind === 'NONE' ||
+    discountText.trim() === '' ||
+    rupeeInputToPaise(discountText) === 0;
+
+  const previewDiscount = zeroDiscount ? 0 : activeQuote?.data?.discountPaise;
+  const previewTotal = zeroDiscount
+    ? chosen?.priceWithGstPaise
+    : activeQuote?.data?.totalPaise;
+
+  const previewStatus = !quoteRequest
+    ? 'Enter a valid discount'
+    : activeQuote
+      ? 'Price preview unavailable'
+      : 'Calculating...';
+
   const build = (): { errors: string[]; body: ManualBookingInput | null } => {
     const problems: string[] = [];
     if (customerKind === 'existing') {
@@ -70,12 +128,12 @@ function NewBookingScreen() {
     let discountValue: number | undefined;
     if (discountKind === 'FLAT') {
       const paise = rupeeInputToPaise(discountText);
-      if (paise === null || paise <= 0) problems.push('Enter the flat discount in rupees');
+      if (paise === null || paise < 0) problems.push('Enter the flat discount in rupees');
       else if (chosen && paise > chosen.pricePaise) problems.push('The discount cannot be more than the service price');
       else discountValue = paise;
     } else if (discountKind === 'PERCENTAGE') {
       const bp = percentInputToBasisPoints(discountText);
-      if (bp === null || bp <= 0 || bp > 10000) problems.push('Enter a percentage above 0 and up to 100');
+      if (bp === null || bp < 0 || bp > 10000) problems.push('Enter a percentage from 0 to 100');
       else discountValue = bp;
     }
     if (note.length > 1000) problems.push('The note can be at most 1000 characters');
@@ -88,7 +146,7 @@ function NewBookingScreen() {
         mode: chosen.mode,
         ...(chosen.mode === 'MESSAGE' ? {} : { date, slot }),
         ...(customerKind === 'existing' && customer ? { userId: customer.id } : { name: name.trim(), phone: phone.trim(), ...(email.trim() ? { email: email.trim() } : {}) }),
-        ...(discountKind !== 'NONE' && discountValue !== undefined ? { discountType: discountKind, discountValue } : {}),
+        ...(discountKind !== 'NONE' && discountValue !== undefined && discountValue > 0 ? { discountType: discountKind, discountValue } : {}),
         ...(note.trim() ? { note: note.trim() } : {}),
       },
     };
@@ -204,7 +262,7 @@ function NewBookingScreen() {
                 <input className="input-control" maxLength={100} value={name} onChange={(e) => setName(e.target.value)} />
               </Field>
               <Field label="Phone * (with country code)">
-                <input className="input-control" maxLength={20} placeholder="+919876543210" value={phone} onChange={(e) => setPhone(e.target.value)} />
+                <input className="input-control" maxLength={20} placeholder="+919876543210" value={phone} onChange={(e) => setPhone(e.target.value.replace(/[\s\-().,\/]/g, ""))} />
               </Field>
               <Field label="E-mail">
                 <input type="email" className="input-control" maxLength={254} value={email} onChange={(e) => setEmail(e.target.value)} />
@@ -304,6 +362,16 @@ function NewBookingScreen() {
             <KeyValue label="Service price">{formatPaise(chosen.pricePaise)}</KeyValue>
             <KeyValue label="GST">{chosen.gst.enabled ? `${basisPointsToPercent(chosen.gst.rateBasisPoints)} ${chosen.gst.type === 'INCLUSIVE' ? 'included in the price' : 'added on top'}` : 'Not charged'}</KeyValue>
             <KeyValue label="Customer pays without a discount">{formatPaise(chosen.priceWithGstPaise)}</KeyValue>
+            <KeyValue label="Discount applied">
+              {previewDiscount === undefined ? previewStatus : formatPaise(previewDiscount)}
+            </KeyValue>
+            <div style={{ borderTop: '1px solid var(--border-color)', marginTop: '0.5rem', paddingTop: '0.5rem' }}>
+              <KeyValue label="Final price customer pays">
+                <strong style={{ color: '#16a34a', fontSize: '1.1rem' }}>
+                  {previewTotal === undefined ? previewStatus : formatPaise(previewTotal)}
+                </strong>
+              </KeyValue>
+            </div>
           </div>
         )}
         <InfoBox>
