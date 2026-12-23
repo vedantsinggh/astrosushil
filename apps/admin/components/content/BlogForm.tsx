@@ -4,7 +4,7 @@ import React, { useState } from 'react';
 import Link from 'next/link';
 import { BLOG_STATUSES, Blog, BlogInput, BlogStatus, StoredFile, apiErrorMessage, blogsApi, slugify, toFileSlot } from '../../lib/api/content';
 import { UploadField, UploadedFileRef } from '../uploads/UploadField';
-import { RichHtmlEditor } from './RichHtmlEditor';
+import { BlogContentEditor } from './BlogContentEditor';
 import { TagInput } from './TagInput';
 import { Checkbox, Field, Notice, dangerText, labelStyle, smallButton } from './ui';
 
@@ -277,7 +277,7 @@ export function BlogForm({ blog, onSaved }: BlogFormProps) {
               />
             </Field>
             <Field label="Content" required error={errors.content}>
-              <RichHtmlEditor
+              <BlogContentEditor
                 value={form.content}
                 onChange={(html) => set('content', html)}
                 invalid={Boolean(errors.content)}
