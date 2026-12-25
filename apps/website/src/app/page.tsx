@@ -4,6 +4,8 @@ import OrganizationSchema from '../components/schema/OrganizationSchema';
 import { getHomeBanners, getSeoPage, siteUrl } from '../../lib/api/server';
 import type { Metadata } from 'next';
 
+export const dynamic = 'force-dynamic';
+
 const WEBSITE_SCHEMA = {
   '@context': 'https://schema.org',
   '@type': 'WebSite',

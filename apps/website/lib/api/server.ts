@@ -113,17 +113,52 @@ export function getBlogBySlug(slug: string): Promise<BlogSummary | null> {
   return getJson<BlogSummary>(`/blogs/slug/${encodeURIComponent(slug)}`, 300);
 }
 
+export type BannerButton = {
+  text: string;
+  link: string;
+};
+
 export type HomeBanner = {
-  id?: string;
-  title?: string;
-  subtitle?: string;
-  description?: string;
-  image?: string;
-  imageAlt?: string;
-  buttons?: Array<{ text?: string; link?: string }>;
+  id: string;
+  title: string | null;
+  subtitle: string | null;
+  description: string | null;
+  image: string | null;
+  buttons: BannerButton[];
+  order: number;
 };
 
 export async function getHomeBanners(): Promise<HomeBanner[]> {
-  const data = await getJson<{ sliders?: HomeBanner[] }>(`/banners/frontend?page=home`, 300);
-  return Array.isArray(data?.sliders) ? data.sliders : [];
+  const data = await getJson<{ sliders?: unknown }>(`/banners/frontend?page=home`, 300);
+  if (!data || !Array.isArray(data.sliders)) return [];
+
+  return data.sliders.flatMap((value) => {
+    if (!value || typeof value !== 'object' || Array.isArray(value)) return [];
+
+    const banner = value as Record<string, unknown>;
+    const buttons = Array.isArray(banner.buttons)
+      ? banner.buttons.flatMap((button) => {
+          if (!button || typeof button !== 'object' || Array.isArray(button)) return [];
+
+          const record = button as Record<string, unknown>;
+          return typeof record.text === 'string' && typeof record.link === 'string'
+            ? [{ text: record.text, link: record.link }]
+            : [];
+        })
+      : [];
+
+    if (typeof banner.id !== 'string' || typeof banner.order !== 'number') return [];
+
+    return [
+      {
+        id: banner.id,
+        title: typeof banner.title === 'string' ? banner.title : null,
+        subtitle: typeof banner.subtitle === 'string' ? banner.subtitle : null,
+        description: typeof banner.description === 'string' ? banner.description : null,
+        image: typeof banner.image === 'string' ? banner.image : null,
+        buttons,
+        order: banner.order,
+      },
+    ];
+  });
 }

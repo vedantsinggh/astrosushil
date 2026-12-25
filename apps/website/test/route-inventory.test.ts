@@ -62,3 +62,24 @@ test('active Next sources contain no React Router or Helmet imports', async () =
   ).join('\n');
   assert.doesNotMatch(source, /react-router-dom|react-helmet(?:-async)?/);
 });
+
+test('public SEO routes render at runtime instead of caching build-time fallback metadata', async () => {
+  const pages = [
+    'page.tsx',
+    'about-us/page.tsx',
+    'blog/page.tsx',
+    'courses/page.tsx',
+    'online-consultations/page.tsx',
+    'personalized-astrology-reports/page.tsx',
+    'products/page.tsx',
+    'services/page.tsx',
+    'webinars/page.tsx',
+  ];
+
+  for (const relative of pages) {
+    const source = await import('node:fs/promises').then(({ readFile }) =>
+      readFile(path.join(appRoot, ...relative.split('/')), 'utf8'),
+    );
+    assert.match(source, /export const dynamic = ['"]force-dynamic['"]/);
+  }
+});

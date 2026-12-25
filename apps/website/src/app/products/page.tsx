@@ -1,6 +1,8 @@
 import { getPublicMetadata } from '../../../lib/public-metadata';
 import PublicLegacyClient from '../components/PublicLegacyClient';
 import { Suspense } from 'react';
+export const dynamic = 'force-dynamic';
+
 export async function generateMetadata() {
   return getPublicMetadata('products', {
     title: 'Astrology Products | Astro Sushil',

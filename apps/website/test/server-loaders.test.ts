@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
   getCourseDetails,
+  getHomeBanners,
   getProductDetails,
   getWebinarDetails,
   type ServerResourceResult,
@@ -41,6 +42,69 @@ test('unwraps a successful detail envelope and preserves the endpoint contract',
   const result = await getCourseDetails('vedic-basics');
   assert.deepEqual(result, { status: 'ok', data: { id: 'course-1', title: 'Synthetic course' } });
   assert.equal(requestedUrl, 'http://isolated-api.test/api/v1/courses/vedic-basics');
+});
+
+test('loads every valid homepage slider in backend order and preserves CTA fields', async () => {
+  let requestedUrl = '';
+  let requestRevalidate: number | undefined;
+  globalThis.fetch = async (input, init) => {
+    requestedUrl = String(input);
+    if (init && 'next' in init && init.next && typeof init.next === 'object') {
+      if ('revalidate' in init.next && typeof init.next.revalidate === 'number') {
+        requestRevalidate = init.next.revalidate;
+      }
+    }
+    return mockResponse(200, {
+      data: {
+        sliders: [
+          {
+            id: 'slider-2',
+            title: 'Second',
+            subtitle: 'Subtitle 2',
+            description: 'Description 2',
+            image: 'https://cdn.test/second.webp',
+            buttons: [{ text: 'Explore', link: '/services' }],
+            order: 2,
+          },
+          {
+            id: 'slider-1',
+            title: 'First',
+            subtitle: null,
+            description: null,
+            image: null,
+            buttons: [{ text: 'Invalid CTA' }],
+            order: 1,
+          },
+          { id: 'invalid', order: 'not-a-number' },
+        ],
+      },
+    });
+  };
+
+  const result = await getHomeBanners();
+
+  assert.deepEqual(result, [
+    {
+      id: 'slider-2',
+      title: 'Second',
+      subtitle: 'Subtitle 2',
+      description: 'Description 2',
+      image: 'https://cdn.test/second.webp',
+      buttons: [{ text: 'Explore', link: '/services' }],
+      order: 2,
+    },
+    {
+      id: 'slider-1',
+      title: 'First',
+      subtitle: null,
+      description: null,
+      image: null,
+      buttons: [],
+      order: 1,
+    },
+  ]);
+  assert.equal(requestedUrl, 'http://isolated-api.test/api/v1/banners/frontend?page=home');
+  assert.equal(requestRevalidate, 300);
 });
 
 test('classifies an authoritative 404 as missing', async () => {

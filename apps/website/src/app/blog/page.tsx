@@ -1,6 +1,8 @@
 import { getPublicMetadata } from '../../../lib/public-metadata';
 import PublicLegacyClient from '../components/PublicLegacyClient';
 
+export const dynamic = 'force-dynamic';
+
 export async function generateMetadata() {
   return getPublicMetadata('blog', {
     title: 'Astrology Blogs | Astro Sushil',

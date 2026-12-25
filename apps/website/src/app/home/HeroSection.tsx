@@ -27,7 +27,7 @@ function BannerLink({
   );
 }
 
-function Heading({ value }: { value?: string }) {
+function Heading({ value }: { value?: string | null }) {
   if (!value) return null;
   const words = value.split(' ');
   const accent = words.splice(-2).join(' ');
@@ -116,13 +116,15 @@ export default function HeroSection({ banners }: { banners: HomeBanner[] }) {
             </div>
           </div>
           <div className="flex items-end justify-center lg:justify-end">
-            <img
-              src={slide.image}
-              alt={slide.imageAlt || slide.title || 'Astro Sushil'}
-              width={520}
-              height={650}
-              className="max-h-[60vh] w-auto object-contain"
-            />
+            {slide.image ? (
+              <img
+                src={slide.image}
+                alt={slide.title || 'Astro Sushil'}
+                width={520}
+                height={650}
+                className="max-h-[60vh] w-auto object-contain"
+              />
+            ) : null}
           </div>
         </div>
       </div>
