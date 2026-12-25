@@ -1,4 +1,4 @@
-import { Component } from "react";
+import { Component } from 'react';
 
 /**
  * Top-level error boundary preventing blank screens on unexpected runtime
@@ -11,7 +11,7 @@ export default class ErrorBoundary extends Component {
   }
 
   static getDerivedStateFromError(error) {
-    const message = String(error?.message || error || "");
+    const message = String(error?.message || error || '');
     const isChunkError =
       /ChunkLoadError|Loading chunk|Failed to fetch dynamically imported module|Importing a module script failed/i.test(
         message,
@@ -21,7 +21,7 @@ export default class ErrorBoundary extends Component {
 
   componentDidCatch(error, errorInfo) {
     if (import.meta.env.DEV) {
-      console.error("[ErrorBoundary]", error, errorInfo);
+      console.error('[ErrorBoundary]', error, errorInfo);
     }
   }
 
@@ -38,22 +38,17 @@ export default class ErrorBoundary extends Component {
       <div className="min-h-screen bg-[#f5f0e8] flex items-center justify-center px-6 py-16">
         <div className="max-w-md w-full bg-white rounded-3xl border border-[#e3d9c6] shadow-sm p-8 text-center">
           <div className="w-16 h-16 mx-auto mb-5 rounded-full bg-[#100d42]/10 flex items-center justify-center">
-            <span
-              className="text-2xl font-bold text-[#100d42]"
-              aria-hidden="true"
-            >
+            <span className="text-2xl font-bold text-[#100d42]" aria-hidden="true">
               ✦
             </span>
           </div>
           <h1 className="font-heading text-2xl font-bold text-[#100d42] mb-2">
-            {this.state.isChunkError
-              ? "A new version is ready"
-              : "Something went wrong"}
+            {this.state.isChunkError ? 'A new version is ready' : 'Something went wrong'}
           </h1>
           <p className="text-sm text-[#4b4b63] leading-relaxed mb-6">
             {this.state.isChunkError
-              ? "We recently updated Astro Sushil. Please reload this page to load the latest version cleanly."
-              : "An unexpected error occurred while displaying this page. Reloading usually resolves it right away."}
+              ? 'We recently updated Astro Sushil. Please reload this page to load the latest version cleanly.'
+              : 'An unexpected error occurred while displaying this page. Reloading usually resolves it right away.'}
           </p>
           <div className="flex flex-wrap items-center justify-center gap-3">
             <button

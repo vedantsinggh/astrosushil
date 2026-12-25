@@ -1,12 +1,12 @@
 /* eslint-disable no-unused-vars */
-import React, { useEffect } from "react";
-import { ArrowLeft, Calendar, User, Tag, Clock } from "lucide-react";
-import { useNavigate, useParams } from "react-router-dom";
-import { motion, AnimatePresence } from "framer-motion";
-import { useSettingStore } from "../../store/usSettingStore";
-import Seo from "../../components/Seo";
-import PageHero from "@/components/HeroPage";
-import NotFound from "@/components/Notfound";
+import React, { useEffect } from 'react';
+import { ArrowLeft, Calendar, User, Tag, Clock } from 'lucide-react';
+import { useNavigate, useParams } from 'react-router-dom';
+import { motion, AnimatePresence } from 'framer-motion';
+import { useSettingStore } from '../../store/usSettingStore';
+import Seo from '../../components/Seo';
+import PageHero from '@/components/HeroPage';
+import NotFound from '@/components/Notfound';
 
 const fadeUp = {
   hidden: { opacity: 0, y: 32 },
@@ -53,17 +53,17 @@ const scaleIn = {
 };
 
 function formatDate(dateStr) {
-  if (!dateStr) return "";
-  return new Date(dateStr).toLocaleDateString("en-US", {
-    year: "numeric",
-    month: "long",
-    day: "numeric",
+  if (!dateStr) return '';
+  return new Date(dateStr).toLocaleDateString('en-US', {
+    year: 'numeric',
+    month: 'long',
+    day: 'numeric',
   });
 }
 
 function stripHtml(html) {
-  if (!html) return "";
-  return html.replace(/<[^>]+>/g, "");
+  if (!html) return '';
+  return html.replace(/<[^>]+>/g, '');
 }
 
 function estimateReadTime(content) {
@@ -73,13 +73,13 @@ function estimateReadTime(content) {
 }
 
 function normalizeInternalBlogLinks(html) {
-  if (!html || typeof window === "undefined") return html || "";
+  if (!html || typeof window === 'undefined') return html || '';
 
-  const parsed = new DOMParser().parseFromString(html, "text/html");
-  parsed.querySelectorAll("a[href]").forEach((link) => {
+  const parsed = new DOMParser().parseFromString(html, 'text/html');
+  parsed.querySelectorAll('a[href]').forEach((link) => {
     let url;
     try {
-      url = new URL(link.getAttribute("href"), window.location.origin);
+      url = new URL(link.getAttribute('href'), window.location.origin);
     } catch {
       return;
     }
@@ -87,27 +87,27 @@ function normalizeInternalBlogLinks(html) {
     const host = url.hostname.toLowerCase();
     const internal =
       url.origin === window.location.origin ||
-      host === "astrosushil.com" ||
-      host.endsWith(".astrosushil.com");
+      host === 'astrosushil.com' ||
+      host.endsWith('.astrosushil.com');
 
     if (!internal) return;
 
-    if (host === "oldwebsite.astrosushil.com") {
-      url.protocol = "https:";
-      url.hostname = "astrosushil.com";
-      url.port = "";
-      link.setAttribute("href", url.toString());
-    } else if (host === "astrosushil.com" && url.protocol === "http:") {
-      url.protocol = "https:";
-      link.setAttribute("href", url.toString());
+    if (host === 'oldwebsite.astrosushil.com') {
+      url.protocol = 'https:';
+      url.hostname = 'astrosushil.com';
+      url.port = '';
+      link.setAttribute('href', url.toString());
+    } else if (host === 'astrosushil.com' && url.protocol === 'http:') {
+      url.protocol = 'https:';
+      link.setAttribute('href', url.toString());
     }
 
-    const rel = (link.getAttribute("rel") || "")
+    const rel = (link.getAttribute('rel') || '')
       .split(/\s+/)
-      .filter((token) => token && token.toLowerCase() !== "nofollow");
+      .filter((token) => token && token.toLowerCase() !== 'nofollow');
 
-    if (rel.length) link.setAttribute("rel", rel.join(" "));
-    else link.removeAttribute("rel");
+    if (rel.length) link.setAttribute('rel', rel.join(' '));
+    else link.removeAttribute('rel');
   });
 
   return parsed.body.innerHTML;
@@ -127,8 +127,7 @@ export default function BlogDetail() {
 
   // Before the fetch for this slug has started (first render, or right after moving from another
   // post) the store can still hold the previous post: treat that as loading, not as content.
-  const isCurrent =
-    blog && String(blog.slug).toLowerCase() === String(slug).toLowerCase();
+  const isCurrent = blog && String(blog.slug).toLowerCase() === String(slug).toLowerCase();
   const loading = blogLoading || (!isCurrent && !error);
 
   if (error && /not found/i.test(error)) {
@@ -141,14 +140,10 @@ export default function BlogDetail() {
       <div className="min-h-screen bg-white flex flex-col items-center justify-center gap-4 px-4">
         <motion.div
           animate={{ rotate: 360 }}
-          transition={{ repeat: Infinity, duration: 1, ease: "linear" }}
+          transition={{ repeat: Infinity, duration: 1, ease: 'linear' }}
           className="h-12 w-12 rounded-full border-4 border-primary/30 border-t-primary animate-spin"
         />
-        <motion.p
-          initial={{ opacity: 0 }}
-          animate={{ opacity: 1 }}
-          className="text-gray-500 text-sm"
-        >
+        <motion.p initial={{ opacity: 0 }} animate={{ opacity: 1 }} className="text-gray-500 text-sm">
           Loading blog…
         </motion.p>
       </div>
@@ -163,11 +158,9 @@ export default function BlogDetail() {
           animate={{ opacity: 1, scale: 1 }}
           className="text-center"
         >
-          <p className="text-red-500 text-lg mb-6">
-            {error || "Blog not found"}
-          </p>
+          <p className="text-red-500 text-lg mb-6">{error || 'Blog not found'}</p>
           <button
-            onClick={() => navigate("/blog/")}
+            onClick={() => navigate('/blog/')}
             className="px-8 py-3 bg-primary text-white rounded-full hover:bg-primary/80 transition-colors duration-700 text-sm font-medium"
           >
             ← Back to Blogs
@@ -187,7 +180,7 @@ export default function BlogDetail() {
         canonical={`https://astrosushil.com/${encodeURIComponent(blog.slug)}`}
         title={blog?.seo?.metaTitle || blog?.title}
         description={blog?.seo?.metaDescription || blog?.shortDescription}
-        keywords={blog?.seo?.keywords?.join(", ")}
+        keywords={blog?.seo?.keywords?.join(', ')}
         image={blog?.thumbnail?.url}
       />
 
@@ -196,9 +189,9 @@ export default function BlogDetail() {
         subtitle="The extraordinary world of astrology, an ancient science that illuminates personality, purpose, and possibility. Every moment holds cosmic meaning"
         highlight="Blogs"
         breadcrumbs={[
-          { label: "Home", href: "/" },
-          { label: "Blogs", href: "/blog/" },
-          { label: "Blog Details", href: `/${blog.slug}` },
+          { label: 'Home', href: '/' },
+          { label: 'Blogs', href: '/blog/' },
+          { label: 'Blog Details', href: `/${blog.slug}` },
         ]}
       />
 
@@ -294,17 +287,12 @@ export default function BlogDetail() {
 
             <div className="grid grid-cols-1 gap-8 lg:gap-14 mb-14 items-start">
               {/* Blog Image */}
-              <motion.div
-                variants={slideLeft}
-                initial="hidden"
-                animate="visible"
-                className="relative"
-              >
+              <motion.div variants={slideLeft} initial="hidden" animate="visible" className="relative">
                 <div className="rounded-2xl overflow-hidden shadow-xl shadow-primary/10 p-2 border border-dashed border-gold">
                   <motion.img
                     src={
                       blog.thumbnail?.url ||
-                      "https://images.unsplash.com/photo-1512820790803-83ca734da794?w=800"
+                      'https://images.unsplash.com/photo-1512820790803-83ca734da794?w=800'
                     }
                     alt={blog.title}
                     className="w-full sm:h-80 lg:h-110 object-cover rounded-xl"
@@ -312,8 +300,7 @@ export default function BlogDetail() {
                     animate={{ scale: 1 }}
                     transition={{ duration: 0.9, ease: [0.22, 1, 0.36, 1] }}
                     onError={(e) => {
-                      e.target.src =
-                        "https://images.unsplash.com/photo-1512820790803-83ca734da794?w=800";
+                      e.target.src = 'https://images.unsplash.com/photo-1512820790803-83ca734da794?w=800';
                     }}
                   />
                 </div>
@@ -339,12 +326,8 @@ export default function BlogDetail() {
                 className="flex flex-col justify-center space-y-6"
               >
                 <div className="text-sm sm:text-base text-gray-600 leading-relaxed text-center lg:text-left">
-                  <h1 className="text-3xl sm:text-4xl font-bold mb-4">
-                    {blog.title}
-                  </h1>
-                  <p className="line-clamp-6">
-                    {blog.shortDescription || plainContent.slice(0, 200)}
-                  </p>
+                  <h1 className="text-3xl sm:text-4xl font-bold mb-4">{blog.title}</h1>
+                  <p className="line-clamp-6">{blog.shortDescription || plainContent.slice(0, 200)}</p>
                 </div>
 
                 <motion.div
@@ -394,7 +377,7 @@ export default function BlogDetail() {
                           alt={blog.author.name}
                           className="w-7 h-7 rounded-full object-cover ring-2 ring-primary/30"
                           onError={(e) => {
-                            e.target.style.display = "none";
+                            e.target.style.display = 'none';
                           }}
                         />
                       ) : (
@@ -402,9 +385,7 @@ export default function BlogDetail() {
                           <User className="w-3.5 h-3.5 text-primary" />
                         </span>
                       )}
-                      <span className="font-medium text-gray-700">
-                        {blog.author.name}
-                      </span>
+                      <span className="font-medium text-gray-700">{blog.author.name}</span>
                     </div>
                   )}
 
@@ -429,9 +410,7 @@ export default function BlogDetail() {
                       <span className="text-gray-300 hidden sm:inline">|</span>
                       <div className="flex items-center gap-1.5">
                         <Tag className="w-3.5 h-3.5 text-primary" />
-                        <span className="text-primary font-medium">
-                          {blog.tag}
-                        </span>
+                        <span className="text-primary font-medium">{blog.tag}</span>
                       </div>
                     </>
                   )}
@@ -443,7 +422,7 @@ export default function BlogDetail() {
               variants={fadeUp}
               initial="hidden"
               whileInView="visible"
-              viewport={{ once: true, margin: "-80px" }}
+              viewport={{ once: true, margin: '-80px' }}
               className="pt-5 border-t border-gray-100"
             >
               <motion.div
@@ -451,11 +430,11 @@ export default function BlogDetail() {
                 custom={1}
                 initial="hidden"
                 whileInView="visible"
-                viewport={{ once: true, margin: "-60px" }}
+                viewport={{ once: true, margin: '-60px' }}
                 className="max-w-full mx-auto prose lg:prose-2xl prose-gray sm:prose-base prose-headings:font-philosopher [&_h1]:text-primary [&_h2]:text-primary [&_h3]:text-primary [&_h4]:text-primary [&_a]:text-primary [&_strong]:text-primary"
               >
                 {/* Render HTML content safely */}
-                {blog.content?.startsWith("<") ? (
+                {blog.content?.startsWith('<') ? (
                   <div
                     className="text-gray-700 leading-relaxed text-sm sm:text-base text-justify
                       [&_table]:w-auto [&_table]:border-collapse [&_table]:my-6 [&_table]:rounded-xl [&_table]:overflow-hidden [&_table]:shadow-sm [&_table]:border [&_table]:border-gray-200 [&_thead]:bg-primary/10

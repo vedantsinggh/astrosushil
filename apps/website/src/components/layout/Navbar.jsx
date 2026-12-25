@@ -1,32 +1,25 @@
 /* eslint-disable react-hooks/exhaustive-deps */
 /* eslint-disable no-unused-vars */
-import { Menu, X, User, ShoppingCart } from "lucide-react";
-import React, {
-  memo,
-  useState,
-  useCallback,
-  useEffect,
-  useRef,
-  Suspense,
-} from "react";
-import { Link, useLocation } from "react-router-dom";
-import { useAuthStore } from "../../store/useAuthStore";
-import { useCartStore } from "../../store/useCartStore";
-import { useGuestCartStore } from "../../store/useGuestCartStore";
-import { CHECKOUT_OTP_ENABLED } from "../../config/features";
-import { useCurrencyStore } from "../../store/useCurrencyStore";
-import { useSettingStore } from "../../store/usSettingStore";
-import { CartDropdown } from "../../pages/Cart/CartDropdown";
+import { Menu, X, User, ShoppingCart } from 'lucide-react';
+import React, { memo, useState, useCallback, useEffect, useRef, Suspense } from 'react';
+import { Link, useLocation } from 'react-router-dom';
+import { useAuthStore } from '../../store/useAuthStore';
+import { useCartStore } from '../../store/useCartStore';
+import { useGuestCartStore } from '../../store/useGuestCartStore';
+import { CHECKOUT_OTP_ENABLED } from '../../config/features';
+import { useCurrencyStore } from '../../store/useCurrencyStore';
+import { useSettingStore } from '../../store/usSettingStore';
+import CartDropdown from '../migrated/CartDropdown';
 
 // Hidden until the settings arrive: the strip is managed in the admin (Settings > Top bar), and a
 // hardcoded fallback kept announcing an event long after it was over.
 const DEFAULT_TOP_BAR = {
   enabled: false,
-  text: "",
-  bgColor: "#ffffff",
-  textColor: "#ef4444",
+  text: '',
+  bgColor: '#ffffff',
+  textColor: '#ef4444',
   linkEnabled: false,
-  linkUrl: "",
+  linkUrl: '',
 };
 
 const TopBar = () => {
@@ -65,14 +58,11 @@ const TopBar = () => {
   );
 
   const baseClass =
-    "relative py-2.5 sm:py-3 flex items-center justify-center gap-2 sm:gap-3 max-w-7xl mx-auto px-3 sm:px-6 md:px-10";
+    'relative py-2.5 sm:py-3 flex items-center justify-center gap-2 sm:gap-3 max-w-7xl mx-auto px-3 sm:px-6 md:px-10';
   const isExternal = /^https?:\/\//.test(topBar.linkUrl);
 
   return (
-    <div
-      style={{ backgroundColor: topBar.bgColor }}
-      className="overflow-hidden"
-    >
+    <div style={{ backgroundColor: topBar.bgColor }} className="overflow-hidden">
       {topBar.linkEnabled && topBar.linkUrl ? (
         isExternal ? (
           <a
@@ -97,11 +87,11 @@ const TopBar = () => {
 
 const DEFAULT_HIGHLIGHTS_BAR = {
   enabled: false,
-  text: "",
-  bgColor: "#121045",
-  textColor: "#ffffff",
+  text: '',
+  bgColor: '#121045',
+  textColor: '#ffffff',
   linkEnabled: false,
-  linkUrl: "",
+  linkUrl: '',
 };
 
 const MARQUEE_PX_PER_SEC = 35;
@@ -128,20 +118,17 @@ const HighlightsBar = () => {
       });
     };
     measure();
-    window.addEventListener("resize", measure);
-    return () => window.removeEventListener("resize", measure);
+    window.addEventListener('resize', measure);
+    return () => window.removeEventListener('resize', measure);
   }, [highlightsBar.text]);
 
   if (!highlightsBar.enabled || !highlightsBar.text) return null;
 
   const textClass =
-    "px-4 sm:px-6 text-xs sm:text-sm md:text-2xl font-body font-bold tracking-wide whitespace-nowrap";
+    'px-4 sm:px-6 text-xs sm:text-sm md:text-2xl font-body font-bold tracking-wide whitespace-nowrap';
 
   const inner = marquee.on ? (
-    <div
-      className="flex w-max animate-marquee"
-      style={{ animationDuration: `${marquee.duration}s` }}
-    >
+    <div className="flex w-max animate-marquee" style={{ animationDuration: `${marquee.duration}s` }}>
       <span ref={textRef} className={textClass}>
         {highlightsBar.text}
       </span>
@@ -156,7 +143,7 @@ const HighlightsBar = () => {
   );
 
   const baseClass = `w-full border-y border-gold flex items-center py-1 overflow-hidden ${
-    marquee.on ? "justify-start" : "justify-center"
+    marquee.on ? 'justify-start' : 'justify-center'
   }`;
   const isExternal = /^https?:\/\//.test(highlightsBar.linkUrl);
 
@@ -196,41 +183,42 @@ const HighlightsBar = () => {
   );
 };
 
-const ProfileDropdown = React.lazy(
-  () => import("../../pages/Profile/Profiledropdown"),
-);
+const ProfileDropdown = React.lazy(() => import('../../pages/Profile/Profiledropdown'));
 
 const NAV_LINKS = [
-  { label: "Home", href: "/" },
-  { label: "About Us", href: "/about-us/" },
-  { label: "Kundli", href: "/free-online-kundli" },
-  { label: "Courses", href: "/courses/" },
-  { label: "Webinars", href: "/webinars" },
-  { label: "Consultations", href: "/online-consultations/" },
-  { label: "Products", href: "/products/" },
-  { label: "Reports", href: "/personalized-astrology-reports" },
-  { label: "Contact Us", href: "/contact-us/" },
-  { label: "Blogs", href: "/blog/" },
+  { label: 'Home', href: '/' },
+  { label: 'About Us', href: '/about-us/' },
+  { label: 'Kundli', href: '/free-online-kundli' },
+  { label: 'Courses', href: '/courses/' },
+  { label: 'Webinars', href: '/webinars' },
+  { label: 'Consultations', href: '/online-consultations/' },
+  { label: 'Products', href: '/products/' },
+  { label: 'Reports', href: '/personalized-astrology-reports' },
+  { label: 'Contact Us', href: '/contact-us/' },
+  { label: 'Blogs', href: '/blog/' },
 ];
 
 // "/about-us" and "/about-us/" are the same page.
-const samePath = (a, b) => a.replace(/\/+$/, "") === b.replace(/\/+$/, "");
+const samePath = (a, b) => a.replace(/\/+$/, '') === b.replace(/\/+$/, '');
 
 // The API's user has `fullName`; show its first word on the account button.
 const firstNameOf = (user) =>
-  user?.firstName || String(user?.fullName || "").trim().split(/\s+/)[0] || "";
+  user?.firstName ||
+  String(user?.fullName || '')
+    .trim()
+    .split(/\s+/)[0] ||
+  '';
 
 function useCartCount() {
   const cart = useCartStore((s) => s.cart);
-  const guestItems = useGuestCartStore(s => s.items);
-  const authenticated = useAuthStore(s => s.isAuthenticated);
-  const initialized = useAuthStore(s => s.authInitialized);
+  const guestItems = useGuestCartStore((s) => s.items);
+  const authenticated = useAuthStore((s) => s.isAuthenticated);
+  const initialized = useAuthStore((s) => s.authInitialized);
 
   if (CHECKOUT_OTP_ENABLED && !initialized) return 0;
 
-  const items = CHECKOUT_OTP_ENABLED && !authenticated
-    ? guestItems
-    : cart?.items ?? (Array.isArray(cart) ? cart : []);
+  const items =
+    CHECKOUT_OTP_ENABLED && !authenticated ? guestItems : (cart?.items ?? (Array.isArray(cart) ? cart : []));
 
   return items.reduce((sum, i) => sum + (i.quantity || 0), 0);
 }
@@ -249,11 +237,10 @@ const CartButton = ({ isMobile = false }) => {
   useEffect(() => {
     if (!open) return;
     const handler = (e) => {
-      if (wrapRef.current && !wrapRef.current.contains(e.target))
-        setOpen(false);
+      if (wrapRef.current && !wrapRef.current.contains(e.target)) setOpen(false);
     };
-    document.addEventListener("mousedown", handler);
-    return () => document.removeEventListener("mousedown", handler);
+    document.addEventListener('mousedown', handler);
+    return () => document.removeEventListener('mousedown', handler);
   }, [open]);
 
   return (
@@ -277,14 +264,12 @@ const CartButton = ({ isMobile = false }) => {
         />
         {count > 0 && (
           <span className="absolute -top-1 -right-1 min-w-4.5 h-4.5 px-1 rounded-full bg-gold text-black text-[12px] font-medium font-body flex items-center justify-center leading-none shadow">
-            {count > 99 ? "99+" : count}
+            {count > 99 ? '99+' : count}
           </span>
         )}
       </button>
 
-      {open && (
-        <CartDropdown onClose={() => setOpen(false)} wrapRef={wrapRef} />
-      )}
+      {open && <CartDropdown onClose={() => setOpen(false)} wrapRef={wrapRef} />}
     </div>
   );
 };
@@ -319,33 +304,32 @@ const Navbar = () => {
   useEffect(() => {
     if (!menuOpen) return;
     const h = (e) => {
-      if (e.key === "Escape") setMenuOpen(false);
+      if (e.key === 'Escape') setMenuOpen(false);
     };
-    document.addEventListener("keydown", h);
-    return () => document.removeEventListener("keydown", h);
+    document.addEventListener('keydown', h);
+    return () => document.removeEventListener('keydown', h);
   }, [menuOpen]);
 
   useEffect(() => {
-    document.body.style.overflow = menuOpen ? "hidden" : "";
+    document.body.style.overflow = menuOpen ? 'hidden' : '';
     return () => {
-      document.body.style.overflow = "";
+      document.body.style.overflow = '';
     };
   }, [menuOpen]);
 
   useEffect(() => {
     if (!menuOpen) return;
     const h = (e) => {
-      if (drawerRef.current && !drawerRef.current.contains(e.target))
-        setMenuOpen(false);
+      if (drawerRef.current && !drawerRef.current.contains(e.target)) setMenuOpen(false);
     };
-    document.addEventListener("mousedown", h);
-    return () => document.removeEventListener("mousedown", h);
+    document.addEventListener('mousedown', h);
+    return () => document.removeEventListener('mousedown', h);
   }, [menuOpen]);
 
   useEffect(() => {
     const onScroll = () => setScrolled(window.scrollY > 10);
-    window.addEventListener("scroll", onScroll, { passive: true });
-    return () => window.removeEventListener("scroll", onScroll);
+    window.addEventListener('scroll', onScroll, { passive: true });
+    return () => window.removeEventListener('scroll', onScroll);
   }, []);
 
   const handleNavClick = useCallback(() => {
@@ -362,21 +346,14 @@ const Navbar = () => {
       <header
         role="banner"
         className={`w-full sticky top-0 z-50 border-b border-white/10 transition-all duration-300 ${
-          scrolled ? "bg-primary/50 backdrop-blur" : "bg-[#121045]"
+          scrolled ? 'bg-primary/50 backdrop-blur' : 'bg-[#121045]'
         }`}
       >
         <div className="max-w-[1440px] mx-auto flex items-center justify-between gap-3 py-2.5 px-4 xl:px-6">
-          <Link
-            to="/"
-            aria-label="Astro Sushil - Home"
-            className="flex items-center gap-2 shrink-0"
-          >
+          <Link to="/" aria-label="Astro Sushil - Home" className="flex items-center gap-2 shrink-0">
             <div className="w-12 h-12 xl:w-14 xl:h-14 flex items-center justify-center">
               <picture>
-                <source
-                  media="(max-width: 767px)"
-                  srcSet="/logo/logo-128x128.webp"
-                />
+                <source media="(max-width: 767px)" srcSet="/logo/logo-128x128.webp" />
                 <img
                   src="/logo/logo.webp"
                   alt="Astro Sushil logo"
@@ -400,15 +377,15 @@ const Navbar = () => {
                 key={label}
                 to={href}
                 onClick={() => handleNavClick(label)}
-                aria-current={samePath(location.pathname, href) ? "page" : undefined}
+                aria-current={samePath(location.pathname, href) ? 'page' : undefined}
                 className={`relative whitespace-nowrap text-[13px] xl:text-[14.5px] leading-[100%] tracking-wide transition-colors duration-200 pb-0.5 hover:text-gold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gold
                 ${
                   samePath(location.pathname, href)
-                    ? "text-[#F4C542] border-b border-[#F4C542]"
-                    : "text-white/90"
+                    ? 'text-[#F4C542] border-b border-[#F4C542]'
+                    : 'text-white/90'
                 }`}
               >
-                {label === "Kundli" && (
+                {label === 'Kundli' && (
                   <span className="font-medium absolute -bottom-4 right-0 text-gold text-[10px] bg-[#F4C542]/10 px-1.5 py-0.5 rounded-full">
                     Free
                   </span>
@@ -457,7 +434,7 @@ const Navbar = () => {
                     <User size={16} className="text-white" />
                   )}
                   <span className="text-[13px] font-medium text-white max-w-20 truncate">
-                    {firstNameOf(user) || "Account"}
+                    {firstNameOf(user) || 'Account'}
                   </span>
                 </button>
                 <Suspense fallback={null}>
@@ -486,7 +463,7 @@ const Navbar = () => {
               onClick={toggleMenu}
               aria-expanded={menuOpen}
               aria-controls="mobile-drawer"
-              aria-label={menuOpen ? "Close menu" : "Open menu"}
+              aria-label={menuOpen ? 'Close menu' : 'Open menu'}
               className="flex items-center justify-center bg-transparent border border-white/20 text-white rounded-md p-2 cursor-pointer transition-colors hover:bg-white/10 focus-visible:ring-2 focus-visible:ring-gold"
             >
               <Menu size={22} />
@@ -515,14 +492,10 @@ const Navbar = () => {
         aria-label="Navigation menu"
         className={`fixed top-0 left-0 z-50 h-full w-[80vw] max-w-[320px] bg-primary shadow-2xl flex flex-col lg:hidden
           transition-transform duration-300 ease-out will-change-transform
-          ${menuOpen ? "translate-x-0" : "-translate-x-full"}`}
+          ${menuOpen ? 'translate-x-0' : '-translate-x-full'}`}
       >
         <div className="flex items-center justify-between px-5 py-4 border-b border-white/10">
-          <Link
-            to="/"
-            aria-label="Astro Sushil - Home"
-            onClick={() => setMenuOpen(false)}
-          >
+          <Link to="/" aria-label="Astro Sushil - Home" onClick={() => setMenuOpen(false)}>
             <picture>
               <source media="(max-width: 768px)" srcSet="/logo/logo.webp" />
               <img
@@ -545,22 +518,18 @@ const Navbar = () => {
           </button>
         </div>
 
-        <nav
-          role="navigation"
-          aria-label="Mobile navigation"
-          className="flex-1 overflow-y-auto py-2"
-        >
+        <nav role="navigation" aria-label="Mobile navigation" className="flex-1 overflow-y-auto py-2">
           {NAV_LINKS.map(({ label, href }) => (
             <Link
               key={label}
               to={href}
               onClick={() => handleNavClick(label)}
-              aria-current={samePath(location.pathname, href) ? "page" : undefined}
+              aria-current={samePath(location.pathname, href) ? 'page' : undefined}
               className={`flex items-center px-6 py-3.5 text-[16px] border-b border-white/5 transition-colors duration-150 focus-visible:outline-none focus-visible:bg-white/10
                 ${
                   samePath(location.pathname, href)
-                    ? "text-gold bg-gold/10 font-medium"
-                    : "text-white/85 hover:text-gold hover:bg-white/5"
+                    ? 'text-gold bg-gold/10 font-medium'
+                    : 'text-white/85 hover:text-gold hover:bg-white/5'
                 }`}
             >
               {label}
@@ -602,7 +571,7 @@ const Navbar = () => {
                   <User size={16} className="text-gold" />
                 )}
                 <span className="text-[13px] font-medium text-white max-w-20 truncate">
-                  {firstNameOf(user) || "Account"}
+                  {firstNameOf(user) || 'Account'}
                 </span>
               </button>
               <Suspense fallback={null}>

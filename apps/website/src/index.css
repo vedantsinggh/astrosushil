@@ -1,33 +1,32 @@
-@import "tailwindcss";
+@import 'tailwindcss';
 @plugin "@tailwindcss/typography";
 
 /* fonts */
 @font-face {
-  font-family: "Philosopher";
-  src: url("/fonts/Philosopher-Bold.woff2") format("woff2");
+  font-family: 'Philosopher';
+  src: url('/fonts/Philosopher-Bold.woff2') format('woff2');
   font-weight: 700;
   font-display: swap;
 }
 
 @font-face {
-  font-family: "Outfit";
-  src: url("/fonts/Outfit-Regular.woff2") format("woff2");
+  font-family: 'Outfit';
+  src: url('/fonts/Outfit-Regular.woff2') format('woff2');
   font-weight: 400;
   font-display: swap;
 }
 
-
 @theme {
   --color-primary: #424874;
-  --color-secondary: #F4EEFF;
+  --color-secondary: #f4eeff;
   --color-gold: #d4af37;
   --color-black: #111111;
   --color-white: #ffffff;
   --gradient-primary: linear-gradient(135deg, #3b3f63, #6c70a3);
   --gradient-gold: linear-gradient(135deg, #c9a227, #f5d76e);
 
-  --font-heading: "Philosopher";
-  --font-body: "Outfit";
+  --font-heading: 'Philosopher';
+  --font-body: 'Outfit';
 }
 @layer utilities {
   .bg-gradient-primary {
@@ -82,10 +81,6 @@
   }
 }
 
-
-
-
-
 /* Dual-thumb range slider (two overlapping <input type="range"> elements,
    see FilterSidebar.jsx's DualRangeSlider) — the track itself is made
    transparent so only the thumbs are interactive/visible; the filled
@@ -133,5 +128,3 @@
 * {
   -ms-overflow-style: none;
 }
-
-

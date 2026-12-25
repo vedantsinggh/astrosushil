@@ -1,33 +1,26 @@
 /* eslint-disable no-unused-vars */
 // DoshaSection.jsx — Step 3: Mangal / Kaal Sarp / Pitra / Sadhesati Dosha tabs
-import { useState } from "react";
-import { motion, AnimatePresence } from "framer-motion";
-import { useAstrologyStore } from "../../store/useAstrologyStore";
+import { useState } from 'react';
+import { motion, AnimatePresence } from 'framer-motion';
+import { useAstrologyStore } from '../../store/useAstrologyStore';
 
 // Kaal Sarp and Pitra dosha are no longer part of the free kundli (owner decision 2026-11-24:
 // the API returns nothing for them), so their tabs are not shown.
 const DOSHA_TABS = [
-  { id: "mangal", label: "Mangal Dosha" },
-  { id: "sadhesati", label: "Sadhesati" },
+  { id: 'mangal', label: 'Mangal Dosha' },
+  { id: 'sadhesati', label: 'Sadhesati' },
 ];
 
 function MangalTable({ data }) {
   if (!data) return <EmptyState />;
   return (
     <div className="p-5 space-y-3">
-      <InfoRow
-        label="Is Manglik"
-        value={data.is_present ? "Yes" : "No"}
-        highlight={data.is_present}
-      />
-      <InfoRow
-        label="Manglik Percentage"
-        value={data.percentage_manglik_present ?? "—"}
-      />
-      <InfoRow label="Manglik Status" value={data.manglik_status ?? "—"} />
-      <InfoRow label="Manglik Reason" value={data.manglik_reason ?? "—"} />
-      <InfoRow label="Report" value={data.manglik_report ?? "—"} />
-      <InfoRow label="Consideration" value={data.consideration ?? "—"} />
+      <InfoRow label="Is Manglik" value={data.is_present ? 'Yes' : 'No'} highlight={data.is_present} />
+      <InfoRow label="Manglik Percentage" value={data.percentage_manglik_present ?? '—'} />
+      <InfoRow label="Manglik Status" value={data.manglik_status ?? '—'} />
+      <InfoRow label="Manglik Reason" value={data.manglik_reason ?? '—'} />
+      <InfoRow label="Report" value={data.manglik_report ?? '—'} />
+      <InfoRow label="Consideration" value={data.consideration ?? '—'} />
     </div>
   );
 }
@@ -36,15 +29,11 @@ function KaalTable({ data }) {
   if (!data) return <EmptyState />;
   return (
     <div className="p-5 space-y-3">
-      <InfoRow
-        label="Is Kaal Sarp"
-        value={data.present ? "Yes" : "No"}
-        highlight={data.present}
-      />
-      <InfoRow label="Type" value={data.type ?? "—"} />
-      <InfoRow label="Name" value={data.name ?? "—"} />
-      <InfoRow label="Report" value={data.one_line ?? "—"} />
-      <InfoRow label="Direction" value={data.direction ?? "—"} />
+      <InfoRow label="Is Kaal Sarp" value={data.present ? 'Yes' : 'No'} highlight={data.present} />
+      <InfoRow label="Type" value={data.type ?? '—'} />
+      <InfoRow label="Name" value={data.name ?? '—'} />
+      <InfoRow label="Report" value={data.one_line ?? '—'} />
+      <InfoRow label="Direction" value={data.direction ?? '—'} />
     </div>
   );
 }
@@ -58,17 +47,15 @@ function PitraTable({ data }) {
     <div className="p-5 space-y-3">
       <InfoRow
         label="Is Pitra Dosha"
-        value={data.is_pitri_dosha_present ? "Yes" : "No"}
+        value={data.is_pitri_dosha_present ? 'Yes' : 'No'}
         highlight={data.is_pitri_dosha_present}
       />
-      <InfoRow label="Report" value={data.report ?? "—"} />
-      <InfoRow label="Conclusion" value={data.conclusion ?? "—"} />
+      <InfoRow label="Report" value={data.report ?? '—'} />
+      <InfoRow label="Conclusion" value={data.conclusion ?? '—'} />
 
       {points.length > 0 && (
         <div className="mt-3">
-          <p className="text-[10px] font-bold text-black/30 uppercase tracking-wider mb-2">
-            Dosha Points
-          </p>
+          <p className="text-[10px] font-bold text-black/30 uppercase tracking-wider mb-2">Dosha Points</p>
           <div className="space-y-1.5">
             {points.map((pt, i) => (
               <div
@@ -97,34 +84,26 @@ function SadhesatiTable({ data }) {
     <div className="p-5 space-y-3">
       <InfoRow
         label="Is Sadhesati"
-        value={data.sadhesati_phase ? "Yes" : "No"}
+        value={data.sadhesati_phase ? 'Yes' : 'No'}
         highlight={data.is_sadhesati}
       />
-      <InfoRow label="Phase" value={data.sadhesati_phase ?? "—"} />
-      <InfoRow label="Report" value={data.report ?? "—"} />
+      <InfoRow label="Phase" value={data.sadhesati_phase ?? '—'} />
+      <InfoRow label="Report" value={data.report ?? '—'} />
       <InfoRow
         label="Current Phase"
-        value={
-          data.is_undergoing_sadhesati == null
-            ? "—"
-            : data.is_undergoing_sadhesati
-              ? "Yes"
-              : "No"
-        }
+        value={data.is_undergoing_sadhesati == null ? '—' : data.is_undergoing_sadhesati ? 'Yes' : 'No'}
       />
-      <InfoRow label="Moon Sign" value={data.moon_sign ?? "—"} />
-      <InfoRow label="Saturn Sign" value={data.saturn_sign ?? "—"} />
+      <InfoRow label="Moon Sign" value={data.moon_sign ?? '—'} />
+      <InfoRow label="Saturn Sign" value={data.saturn_sign ?? '—'} />
 
       {phases.length > 0 && (
         <div className="mt-3">
-          <p className="text-[10px] font-bold text-black/30 uppercase tracking-wider mb-2">
-            Phases
-          </p>
+          <p className="text-[10px] font-bold text-black/30 uppercase tracking-wider mb-2">Phases</p>
           <div className="overflow-x-auto">
             <table className="w-full text-xs" style={{ minWidth: 380 }}>
               <thead>
                 <tr className="bg-[#faf8ff] border-b border-[#ede8f8]">
-                  {["Phase", "Start", "End", "Type"].map((h) => (
+                  {['Phase', 'Start', 'End', 'Type'].map((h) => (
                     <th
                       key={h}
                       className="text-left px-3 py-2.5 text-[10px] font-bold text-black/30 uppercase tracking-wider"
@@ -138,20 +117,14 @@ function SadhesatiTable({ data }) {
                 {phases.map((ph, i) => (
                   <tr
                     key={i}
-                    className={`border-b border-[#f3f0fb] hover:bg-[#faf8ff] transition-colors ${i % 2 !== 0 ? "bg-[#fdf9ff]" : ""}`}
+                    className={`border-b border-[#f3f0fb] hover:bg-[#faf8ff] transition-colors ${i % 2 !== 0 ? 'bg-[#fdf9ff]' : ''}`}
                   >
-                    <td className="px-3 py-2.5 font-semibold text-black">
-                      {ph.phase ?? ph.name ?? "—"}
-                    </td>
+                    <td className="px-3 py-2.5 font-semibold text-black">{ph.phase ?? ph.name ?? '—'}</td>
                     <td className="px-3 py-2.5 font-mono text-black/60">
-                      {ph.start ?? ph.start_date ?? "—"}
+                      {ph.start ?? ph.start_date ?? '—'}
                     </td>
-                    <td className="px-3 py-2.5 font-mono text-black/60">
-                      {ph.end ?? ph.end_date ?? "—"}
-                    </td>
-                    <td className="px-3 py-2.5 text-black/50">
-                      {ph.type ?? "—"}
-                    </td>
+                    <td className="px-3 py-2.5 font-mono text-black/60">{ph.end ?? ph.end_date ?? '—'}</td>
+                    <td className="px-3 py-2.5 text-black/50">{ph.type ?? '—'}</td>
                   </tr>
                 ))}
               </tbody>
@@ -166,12 +139,10 @@ function SadhesatiTable({ data }) {
 function InfoRow({ label, value, highlight }) {
   return (
     <div className="flex items-stretch border-b border-[#f3f0fb] last:border-0 rounded-lg overflow-hidden">
-      <span className="text-xs text-black/50 w-36 shrink-0 px-4 py-2.5 bg-[#F4EEFF]">
-        {label}
-      </span>
+      <span className="text-xs text-black/50 w-36 shrink-0 px-4 py-2.5 bg-[#F4EEFF]">{label}</span>
       <span
         className={`text-xs font-semibold px-4 py-2.5 flex-1 text-right ${
-          highlight ? "text-red-500" : "text-black"
+          highlight ? 'text-red-500' : 'text-black'
         }`}
       >
         {value}
@@ -189,7 +160,7 @@ function EmptyState() {
 }
 
 export default function DoshaSection({ data }) {
-  const [activeTab, setActiveTab] = useState("mangal");
+  const [activeTab, setActiveTab] = useState('mangal');
   const { kundli } = useAstrologyStore();
 
   const mangalData = data?.manglik ?? null;
@@ -213,11 +184,7 @@ export default function DoshaSection({ data }) {
   };
 
   return (
-    <motion.div
-      initial={{ opacity: 0, y: 12 }}
-      animate={{ opacity: 1, y: 0 }}
-      transition={{ duration: 0.3 }}
-    >
+    <motion.div initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.3 }}>
       <div className="flex gap-2 flex-wrap mb-4">
         {DOSHA_TABS.map((tab) => (
           <button
@@ -226,8 +193,8 @@ export default function DoshaSection({ data }) {
             className={`px-4 py-2 rounded-full text-xs font-semibold border transition-all duration-200 cursor-pointer
               ${
                 activeTab === tab.id
-                  ? "bg-primary text-white border-primary"
-                  : "bg-white text-black/50 border-[#d4cdf5] hover:border-primary/50 hover:text-primary"
+                  ? 'bg-primary text-white border-primary'
+                  : 'bg-white text-black/50 border-[#d4cdf5] hover:border-primary/50 hover:text-primary'
               }`}
           >
             {tab.label}
@@ -245,10 +212,10 @@ export default function DoshaSection({ data }) {
           </div>
           <div className="flex items-center gap-1.5">
             <span
-              className={`w-2 h-2 rounded-full inline-block ${entryCounts[activeTab] ? "bg-red-400" : "bg-green-400"}`}
+              className={`w-2 h-2 rounded-full inline-block ${entryCounts[activeTab] ? 'bg-red-400' : 'bg-green-400'}`}
             />
             <span className="text-[10px] text-black/30 font-medium">
-              {entryCounts[activeTab] ? "Dosha Present" : "No Dosha"}
+              {entryCounts[activeTab] ? 'Dosha Present' : 'No Dosha'}
             </span>
           </div>
         </div>

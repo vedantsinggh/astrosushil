@@ -1,36 +1,36 @@
 /* eslint-disable react-hooks/exhaustive-deps */
 /* eslint-disable no-unused-vars */
-import { useState, useEffect, useMemo } from "react";
-import { motion, AnimatePresence } from "framer-motion";
-import { Sparkles, Clock, ArrowRight, Mail } from "lucide-react";
-import ReportsCarousel from "./ReportsCarousel";
-import Seo from "../../components/Seo";
-import useReportStore from "@/store/useReportStore";
-import { useCurrency } from "../../hooks/useCurrency";
-import { useNavigate } from "react-router-dom";
+import { useState, useEffect, useMemo } from 'react';
+import { motion, AnimatePresence } from 'framer-motion';
+import { Sparkles, Clock, ArrowRight, Mail } from 'lucide-react';
+import ReportsCarousel from '../../components/migrated/ReportsCarousel';
+import useReportStore from '@/store/useReportStore';
+import { useCurrency } from '../../hooks/useCurrency';
+import { useRouter } from 'next/navigation';
 import {
   REPORT_CATALOG_CATEGORIES,
   SHARED_REPORT_ASSETS,
   getReportMeta,
   isReportPurchasable,
-} from "../../data/reportCatalogMeta";
+} from '../../data/reportCatalogMeta';
 
 const ITEMS_PER_PAGE = 13;
 
 function ReportCard({ report, index }) {
-  const navigate = useNavigate();
+  const router = useRouter();
   const { convert } = useCurrency();
   const meta = getReportMeta(report);
   const purchasable = isReportPurchasable(report);
 
   const coverSrc = report.coverImage || meta.coverImage;
   const illustrationSrc = report.illustrationUrl || meta.illustrationUrl;
-  const displayPrice = report.taxIncluded === false
+  const displayPrice =
+    report.taxIncluded === false
       ? (report.salePrice ?? report.priceBreakdown?.base)
       : (report.priceBreakdown?.total ?? report.priceWithGst ?? report.salePrice);
 
   const handleViewMore = () => {
-    navigate(`/personalized-astrology-reports/${report.slug}`);
+    router.push(`/personalized-astrology-reports/${report.slug}/`);
   };
 
   return (
@@ -45,10 +45,7 @@ function ReportCard({ report, index }) {
       }}
     >
       {/* Top jewel-tone showcase header */}
-      <div
-        className="relative px-5 pt-5 pb-4 overflow-hidden"
-        style={{ background: meta.jewelSurface }}
-      >
+      <div className="relative px-5 pt-5 pb-4 overflow-hidden" style={{ background: meta.jewelSurface }}>
         {/* Subtle SVG spot-art watermark in top-right */}
         <img
           src={illustrationSrc}
@@ -67,12 +64,7 @@ function ReportCard({ report, index }) {
               border: `1px solid ${meta.accent}50`,
             }}
           >
-            <img
-              src={SHARED_REPORT_ASSETS.insightStar}
-              alt=""
-              aria-hidden="true"
-              className="w-3 h-3"
-            />
+            <img src={SHARED_REPORT_ASSETS.insightStar} alt="" aria-hidden="true" className="w-3 h-3" />
             {meta.badgeLabel}
           </span>
 
@@ -121,7 +113,7 @@ function ReportCard({ report, index }) {
           <div
             className="hidden sm:flex flex-col items-center justify-center w-16 h-16 rounded-2xl p-2 shrink-0 mb-1 backdrop-blur-md"
             style={{
-              backgroundColor: "rgba(255,255,255,0.06)",
+              backgroundColor: 'rgba(255,255,255,0.06)',
               border: `1px solid ${meta.accent}45`,
             }}
           >
@@ -145,9 +137,7 @@ function ReportCard({ report, index }) {
       {/* Card Body */}
       <div className="flex flex-col flex-1 p-5 sm:p-6">
         <div className="flex items-start justify-between gap-3 mb-2">
-          <h3 className="text-[20px] font-bold leading-snug text-primary line-clamp-2">
-            {report.name}
-          </h3>
+          <h3 className="text-[20px] font-bold leading-snug text-primary line-clamp-2">{report.name}</h3>
         </div>
 
         <p className="text-[13.5px] leading-relaxed text-[#4b4b63] mb-4 flex-1 line-clamp-3">
@@ -157,20 +147,18 @@ function ReportCard({ report, index }) {
         {/* Languages & Format strip */}
         {Array.isArray(report.languages) && report.languages.length > 0 && (
           <div className="flex items-center gap-2 mb-4 flex-wrap">
-            <span className="text-[11px] uppercase tracking-wider text-black/45 font-medium">
-              Editions:
-            </span>
+            <span className="text-[11px] uppercase tracking-wider text-black/45 font-medium">Editions:</span>
             {report.languages.map((lang) => (
               <span
                 key={lang}
                 className="text-[11px] px-2 py-0.5 rounded-md font-medium"
                 style={{
                   backgroundColor: meta.softTint,
-                  color: "#2b2848",
+                  color: '#2b2848',
                   border: `1px solid ${meta.borderTint}`,
                 }}
               >
-                {lang === "hi" ? "Hindi" : lang === "en" ? "English" : lang.toUpperCase()}
+                {lang === 'hi' ? 'Hindi' : lang === 'en' ? 'English' : lang.toUpperCase()}
               </span>
             ))}
           </div>
@@ -181,9 +169,7 @@ function ReportCard({ report, index }) {
           {purchasable ? (
             <div className="flex flex-col">
               <div className="flex items-baseline gap-2">
-                <span className="text-xl font-bold text-primary font-heading">
-                  {convert(displayPrice)}
-                </span>
+                <span className="text-xl font-bold text-primary font-heading">{convert(displayPrice)}</span>
                 {report.originalPrice && (
                   <span className="text-sm line-through font-body text-black/40">
                     {convert(report.originalPrice)}
@@ -192,8 +178,10 @@ function ReportCard({ report, index }) {
               </div>
               <span className="text-black/45 text-[11px] font-body">
                 {report.priceBreakdown?.taxAmount > 0
-                  ? (report.taxIncluded === false ? "Exclusive of GST" : "Inclusive of GST")
-                  : "Inclusive of all taxes"}
+                  ? report.taxIncluded === false
+                    ? 'Exclusive of GST'
+                    : 'Inclusive of GST'
+                  : 'Inclusive of all taxes'}
               </span>
             </div>
           ) : (
@@ -230,7 +218,7 @@ function ReportCard({ report, index }) {
             </motion.button>
             <button
               type="button"
-              onClick={() => navigate("/contact-us/")}
+              onClick={() => router.push('/contact-us/')}
               className="py-2.5 px-3 rounded-xl text-xs sm:text-sm font-medium text-amber-900 bg-amber-100/80 hover:bg-amber-200/80 border border-amber-300/60 transition-colors cursor-pointer inline-flex items-center justify-center gap-1.5"
               title="Pricing Pending — Enquire for release updates"
             >
@@ -269,8 +257,8 @@ function Pagination({ current, total, onChange }) {
         disabled={current === 1}
         className="px-3 py-1 text-[12px] rounded-sm disabled:opacity-40 cursor-pointer hover:opacity-80"
         style={{
-          fontFamily: "var(--font-body)",
-          color: "var(--color-primary)",
+          fontFamily: 'var(--font-body)',
+          color: 'var(--color-primary)',
         }}
       >
         Prev
@@ -282,11 +270,10 @@ function Pagination({ current, total, onChange }) {
           onClick={() => onChange(p)}
           className="w-8 h-8 rounded-full text-[12px] font-semibold transition-all duration-200 cursor-pointer"
           style={{
-            background:
-              p === current ? "var(--gradient-primary)" : "transparent",
-            color: p === current ? "#fff" : "var(--color-primary)",
-            border: p === current ? "none" : "1px solid var(--color-secondary)",
-            fontFamily: "var(--font-body)",
+            background: p === current ? 'var(--gradient-primary)' : 'transparent',
+            color: p === current ? '#fff' : 'var(--color-primary)',
+            border: p === current ? 'none' : '1px solid var(--color-secondary)',
+            fontFamily: 'var(--font-body)',
           }}
         >
           {p}
@@ -298,8 +285,8 @@ function Pagination({ current, total, onChange }) {
         disabled={current === total}
         className="px-3 py-1 text-[12px] rounded-sm disabled:opacity-40 cursor-pointer hover:opacity-80"
         style={{
-          fontFamily: "var(--font-body)",
-          color: "var(--color-primary)",
+          fontFamily: 'var(--font-body)',
+          color: 'var(--color-primary)',
         }}
       >
         Next
@@ -315,14 +302,14 @@ function TabBtn({ label, count, active, onClick }) {
       onClick={onClick}
       className={`font-heading inline-flex items-center gap-2 px-4 py-2 rounded-xl cursor-pointer text-sm sm:text-base font-medium tracking-wide transition-all duration-300 ${
         active
-          ? "bg-primary text-white shadow-md"
-          : "bg-secondary/70 text-primary hover:bg-secondary border border-primary/10"
+          ? 'bg-primary text-white shadow-md'
+          : 'bg-secondary/70 text-primary hover:bg-secondary border border-primary/10'
       }`}
     >
       <span>{label}</span>
       <span
         className={`text-xs px-2 py-0.5 rounded-full font-body ${
-          active ? "bg-gold text-[#111] font-semibold" : "bg-white text-primary/80"
+          active ? 'bg-gold text-[#111] font-semibold' : 'bg-white text-primary/80'
         }`}
       >
         {count}
@@ -332,7 +319,7 @@ function TabBtn({ label, count, active, onClick }) {
 }
 
 export default function ReportsSection() {
-  const [activeTab, setActiveTab] = useState("all");
+  const [activeTab, setActiveTab] = useState('all');
   const [page, setPage] = useState(1);
 
   const { reports, loading, error, getReports } = useReportStore();
@@ -344,7 +331,7 @@ export default function ReportsSection() {
   const categoryCounts = useMemo(() => {
     const counts = { all: reports.length, available: 0 };
     for (const cat of REPORT_CATALOG_CATEGORIES) {
-      if (cat.key !== "all" && cat.key !== "available") counts[cat.key] = 0;
+      if (cat.key !== 'all' && cat.key !== 'available') counts[cat.key] = 0;
     }
     for (const r of reports) {
       if (isReportPurchasable(r)) counts.available += 1;
@@ -357,16 +344,13 @@ export default function ReportsSection() {
   }, [reports]);
 
   const filteredReports = useMemo(() => {
-    if (activeTab === "all") return reports;
-    if (activeTab === "available") return reports.filter(isReportPurchasable);
+    if (activeTab === 'all') return reports;
+    if (activeTab === 'available') return reports.filter(isReportPurchasable);
     return reports.filter((r) => getReportMeta(r)?.category === activeTab);
   }, [reports, activeTab]);
 
   const totalPages = Math.ceil(filteredReports.length / ITEMS_PER_PAGE);
-  const paginated = filteredReports.slice(
-    (page - 1) * ITEMS_PER_PAGE,
-    page * ITEMS_PER_PAGE,
-  );
+  const paginated = filteredReports.slice((page - 1) * ITEMS_PER_PAGE, page * ITEMS_PER_PAGE);
 
   const handleTabChange = (key) => {
     setActiveTab(key);
@@ -375,7 +359,6 @@ export default function ReportsSection() {
 
   return (
     <>
-      <Seo page="reports" />
       <ReportsCarousel />
       <section className="py-14 px-5 max-w-7xl mx-auto">
         {/* Heading */}
@@ -391,9 +374,8 @@ export default function ReportsSection() {
             className="w-72 sm:w-96 mx-auto my-3 opacity-80"
           />
           <p className="mt-2 max-w-3xl mx-auto text-base text-[#444460] leading-relaxed">
-            Every report is computed deterministically from your exact birth
-            date, time, and coordinates using classical Parashari, Tajika,
-            and Ashtakavarga frameworks and delivered in English or Hindi.
+            Every report is computed deterministically from your exact birth date, time, and coordinates using
+            classical Parashari, Tajika, and Ashtakavarga frameworks and delivered in English or Hindi.
           </p>
         </div>
 
@@ -410,11 +392,7 @@ export default function ReportsSection() {
           ))}
         </div>
 
-        {error && !loading && (
-          <div className="text-center py-12 text-red-500 text-[13px]">
-            {error}
-          </div>
-        )}
+        {error && !loading && <div className="text-center py-12 text-red-500 text-[13px]">{error}</div>}
 
         {loading ? (
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-7">
@@ -433,9 +411,7 @@ export default function ReportsSection() {
               className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-7"
             >
               {paginated.length > 0 ? (
-                paginated.map((report, i) => (
-                  <ReportCard key={report._id} report={report} index={i} />
-                ))
+                paginated.map((report, i) => <ReportCard key={report._id} report={report} index={i} />)
               ) : (
                 <p className="col-span-full text-center text-[14px] text-gray-400 py-12">
                   No reports found in this category.
@@ -445,9 +421,7 @@ export default function ReportsSection() {
           </AnimatePresence>
         )}
 
-        {totalPages > 1 && (
-          <Pagination current={page} total={totalPages} onChange={setPage} />
-        )}
+        {totalPages > 1 && <Pagination current={page} total={totalPages} onChange={setPage} />}
       </section>
     </>
   );

@@ -1,17 +1,17 @@
-import { useEffect, useRef, useState } from "react";
-import toast from "react-hot-toast";
-import { Plus, Pencil, Trash2, Star, MapPin, X, UserRound } from "lucide-react";
-import { useBirthProfileStore, hhmm } from "../store/useBirthProfileStore";
-import { useAstrologyStore } from "../store/useAstrologyStore";
+import { useEffect, useRef, useState } from 'react';
+import toast from 'react-hot-toast';
+import { Plus, Pencil, Trash2, Star, MapPin, X, UserRound } from 'lucide-react';
+import { useBirthProfileStore, hhmm } from '../store/useBirthProfileStore';
+import { useAstrologyStore } from '../store/useAstrologyStore';
 
 const inputCls =
-  "w-full px-4 py-2.5 rounded-xl border border-black/15 text-sm bg-white text-black outline-none focus:border-primary/60 focus:ring-2 focus:ring-primary/15";
+  'w-full px-4 py-2.5 rounded-xl border border-black/15 text-sm bg-white text-black outline-none focus:border-primary/60 focus:ring-2 focus:ring-primary/15';
 
 const GENDERS = [
-  { value: "", label: "Select" },
-  { value: "male", label: "Male" },
-  { value: "female", label: "Female" },
-  { value: "other", label: "Other" },
+  { value: '', label: 'Select' },
+  { value: 'male', label: 'Male' },
+  { value: 'female', label: 'Female' },
+  { value: 'other', label: 'Other' },
 ];
 
 /** Place search used by the profile form (same search as the kundli and report forms). */
@@ -59,19 +59,33 @@ function PlaceInput({ value, onPick, onType }) {
   );
 }
 
-const emptyForm = { id: null, name: "", gender: "", dateOfBirth: "", timeOfBirth: "", placeName: "", latitude: null, longitude: null, timezone: "", isSelf: false };
+const emptyForm = {
+  id: null,
+  name: '',
+  gender: '',
+  dateOfBirth: '',
+  timeOfBirth: '',
+  placeName: '',
+  latitude: null,
+  longitude: null,
+  timezone: '',
+  isSelf: false,
+};
 
 /** Add or edit one birth profile. */
 export function BirthProfileForm({ initial, onClose, onSaved }) {
   const { saveProfile } = useBirthProfileStore();
   const [form, setForm] = useState({ ...emptyForm, ...initial });
   const [saving, setSaving] = useState(false);
-  const set = (k) => (e) => setForm((p) => ({ ...p, [k]: e.target.type === "checkbox" ? e.target.checked : e.target.value }));
+  const set = (k) => (e) =>
+    setForm((p) => ({ ...p, [k]: e.target.type === 'checkbox' ? e.target.checked : e.target.value }));
 
   const submit = async (e) => {
     e.preventDefault();
-    if (!form.name.trim() || !form.dateOfBirth || !form.timeOfBirth) return toast.error("Name, date and time of birth are required");
-    if (form.latitude === null || form.longitude === null || !form.timezone) return toast.error("Choose the place of birth from the list");
+    if (!form.name.trim() || !form.dateOfBirth || !form.timeOfBirth)
+      return toast.error('Name, date and time of birth are required');
+    if (form.latitude === null || form.longitude === null || !form.timezone)
+      return toast.error('Choose the place of birth from the list');
     setSaving(true);
     const body = {
       ...(form.id ? { id: form.id } : {}),
@@ -88,38 +102,56 @@ export function BirthProfileForm({ initial, onClose, onSaved }) {
     const res = await saveProfile(body);
     setSaving(false);
     if (!res.success) return toast.error(res.error);
-    toast.success("Birth profile saved");
+    toast.success('Birth profile saved');
     onSaved?.(res.data);
     onClose();
   };
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4" onClick={onClose}>
-      <form onClick={(e) => e.stopPropagation()} onSubmit={submit} className="w-full max-w-lg rounded-2xl bg-white p-6 shadow-xl">
+      <form
+        onClick={(e) => e.stopPropagation()}
+        onSubmit={submit}
+        className="w-full max-w-lg rounded-2xl bg-white p-6 shadow-xl"
+      >
         <div className="mb-4 flex items-center justify-between">
-          <h3 className="font-heading text-lg text-black">{form.id ? "Edit birth profile" : "Add birth profile"}</h3>
-          <button type="button" onClick={onClose} aria-label="Close" className="text-black/50 hover:text-black">
+          <h3 className="font-heading text-lg text-black">
+            {form.id ? 'Edit birth profile' : 'Add birth profile'}
+          </h3>
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Close"
+            className="text-black/50 hover:text-black"
+          >
             <X size={18} />
           </button>
         </div>
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
           <label className="text-xs text-black/60 sm:col-span-2">
             Full name
-            <input className={inputCls} value={form.name} onChange={set("name")} maxLength={100} />
+            <input className={inputCls} value={form.name} onChange={set('name')} maxLength={100} />
           </label>
           <label className="text-xs text-black/60">
             Date of birth
-            <input type="date" className={inputCls} value={form.dateOfBirth} onChange={set("dateOfBirth")} />
+            <input type="date" className={inputCls} value={form.dateOfBirth} onChange={set('dateOfBirth')} />
           </label>
           <label className="text-xs text-black/60">
             Time of birth
-            <input type="time" className={inputCls} value={hhmm(form.timeOfBirth)} onChange={set("timeOfBirth")} />
+            <input
+              type="time"
+              className={inputCls}
+              value={hhmm(form.timeOfBirth)}
+              onChange={set('timeOfBirth')}
+            />
           </label>
           <label className="text-xs text-black/60 sm:col-span-2">
             Place of birth
             <PlaceInput
               value={form.placeName}
-              onType={(text) => setForm((p) => ({ ...p, placeName: text, latitude: null, longitude: null, timezone: "" }))}
+              onType={(text) =>
+                setForm((p) => ({ ...p, placeName: text, latitude: null, longitude: null, timezone: '' }))
+              }
               onPick={(item) =>
                 setForm((p) => ({
                   ...p,
@@ -133,7 +165,7 @@ export function BirthProfileForm({ initial, onClose, onSaved }) {
           </label>
           <label className="text-xs text-black/60">
             Gender
-            <select className={inputCls} value={form.gender || ""} onChange={set("gender")}>
+            <select className={inputCls} value={form.gender || ''} onChange={set('gender')}>
               {GENDERS.map((g) => (
                 <option key={g.value} value={g.value}>
                   {g.label}
@@ -142,16 +174,23 @@ export function BirthProfileForm({ initial, onClose, onSaved }) {
             </select>
           </label>
           <label className="flex items-center gap-2 self-end pb-2 text-sm text-black">
-            <input type="checkbox" checked={!!form.isSelf} onChange={set("isSelf")} />
+            <input type="checkbox" checked={!!form.isSelf} onChange={set('isSelf')} />
             This is me
           </label>
         </div>
         <div className="mt-5 flex justify-end gap-2">
-          <button type="button" onClick={onClose} className="rounded-xl border border-black/15 px-4 py-2 text-sm">
+          <button
+            type="button"
+            onClick={onClose}
+            className="rounded-xl border border-black/15 px-4 py-2 text-sm"
+          >
             Cancel
           </button>
-          <button disabled={saving} className="rounded-xl bg-primary px-4 py-2 text-sm text-white disabled:opacity-60">
-            {saving ? "Saving..." : "Save"}
+          <button
+            disabled={saving}
+            className="rounded-xl bg-primary px-4 py-2 text-sm text-white disabled:opacity-60"
+          >
+            {saving ? 'Saving...' : 'Save'}
           </button>
         </div>
       </form>
@@ -173,7 +212,12 @@ export function BirthProfilesSection({ savedBirthDetails, accountName }) {
   }, []);
 
   const remove = async (p) => {
-    if (!window.confirm(`Delete the birth profile of ${p.name}? Reports already made for it stay in your account.`)) return;
+    if (
+      !window.confirm(
+        `Delete the birth profile of ${p.name}? Reports already made for it stay in your account.`,
+      )
+    )
+      return;
     const res = await deleteProfile(p.id);
     if (!res.success) toast.error(res.error);
   };
@@ -185,15 +229,15 @@ export function BirthProfilesSection({ savedBirthDetails, accountName }) {
 
   // Older website accounts stored gender capitalised ("Male") and the date sometimes as a full
   // ISO timestamp; the birth-profile API accepts only male/female/other and YYYY-MM-DD.
-  const savedGender = String(savedBirthDetails?.gender || "").toLowerCase();
-  const savedDob = String(savedBirthDetails?.dob || "").slice(0, 10);
+  const savedGender = String(savedBirthDetails?.gender || '').toLowerCase();
+  const savedDob = String(savedBirthDetails?.dob || '').slice(0, 10);
   const fromSaved = () =>
     setEditing({
-      name: accountName || "",
-      gender: ["male", "female", "other"].includes(savedGender) ? savedGender : "",
-      dateOfBirth: /^\d{4}-\d{2}-\d{2}$/.test(savedDob) ? savedDob : "",
-      timeOfBirth: savedBirthDetails?.birthTime || "",
-      placeName: savedBirthDetails?.birthPlace || "",
+      name: accountName || '',
+      gender: ['male', 'female', 'other'].includes(savedGender) ? savedGender : '',
+      dateOfBirth: /^\d{4}-\d{2}-\d{2}$/.test(savedDob) ? savedDob : '',
+      timeOfBirth: savedBirthDetails?.birthTime || '',
+      placeName: savedBirthDetails?.birthPlace || '',
       isSelf: true,
     });
 
@@ -202,23 +246,31 @@ export function BirthProfilesSection({ savedBirthDetails, accountName }) {
       <div className="mb-4 flex items-center justify-between">
         <div>
           <h3 className="font-heading text-lg text-black">My birth profiles</h3>
-          <p className="text-xs text-black/50">Used for your reports, kundli and consultations, on the website and in the app.</p>
+          <p className="text-xs text-black/50">
+            Used for your reports, kundli and consultations, on the website and in the app.
+          </p>
         </div>
-        <button onClick={() => setEditing({ isSelf: profiles.length === 0 })} className="flex items-center gap-1.5 rounded-xl bg-primary px-3 py-2 text-sm text-white">
+        <button
+          onClick={() => setEditing({ isSelf: profiles.length === 0 })}
+          className="flex items-center gap-1.5 rounded-xl bg-primary px-3 py-2 text-sm text-white"
+        >
           <Plus size={15} /> Add
         </button>
       </div>
 
       {loaded && profiles.length === 0 && savedBirthDetails && (
         <div className="mb-4 rounded-xl border border-primary/30 bg-primary/5 p-4 text-sm text-black">
-          You saved your birth details on your account earlier. Create your birth profile from them in one step.
+          You saved your birth details on your account earlier. Create your birth profile from them in one
+          step.
           <button onClick={fromSaved} className="ml-2 font-medium text-primary underline">
             Create my profile
           </button>
         </div>
       )}
 
-      {loaded && profiles.length === 0 && !savedBirthDetails && <p className="text-sm text-black/50">No birth profiles yet.</p>}
+      {loaded && profiles.length === 0 && !savedBirthDetails && (
+        <p className="text-sm text-black/50">No birth profiles yet.</p>
+      )}
 
       <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
         {profiles.map((p) => (
@@ -229,23 +281,38 @@ export function BirthProfilesSection({ savedBirthDetails, accountName }) {
             <div className="min-w-0 flex-1">
               <div className="flex items-center gap-2">
                 <span className="truncate font-medium text-black">{p.name}</span>
-                {p.isSelf && <span className="rounded-md bg-primary/10 px-1.5 py-0.5 text-[10px] font-semibold text-primary">ME</span>}
+                {p.isSelf && (
+                  <span className="rounded-md bg-primary/10 px-1.5 py-0.5 text-[10px] font-semibold text-primary">
+                    ME
+                  </span>
+                )}
               </div>
               <div className="text-xs text-black/55">
                 {p.dateOfBirth} · {hhmm(p.timeOfBirth)}
               </div>
-              <div className="truncate text-xs text-black/55">{p.placeName || "—"}</div>
+              <div className="truncate text-xs text-black/55">{p.placeName || '—'}</div>
               {!p.isSelf && (
-                <button onClick={() => makeSelf(p)} className="mt-1 flex items-center gap-1 text-xs text-primary">
+                <button
+                  onClick={() => makeSelf(p)}
+                  className="mt-1 flex items-center gap-1 text-xs text-primary"
+                >
                   <Star size={12} /> This is me
                 </button>
               )}
             </div>
             <div className="flex gap-1">
-              <button onClick={() => setEditing(p)} aria-label="Edit" className="rounded-lg p-1.5 text-black/50 hover:bg-black/5">
+              <button
+                onClick={() => setEditing(p)}
+                aria-label="Edit"
+                className="rounded-lg p-1.5 text-black/50 hover:bg-black/5"
+              >
                 <Pencil size={15} />
               </button>
-              <button onClick={() => remove(p)} aria-label="Delete" className="rounded-lg p-1.5 text-red-500 hover:bg-red-50">
+              <button
+                onClick={() => remove(p)}
+                aria-label="Delete"
+                className="rounded-lg p-1.5 text-red-500 hover:bg-red-50"
+              >
                 <Trash2 size={15} />
               </button>
             </div>
@@ -262,7 +329,7 @@ export function BirthProfilesSection({ savedBirthDetails, accountName }) {
  * "Fill from a saved profile" for the report and booking forms. `onPick` gets the profile in
  * the form's own terms: { fullName, dob, timeOfBirth, birthPlace, latitude, longitude, gender }.
  */
-export function SavedProfilePicker({ onPick, label = "Fill from a saved birth profile" }) {
+export function SavedProfilePicker({ onPick, label = 'Fill from a saved birth profile' }) {
   const { profiles, loaded, fetchProfiles } = useBirthProfileStore();
 
   useEffect(() => {
@@ -285,10 +352,10 @@ export function SavedProfilePicker({ onPick, label = "Fill from a saved birth pr
             fullName: p.name,
             dob: p.dateOfBirth,
             timeOfBirth: hhmm(p.timeOfBirth),
-            birthPlace: p.placeName || "",
+            birthPlace: p.placeName || '',
             latitude: String(p.latitude),
             longitude: String(p.longitude),
-            gender: p.gender || "",
+            gender: p.gender || '',
           });
         }}
       >
@@ -296,7 +363,7 @@ export function SavedProfilePicker({ onPick, label = "Fill from a saved birth pr
         {profiles.map((p) => (
           <option key={p.id} value={p.id}>
             {p.name}
-            {p.isSelf ? " (me)" : ""} — {p.dateOfBirth}
+            {p.isSelf ? ' (me)' : ''} — {p.dateOfBirth}
           </option>
         ))}
       </select>

@@ -23,21 +23,21 @@ const Loader = () => {
 
 const styles = {
   ring: (i) => ({
-    position: "absolute",
+    position: 'absolute',
     inset: 0,
-    borderRadius: "50%",
-    border: "2px solid rgba(66,72,116,0.3)",
+    borderRadius: '50%',
+    border: '2px solid rgba(66,72,116,0.3)',
     animation: `loader-pulse 2s ease-in-out ${i * 0.6}s infinite`,
   }),
   star: {
-    position: "absolute",
+    position: 'absolute',
     inset: 0,
-    display: "flex",
-    alignItems: "center",
-    justifyContent: "center",
-    fontSize: "28px",
-    color: "#424874",
-    animation: "loader-spin 3s linear infinite",
+    display: 'flex',
+    alignItems: 'center',
+    justifyContent: 'center',
+    fontSize: '28px',
+    color: '#424874',
+    animation: 'loader-spin 3s linear infinite',
   },
 };
 

@@ -1,17 +1,13 @@
-
-
 import { useEffect } from 'react';
-import './App.css'
-import AppRouter from './router/AppRouter'
+import './App.css';
+import AppRouter from './router/AppRouter';
 import { useCurrencyStore } from './store/useCurrencyStore';
 import OrganizationSchema from './components/schema/OrganizationSchema';
 import { useAuthStore } from './store/useAuthStore';
 import ErrorBoundary from './components/ErrorBoundary';
 
 function App() {
- const fetchRates = useCurrencyStore(
-    (s) => s.fetchRates
-  );
+  const fetchRates = useCurrencyStore((s) => s.fetchRates);
   const bootstrapSession = useAuthStore((s) => s.bootstrapSession);
 
   useEffect(() => {
@@ -24,7 +20,7 @@ function App() {
     // which puts it on the critical-path chain. A 8 s outer setTimeout ensures
     // the request only starts after the page is fully interactive.
     const timerId = setTimeout(() => {
-      if (typeof requestIdleCallback !== "undefined") {
+      if (typeof requestIdleCallback !== 'undefined') {
         requestIdleCallback(fetchRates);
       } else {
         fetchRates();
@@ -34,13 +30,13 @@ function App() {
   }, []);
 
   return (
-   <ErrorBoundary>
-     <main>
-       <OrganizationSchema />
-       <AppRouter />
-     </main>
-   </ErrorBoundary>
-  )
+    <ErrorBoundary>
+      <main>
+        <OrganizationSchema />
+        <AppRouter />
+      </main>
+    </ErrorBoundary>
+  );
 }
 
-export default App
+export default App;

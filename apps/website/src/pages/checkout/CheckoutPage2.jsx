@@ -1,10 +1,10 @@
 /* eslint-disable react-hooks/set-state-in-effect */
 /* eslint-disable no-unused-vars */
 /* eslint-disable react-hooks/exhaustive-deps */
-import React, { useState, useEffect, useMemo } from "react";
-import { useNavigate } from "react-router-dom";
-import { motion, AnimatePresence } from "framer-motion";
-import { useCurrency } from "../../hooks/useCurrency";
+import React, { useState, useEffect, useMemo } from 'react';
+import { useRouter } from 'next/navigation';
+import { motion, AnimatePresence } from 'framer-motion';
+import { useCurrency } from '../../hooks/useCurrency';
 import {
   MapPin,
   Plus,
@@ -24,20 +24,20 @@ import {
   CreditCard,
   Package,
   Banknote,
-} from "lucide-react";
-import { useCartStore } from "../../store/useCartStore";
-import { usePaymentStore } from "../../store/usePaymentStore";
-import toast from "react-hot-toast";
-import { useAuthStore } from "../../store/useAuthStore";
-import { useGuestCartQuote } from "../../hooks/useGuestCartQuote";
-import { useGuestCartStore } from "../../store/useGuestCartStore";
-import { CHECKOUT_OTP_ENABLED } from "../../config/features";
-import GuestCheckoutOtp from "../../components/GuestCheckoutOtp";
-import { completeGuestCartTransfer } from "../../utils/guest-cart-transfer";
-import { saveGuestAddress } from "../../utils/checkout-api";
-import { useSettingStore } from "../../store/usSettingStore";
-import { paiseToRupees } from "../../utils/money";
-import { AddAddressModal } from "../Profile/AddAddressModal";
+} from 'lucide-react';
+import { useCartStore } from '../../store/useCartStore';
+import { usePaymentStore } from '../../store/usePaymentStore';
+import toast from 'react-hot-toast';
+import { useAuthStore } from '../../store/useAuthStore';
+import { useGuestCartQuote } from '../../hooks/useGuestCartQuote';
+import { useGuestCartStore } from '../../store/useGuestCartStore';
+import { CHECKOUT_OTP_ENABLED } from '../../config/features';
+import GuestCheckoutOtp from '../../components/GuestCheckoutOtp';
+import { completeGuestCartTransfer } from '../../utils/guest-cart-transfer';
+import { saveGuestAddress } from '../../utils/checkout-api';
+import { useSettingStore } from '../../store/usSettingStore';
+import { paiseToRupees } from '../../utils/money';
+import { AddAddressModal } from '../../components/migrated/AddAddressModal';
 
 const fadeUp = {
   hidden: { opacity: 0, y: 24 },
@@ -63,17 +63,17 @@ const scaleIn = {
 // ── Dynamically build payment methods based on codEnabled flag ────────────────
 const getPaymentMethods = (codEnabled) => [
   {
-    id: "razorpay",
-    label: "Pay Online",
-    sub: "UPI, Card, Net Banking",
+    id: 'razorpay',
+    label: 'Pay Online',
+    sub: 'UPI, Card, Net Banking',
     icon: <CreditCard className="w-5 h-5" />,
   },
   ...(codEnabled
     ? [
         {
-          id: "cod",
-          label: "Cash on Delivery",
-          sub: "Pay when delivered",
+          id: 'cod',
+          label: 'Cash on Delivery',
+          sub: 'Pay when delivered',
           icon: <Banknote className="w-5 h-5" />,
         },
       ]
@@ -85,7 +85,7 @@ const toAddressView = (a) => ({
   _id: a._id ?? a.id,
   phone: a.phone ?? a.phoneNumber,
   pincode: a.pincode ?? a.postalCode,
-  type: typeof a.type === "string" ? a.type.toLowerCase() : a.type,
+  type: typeof a.type === 'string' ? a.type.toLowerCase() : a.type,
 });
 
 function AddressCard({ address, selected, onSelect }) {
@@ -96,14 +96,14 @@ function AddressCard({ address, selected, onSelect }) {
       onClick={onSelect}
       className={`relative cursor-pointer rounded-2xl border-2 p-4 transition-all duration-200 ${
         selected
-          ? "border-primary bg-teal-50/50 shadow-md shadow-secondary"
-          : "border-gray-200 bg-white hover:border-gold hover:shadow-sm"
+          ? 'border-primary bg-teal-50/50 shadow-md shadow-secondary'
+          : 'border-gray-200 bg-white hover:border-gold hover:shadow-sm'
       }`}
     >
       <div className="absolute top-3 right-3">
         <div
           className={`w-5 h-5 rounded-full border-2 flex items-center justify-center ${
-            selected ? "border-primary" : "border-gray-300"
+            selected ? 'border-primary' : 'border-gray-300'
           }`}
         >
           {selected && <div className="w-2.5 h-2.5 bg-gold rounded-full" />}
@@ -118,23 +118,19 @@ function AddressCard({ address, selected, onSelect }) {
 
       <span
         className={`inline-flex items-center gap-1 text-xs font-semibold px-2.5 py-1 rounded-full mb-2.5 ${
-          selected ? "bg-primary text-white" : "bg-gray-100 text-gray-600"
+          selected ? 'bg-primary text-white' : 'bg-gray-100 text-gray-600'
         }`}
       >
-        {address.type === "home" ? (
-          <Home className="w-3 h-3" />
-        ) : (
-          <Briefcase className="w-3 h-3" />
-        )}
-        {address.type || "Home"}
+        {address.type === 'home' ? <Home className="w-3 h-3" /> : <Briefcase className="w-3 h-3" />}
+        {address.type || 'Home'}
       </span>
 
       <p className="font-bold text-primary text-sm">{address.fullName}</p>
-      <p className="text-xs text-primary mt-0.5">{address.phone || "—"}</p>
+      <p className="text-xs text-primary mt-0.5">{address.phone || '—'}</p>
       <p className="text-sm text-gray-600 mt-1.5 leading-relaxed">
         {address.addressLine1}
-        {address.addressLine2 ? `, ${address.addressLine2}` : ""},{" "}
-        {address.city}, {address.state} – {address.pincode}
+        {address.addressLine2 ? `, ${address.addressLine2}` : ''}, {address.city}, {address.state} –{' '}
+        {address.pincode}
       </p>
     </motion.div>
   );
@@ -145,7 +141,7 @@ function OrderItem({ item }) {
   const price = item?.price || 0;
   const qty = item?.quantity || 1;
   const img = item?.thumbnail;
-  const name = item?.name || "Product";
+  const name = item?.name || 'Product';
 
   return (
     <motion.div
@@ -168,33 +164,21 @@ function OrderItem({ item }) {
       </div>
 
       <div className="flex-1 min-w-0">
-        <p className="text-sm font-semibold text-gray-900 line-clamp-2">
-          {name}
-        </p>
-        <p className="text-xs text-gray-400 mt-0.5">
-          Unit price: {convert(price)}
-        </p>
+        <p className="text-sm font-semibold text-gray-900 line-clamp-2">{name}</p>
+        <p className="text-xs text-gray-400 mt-0.5">Unit price: {convert(price)}</p>
       </div>
 
-      <p className="text-sm font-bold text-gray-900 shrink-0">
-        {convert(price * qty)}
-      </p>
+      <p className="text-sm font-bold text-gray-900 shrink-0">{convert(price * qty)}</p>
     </motion.div>
   );
 }
 
 // ── CouponRow ─────────────────────────────────────────────────────────────────
-function CouponRow({
-  onApply,
-  onRemove,
-  appliedCoupon,
-  couponLoading,
-  couponError,
-}) {
-  const [code, setCode] = useState("");
+function CouponRow({ onApply, onRemove, appliedCoupon, couponLoading, couponError }) {
+  const [code, setCode] = useState('');
 
   useEffect(() => {
-    if (!appliedCoupon) setCode("");
+    if (!appliedCoupon) setCode('');
   }, [appliedCoupon]);
 
   const handleApply = () => {
@@ -203,7 +187,7 @@ function CouponRow({
   };
 
   const handleRemove = () => {
-    setCode("");
+    setCode('');
     onRemove();
   };
 
@@ -262,11 +246,7 @@ function CouponRow({
               flex items-center justify-center
             "
           >
-            {couponLoading ? (
-              <Loader2 className="w-4 h-4 animate-spin" />
-            ) : (
-              "Apply"
-            )}
+            {couponLoading ? <Loader2 className="w-4 h-4 animate-spin" /> : 'Apply'}
           </motion.button>
         )}
       </div>
@@ -280,8 +260,7 @@ function CouponRow({
             className="text-xs text-green-600 font-medium flex items-center gap-1"
           >
             <CheckCircle2 className="w-3.5 h-3.5" />
-            Coupon applied! You saved ₹
-            {appliedCoupon.discount?.toLocaleString()}
+            Coupon applied! You saved ₹{appliedCoupon.discount?.toLocaleString()}
           </motion.p>
         )}
       </AnimatePresence>
@@ -328,27 +307,23 @@ function PaymentMethodSelector({ selected, onChange, stepNumber, methods }) {
               onClick={() => onChange(method.id)}
               className={`relative cursor-pointer rounded-2xl border-2 p-4 transition-all duration-200 ${
                 isSelected
-                  ? "border-primary bg-teal-50/50 shadow-md shadow-secondary"
-                  : "border-gray-200 bg-white hover:border-gold hover:shadow-sm"
+                  ? 'border-primary bg-teal-50/50 shadow-md shadow-secondary'
+                  : 'border-gray-200 bg-white hover:border-gold hover:shadow-sm'
               }`}
             >
               <div className="absolute top-3 right-3">
                 <div
                   className={`w-5 h-5 rounded-full border-2 flex items-center justify-center ${
-                    isSelected ? "border-primary" : "border-gray-300"
+                    isSelected ? 'border-primary' : 'border-gray-300'
                   }`}
                 >
-                  {isSelected && (
-                    <div className="w-2.5 h-2.5 bg-gold rounded-full" />
-                  )}
+                  {isSelected && <div className="w-2.5 h-2.5 bg-gold rounded-full" />}
                 </div>
               </div>
 
               <div
                 className={`w-9 h-9 rounded-xl flex items-center justify-center mb-2.5 ${
-                  isSelected
-                    ? "bg-primary text-white"
-                    : "bg-gray-100 text-gray-500"
+                  isSelected ? 'bg-primary text-white' : 'bg-gray-100 text-gray-500'
                 }`}
               >
                 {method.icon}
@@ -368,16 +343,19 @@ export default function CheckoutPage2() {
   const { convert, currency, rates } = useCurrency();
   const [open, setOpen] = useState(false);
   const {
-    user, isAuthenticated, authInitialized,
-    addresses: rawAddresses, getAddresses, addAddress
+    user,
+    isAuthenticated,
+    authInitialized,
+    addresses: rawAddresses,
+    getAddresses,
+    addAddress,
   } = useAuthStore();
 
-  const guestMode =
-    CHECKOUT_OTP_ENABLED && authInitialized && !isAuthenticated;
+  const guestMode = CHECKOUT_OTP_ENABLED && authInitialized && !isAuthenticated;
 
   const guestQuote = useGuestCartQuote(guestMode);
-  const guestItems = useGuestCartStore(s => s.items);
-  const pendingTransfer = useGuestCartStore(s => s.pendingTransfer);
+  const guestItems = useGuestCartStore((s) => s.items);
+  const pendingTransfer = useGuestCartStore((s) => s.pendingTransfer);
   const [guestDetails, setGuestDetails] = useState(null);
   const [guestVerifiedUserId, setGuestVerifiedUserId] = useState(null);
   const [guestAddressId, setGuestAddressId] = useState(null);
@@ -392,14 +370,13 @@ export default function CheckoutPage2() {
   const codEnabled = settings?.payment?.codEnabled ?? false;
   const paymentMethods = getPaymentMethods(codEnabled);
   // Free-delivery threshold from site settings (paise); no text when it is not set.
-  const freeShippingThreshold =
-    paiseToRupees(settings?.shipping?.freeShippingThresholdPaise) || null;
+  const freeShippingThreshold = paiseToRupees(settings?.shipping?.freeShippingThresholdPaise) || null;
   // ────────────────────────────────────────────────────────────────────────────
 
   const addressLoading = false;
-  const navigate = useNavigate();
+  const router = useRouter();
   const [selectedAddressId, setSelectedAddressId] = useState(null);
-  const [paymentMethod, setPaymentMethod] = useState("razorpay");
+  const [paymentMethod, setPaymentMethod] = useState('razorpay');
 
   const {
     cart: accountCart,
@@ -417,9 +394,7 @@ export default function CheckoutPage2() {
 
   const { processPayment, processingPayment } = usePaymentStore();
 
-  const hasPhysicalProduct = (cart?.items || []).some(
-    (item) => item?.productType === "physical",
-  );
+  const hasPhysicalProduct = (cart?.items || []).some((item) => item?.productType === 'physical');
 
   useEffect(() => {
     if (!authInitialized) return;
@@ -430,7 +405,7 @@ export default function CheckoutPage2() {
         return;
       }
 
-      navigate("/dashboard/");
+      router.push('/dashboard/');
       return;
     }
     getCartItems();
@@ -444,8 +419,8 @@ export default function CheckoutPage2() {
 
   // ── If COD gets disabled after being selected, reset to razorpay ─────────────
   useEffect(() => {
-    if (!codEnabled && paymentMethod === "cod") {
-      setPaymentMethod("razorpay");
+    if (!codEnabled && paymentMethod === 'cod') {
+      setPaymentMethod('razorpay');
     }
   }, [codEnabled]);
   // ────────────────────────────────────────────────────────────────────────────
@@ -457,9 +432,7 @@ export default function CheckoutPage2() {
     }
   }, [addresses, hasPhysicalProduct]);
 
-  const selectedAddress = (addresses || []).find(
-    (a) => a._id === selectedAddressId,
-  );
+  const selectedAddress = (addresses || []).find((a) => a._id === selectedAddressId);
 
   const [shippingQuote, setShippingQuote] = useState(null);
 
@@ -474,40 +447,34 @@ export default function CheckoutPage2() {
 
     const controller = new AbortController();
 
-    fetchShippingQuote(selectedAddressId, controller.signal).then((data) => {
-      if (!controller.signal.aborted) {
-        setShippingQuote({
-          addressId: selectedAddressId,
-          sourceCart: cart,
-          sourceAddress: selectedAddress,
-          data,
-        });
-      }
-    }).catch(() => {
-      if (!controller.signal.aborted) {
-        setShippingQuote(null);
-        toast.error("Unable to calculate shipping. Please refresh.");
-      }
-    });
+    fetchShippingQuote(selectedAddressId, controller.signal)
+      .then((data) => {
+        if (!controller.signal.aborted) {
+          setShippingQuote({
+            addressId: selectedAddressId,
+            sourceCart: cart,
+            sourceAddress: selectedAddress,
+            data,
+          });
+        }
+      })
+      .catch(() => {
+        if (!controller.signal.aborted) {
+          setShippingQuote(null);
+          toast.error('Unable to calculate shipping. Please refresh.');
+        }
+      });
 
     return () => controller.abort();
   }, [selectedAddressId, cart, hasPhysicalProduct, selectedAddress, isAuthenticated]);
 
-  const subtotal = quoteReady
-    ? shippingQuote.data.subTotal
-    : (cart?.subTotal ?? getCartTotal());
+  const subtotal = quoteReady ? shippingQuote.data.subTotal : (cart?.subTotal ?? getCartTotal());
 
-  const shipping = quoteReady
-    ? shippingQuote.data.shipping
-    : (cart?.shipping ?? 0);
+  const shipping = quoteReady ? shippingQuote.data.shipping : (cart?.shipping ?? 0);
 
-  const tax = quoteReady
-    ? shippingQuote.data.tax
-    : (cart?.tax ?? 0);
+  const tax = quoteReady ? shippingQuote.data.tax : (cart?.tax ?? 0);
 
-  const couponDiscount = quoteReady
-    ? shippingQuote.data.discount
-    : (appliedCoupon?.discount ?? 0);
+  const couponDiscount = quoteReady ? shippingQuote.data.discount : (appliedCoupon?.discount ?? 0);
 
   const total = quoteReady
     ? shippingQuote.data.totalAmount
@@ -516,17 +483,10 @@ export default function CheckoutPage2() {
   const handleVerifiedGuestCart = async (verifiedUserId) => {
     const auth = useAuthStore.getState();
     const currentUserId = auth.user?.id || auth.user?._id;
-    const expectedUserId =
-      typeof verifiedUserId === "string"
-        ? verifiedUserId
-        : guestVerifiedUserId;
+    const expectedUserId = typeof verifiedUserId === 'string' ? verifiedUserId : guestVerifiedUserId;
 
-    if (
-      !auth.isAuthenticated ||
-      !currentUserId ||
-      (guestDetails && expectedUserId !== currentUserId)
-    ) {
-      setGuestTransferError("Customer session changed. Please verify again.");
+    if (!auth.isAuthenticated || !currentUserId || (guestDetails && expectedUserId !== currentUserId)) {
+      setGuestTransferError('Customer session changed. Please verify again.');
       return;
     }
 
@@ -537,27 +497,23 @@ export default function CheckoutPage2() {
       const result = await completeGuestCartTransfer();
 
       if (!result.success || result.refreshRequired) {
-        throw new Error("Unable to refresh your cart. Please retry.");
+        throw new Error('Unable to refresh your cart. Please retry.');
       }
 
       if (guestDetails?.addressLine1) {
-        const address = await saveGuestAddress(
-          currentUserId,
-          guestDetails
-        );
+        const address = await saveGuestAddress(currentUserId, guestDetails);
 
         const refreshed = await getAddresses();
 
         if (!refreshed?.success) {
-          throw new Error("Unable to refresh delivery address. Please retry.");
+          throw new Error('Unable to refresh delivery address. Please retry.');
         }
 
         const latestAuth = useAuthStore.getState();
-        const latestUserId =
-          latestAuth.user?.id || latestAuth.user?._id;
+        const latestUserId = latestAuth.user?.id || latestAuth.user?._id;
 
         if (!latestAuth.isAuthenticated || latestUserId !== currentUserId) {
-          throw new Error("Customer session changed. Please verify again.");
+          throw new Error('Customer session changed. Please verify again.');
         }
 
         setGuestAddressId(address.id);
@@ -567,13 +523,11 @@ export default function CheckoutPage2() {
       const refreshedCart = await getCartItems();
 
       if (!refreshedCart?.success) {
-        throw new Error("Unable to refresh cart. Please retry.");
+        throw new Error('Unable to refresh cart. Please retry.');
       }
     } catch (err) {
       setGuestTransferError(
-        err.response?.data?.error?.message ||
-        err.message ||
-        "Unable to complete cart transfer."
+        err.response?.data?.error?.message || err.message || 'Unable to complete cart transfer.',
       );
     } finally {
       setGuestTransferBusy(false);
@@ -585,9 +539,9 @@ export default function CheckoutPage2() {
 
     setGuestDetails({
       ...data,
-      name: data.fullName || data.name || "",
-      phone: data.phoneNumber || data.phone || "",
-      email: data.email || "",
+      name: data.fullName || data.name || '',
+      phone: data.phoneNumber || data.phone || '',
+      email: data.email || '',
     });
 
     setOpen(false);
@@ -603,12 +557,12 @@ export default function CheckoutPage2() {
       city: data.city,
       state: data.state,
       postalCode: data.pincode,
-      type: data.type?.toLowerCase() || "home",
+      type: data.type?.toLowerCase() || 'home',
       isDefault: false,
     });
 
     if (result?.success) {
-      toast.success("Address added successfully");
+      toast.success('Address added successfully');
       await getAddresses();
       setOpen(false);
     }
@@ -617,45 +571,40 @@ export default function CheckoutPage2() {
   const handleApplyCoupon = async (code) => {
     const result = await applyCoupon(code);
     if (result?.success) {
-      toast.success(
-        `Coupon "${result.data.code}" applied! Saved ₹${result.data.discount}`,
-      );
+      toast.success(`Coupon "${result.data.code}" applied! Saved ₹${result.data.discount}`);
     } else {
-      toast.error(result?.error || "Invalid coupon");
+      toast.error(result?.error || 'Invalid coupon');
     }
   };
 
   const handleRemoveCoupon = () => {
     removeCoupon();
-    toast.success("Coupon removed");
+    toast.success('Coupon removed');
   };
 
   const handlePlaceOrder = async () => {
     if (!useAuthStore.getState().isAuthenticated) {
-      toast.error("Customer verification required");
+      toast.error('Customer verification required');
       return;
     }
 
     const guestCart = useGuestCartStore.getState();
 
-    if (
-      CHECKOUT_OTP_ENABLED &&
-      (guestCart.items.length || guestCart.pendingTransfer)
-    ) {
-      toast.error("Complete guest cart transfer first");
+    if (CHECKOUT_OTP_ENABLED && (guestCart.items.length || guestCart.pendingTransfer)) {
+      toast.error('Complete guest cart transfer first');
       return;
     }
 
     if (hasPhysicalProduct && !quoteReady) {
-      toast.error("Please wait for shipping calculation");
+      toast.error('Please wait for shipping calculation');
       return;
     }
     if (hasPhysicalProduct && !selectedAddress) {
-      toast.error("Please select a delivery address");
+      toast.error('Please select a delivery address');
       return;
     }
     if ((cart?.items || []).length === 0) {
-      toast.error("Your cart is empty");
+      toast.error('Your cart is empty');
       return;
     }
 
@@ -667,22 +616,22 @@ export default function CheckoutPage2() {
         currencyRate: rates?.[currency] || 1,
         code: appliedCoupon?.code || null,
         userDetails: {
-          name: user?.name || selectedAddress?.fullName || "",
-          email: user?.email || "",
-          phone: selectedAddress?.phone || user?.phone || "",
+          name: user?.name || selectedAddress?.fullName || '',
+          email: user?.email || '',
+          phone: selectedAddress?.phone || user?.phone || '',
         },
       });
 
       if (result?.success) {
         removeCoupon();
-        navigate("/thank-you", { state: { order: result.data } });
-      } else if (result?.error && result.error !== "Payment cancelled by user") {
+        router.push('/thank-you/');
+      } else if (result?.error && result.error !== 'Payment cancelled by user') {
         toast.error(result.error);
       }
     } catch (err) {
-      if (err?.error && err.error !== "Payment cancelled by user") {
-        toast.error(err.error || "Payment failed");
-      } else if (err?.message && err.message !== "Payment cancelled by user") {
+      if (err?.error && err.error !== 'Payment cancelled by user') {
+        toast.error(err.error || 'Payment failed');
+      } else if (err?.message && err.message !== 'Payment cancelled by user') {
         toast.error(err.message);
       }
     }
@@ -704,7 +653,7 @@ export default function CheckoutPage2() {
   ) {
     return (
       <div className="min-h-screen flex flex-col items-center justify-center gap-4 p-5">
-        <p>{guestTransferError || "Complete your cart transfer to continue."}</p>
+        <p>{guestTransferError || 'Complete your cart transfer to continue.'}</p>
         <button
           type="button"
           onClick={handleVerifiedGuestCart}
@@ -729,7 +678,7 @@ export default function CheckoutPage2() {
       <div className="min-h-screen flex flex-col items-center justify-center gap-4 p-5">
         <p className="text-red-600">{guestQuote.error}</p>
         <button onClick={guestQuote.refresh}>Retry</button>
-        <button onClick={() => navigate("/cart")}>Back to Cart</button>
+        <button onClick={() => router.push('/cart/')}>Back to Cart</button>
       </div>
     );
   }
@@ -745,16 +694,12 @@ export default function CheckoutPage2() {
           <div className="w-20 h-20 rounded-full bg-teal-50 flex items-center justify-center mx-auto mb-5">
             <ShoppingBag className="w-9 h-9 text-teal-600" />
           </div>
-          <h2 className="text-xl font-bold text-gray-900 mb-2">
-            Your cart is empty
-          </h2>
-          <p className="text-gray-500 text-sm mb-6">
-            Add some products before proceeding to checkout.
-          </p>
+          <h2 className="text-xl font-bold text-gray-900 mb-2">Your cart is empty</h2>
+          <p className="text-gray-500 text-sm mb-6">Add some products before proceeding to checkout.</p>
           <motion.button
             whileHover={{ scale: 1.04 }}
             whileTap={{ scale: 0.97 }}
-            onClick={() => navigate("/products")}
+            onClick={() => router.push('/products/')}
             className="px-8 py-3 bg-primary text-white rounded-full text-sm font-semibold hover:bg-teal-800 transition-colors"
           >
             Browse Store
@@ -768,12 +713,7 @@ export default function CheckoutPage2() {
     <div className="min-h-screen bg-[#f5f7f6]">
       <div className="max-w-7xl mx-auto px-4 sm:px-8 py-8">
         <div className="grid grid-cols-1 lg:grid-cols-[1fr_380px] gap-6">
-          <motion.div
-            variants={stagger}
-            initial="hidden"
-            animate="show"
-            className="space-y-5"
-          >
+          <motion.div variants={stagger} initial="hidden" animate="show" className="space-y-5">
             {guestMode && (
               <AddAddressModal
                 inline
@@ -782,10 +722,7 @@ export default function CheckoutPage2() {
                 contactOnly={!hasPhysicalProduct}
                 onGuestDetails={handleGuestDetails}
                 submitDisabled={
-                  !guestQuote.ready ||
-                  cart?.canCheckout === false ||
-                  guestOtpOpen ||
-                  guestTransferBusy
+                  !guestQuote.ready || cart?.canCheckout === false || guestOtpOpen || guestTransferBusy
                 }
                 onClose={() => {}}
               />
@@ -801,9 +738,7 @@ export default function CheckoutPage2() {
                     <div className="w-7 h-7 bg-primary rounded-full flex items-center justify-center text-white text-xs font-bold">
                       1
                     </div>
-                    <h2 className="font-bold text-lg text-gray-900">
-                      Delivery Address
-                    </h2>
+                    <h2 className="font-bold text-lg text-gray-900">Delivery Address</h2>
                   </div>
                   <motion.button
                     whileHover={{ scale: 1.04 }}
@@ -826,12 +761,8 @@ export default function CheckoutPage2() {
                       className="text-center py-10 border-2 border-dashed border-gray-200 rounded-2xl"
                     >
                       <MapPin className="w-9 h-9 text-gray-300 mx-auto mb-3" />
-                      <p className="text-gray-600 font-semibold text-sm mb-1">
-                        No addresses saved
-                      </p>
-                      <p className="text-gray-400 text-xs mb-4">
-                        Add your delivery address to continue
-                      </p>
+                      <p className="text-gray-600 font-semibold text-sm mb-1">No addresses saved</p>
+                      <p className="text-gray-400 text-xs mb-4">Add your delivery address to continue</p>
                       <motion.button
                         whileHover={{ scale: 1.04 }}
                         whileTap={{ scale: 0.97 }}
@@ -863,12 +794,11 @@ export default function CheckoutPage2() {
             >
               <div className="flex items-center gap-2.5 px-6 py-4 border-b border-gray-100">
                 <div className="w-7 h-7 bg-primary rounded-full flex items-center justify-center text-white text-xs font-bold">
-                  {hasPhysicalProduct ? "2" : "1"}
+                  {hasPhysicalProduct ? '2' : '1'}
                 </div>
                 <h2 className="font-bold text-lg text-gray-900">Order Items</h2>
                 <span className="ml-auto text-xs text-gray-400 font-medium bg-gray-100 px-2.5 py-1 rounded-full">
-                  {cart?.items?.length || 0}{" "}
-                  {(cart?.items?.length || 0) === 1 ? "item" : "items"}
+                  {cart?.items?.length || 0} {(cart?.items?.length || 0) === 1 ? 'item' : 'items'}
                 </span>
               </div>
 
@@ -885,7 +815,7 @@ export default function CheckoutPage2() {
             <PaymentMethodSelector
               selected={paymentMethod}
               onChange={setPaymentMethod}
-              stepNumber={hasPhysicalProduct ? "3" : "2"}
+              stepNumber={hasPhysicalProduct ? '3' : '2'}
               methods={paymentMethods}
             />
 
@@ -899,28 +829,23 @@ export default function CheckoutPage2() {
                     ? [
                         {
                           icon: <Truck className="w-4 h-4" />,
-                          label: "Free delivery",
+                          label: 'Free delivery',
                           sub: `On orders above ${convert(freeShippingThreshold)}`,
                         },
                       ]
                     : []),
                   {
                     icon: <Shield className="w-4 h-4" />,
-                    label: "Secure payment",
-                    sub: "100% safe & encrypted",
+                    label: 'Secure payment',
+                    sub: '100% safe & encrypted',
                   },
                   {
                     icon: <Package className="w-4 h-4" />,
-                    label: "Instant access",
-                    sub: hasPhysicalProduct
-                      ? "Real-time updates"
-                      : "After payment",
+                    label: 'Instant access',
+                    sub: hasPhysicalProduct ? 'Real-time updates' : 'After payment',
                   },
                 ].map((f) => (
-                  <div
-                    key={f.label}
-                    className="flex items-center gap-3 flex-1 min-w-35"
-                  >
+                  <div key={f.label} className="flex items-center gap-3 flex-1 min-w-35">
                     <div className="w-8 h-8 bg-white/15 rounded-full flex items-center justify-center shrink-0">
                       {f.icon}
                     </div>
@@ -943,30 +868,29 @@ export default function CheckoutPage2() {
           >
             <div className="bg-white rounded-2xl shadow-sm border border-gray-100 overflow-hidden">
               <div className="px-6 py-4 border-b border-gray-100">
-                <h2 className="font-bold text-lg text-gray-900">
-                  Order Summary
-                </h2>
+                <h2 className="font-bold text-lg text-gray-900">Order Summary</h2>
               </div>
 
               <div className="px-6 py-4 space-y-3">
                 {[
-                  { label: "Subtotal", value: convert(subtotal) },
+                  { label: 'Subtotal', value: convert(subtotal) },
                   ...(hasPhysicalProduct
                     ? [
                         {
-                          label: selectedAddress?.countryCode?.toUpperCase() === "IN"
-                            ? "Shipping (India)"
-                            : "Shipping",
+                          label:
+                            selectedAddress?.countryCode?.toUpperCase() === 'IN'
+                              ? 'Shipping (India)'
+                              : 'Shipping',
                           value: !selectedAddress
-                            ? "Select delivery address"
+                            ? 'Select delivery address'
                             : quoteReady
                               ? convert(shipping)
-                              : "Calculating...",
+                              : 'Calculating...',
                           green: shipping === 0,
                         },
                       ]
                     : []),
-                  ...(tax > 0 ? [{ label: "GST", value: convert(tax) }] : []),
+                  ...(tax > 0 ? [{ label: 'GST', value: convert(tax) }] : []),
                   ...(couponDiscount > 0
                     ? [
                         {
@@ -979,9 +903,7 @@ export default function CheckoutPage2() {
                 ].map(({ label, value, green }) => (
                   <div key={label} className="flex justify-between text-sm">
                     <span className="text-gray-500">{label}</span>
-                    <span
-                      className={`font-semibold ${green ? "text-green-600" : "text-gray-900"}`}
-                    >
+                    <span className={`font-semibold ${green ? 'text-green-600' : 'text-gray-900'}`}>
                       {value}
                     </span>
                   </div>
@@ -990,7 +912,7 @@ export default function CheckoutPage2() {
                 <div className="border-t border-dashed border-gray-200 pt-3 flex justify-between">
                   <span className="font-bold text-lg text-gray-900">Total</span>
                   <span className="text-xl font-bold text-primary">
-                    {hasPhysicalProduct && !quoteReady ? "—" : convert(total)}
+                    {hasPhysicalProduct && !quoteReady ? '—' : convert(total)}
                   </span>
                 </div>
               </div>
@@ -1014,7 +936,7 @@ export default function CheckoutPage2() {
               {hasPhysicalProduct && selectedAddress && (
                 <motion.div
                   initial={{ opacity: 0, height: 0 }}
-                  animate={{ opacity: 1, height: "auto" }}
+                  animate={{ opacity: 1, height: 'auto' }}
                   exit={{ opacity: 0, height: 0 }}
                   className="bg-white rounded-2xl border border-gray-100 shadow-sm overflow-hidden"
                 >
@@ -1030,20 +952,13 @@ export default function CheckoutPage2() {
                     </button>
                   </div>
                   <div className="px-5 py-3.5">
-                    <p className="text-sm font-semibold text-gray-800">
-                      {selectedAddress.fullName}
-                    </p>
+                    <p className="text-sm font-semibold text-gray-800">{selectedAddress.fullName}</p>
                     <p className="text-xs text-gray-500 mt-0.5 leading-relaxed">
                       {selectedAddress.addressLine1}
-                      {selectedAddress.addressLine2
-                        ? `, ${selectedAddress.addressLine2}`
-                        : ""}
-                      , {selectedAddress.city}, {selectedAddress.state} –{" "}
-                      {selectedAddress.pincode}
+                      {selectedAddress.addressLine2 ? `, ${selectedAddress.addressLine2}` : ''},{' '}
+                      {selectedAddress.city}, {selectedAddress.state} – {selectedAddress.pincode}
                     </p>
-                    <p className="text-xs text-gray-400 mt-1">
-                      {selectedAddress.phone || "—"}
-                    </p>
+                    <p className="text-xs text-gray-400 mt-1">{selectedAddress.phone || '—'}</p>
                   </div>
                 </motion.div>
               )}
@@ -1064,8 +979,7 @@ export default function CheckoutPage2() {
                 !isAuthenticated ||
                 guestTransferBusy ||
                 !!guestTransferError ||
-                (CHECKOUT_OTP_ENABLED &&
-                  (guestItems.length > 0 || !!pendingTransfer)) ||
+                (CHECKOUT_OTP_ENABLED && (guestItems.length > 0 || !!pendingTransfer)) ||
                 processingPayment ||
                 (hasPhysicalProduct && !quoteReady) ||
                 (hasPhysicalProduct && !selectedAddress) ||
@@ -1076,20 +990,17 @@ export default function CheckoutPage2() {
               {processingPayment ? (
                 <>
                   <Loader2 className="w-5 h-5 animate-spin" />
-                  {paymentMethod === "cod"
-                    ? "Placing Order…"
-                    : "Processing Payment…"}
+                  {paymentMethod === 'cod' ? 'Placing Order…' : 'Processing Payment…'}
                 </>
-              ) : paymentMethod === "cod" ? (
+              ) : paymentMethod === 'cod' ? (
                 <>
-                  <Banknote className="w-5 h-5" /> Place Order ·{" "}
-                  {hasPhysicalProduct && !quoteReady ? "—" : convert(total)}
+                  <Banknote className="w-5 h-5" /> Place Order ·{' '}
+                  {hasPhysicalProduct && !quoteReady ? '—' : convert(total)}
                 </>
               ) : (
                 <>
-                  <CreditCard className="w-5 h-5" /> {hasPhysicalProduct && !quoteReady
-                    ? "Proceed to Payment"
-                    : "Pay " + convert(total)}
+                  <CreditCard className="w-5 h-5" />{' '}
+                  {hasPhysicalProduct && !quoteReady ? 'Proceed to Payment' : 'Pay ' + convert(total)}
                 </>
               )}
             </motion.button>
@@ -1100,23 +1011,22 @@ export default function CheckoutPage2() {
                 animate={{ opacity: 1 }}
                 className="text-center text-xs text-red-500 font-medium flex items-center justify-center gap-1"
               >
-                <AlertCircle className="w-3.5 h-3.5" /> Select a delivery
-                address to continue
+                <AlertCircle className="w-3.5 h-3.5" /> Select a delivery address to continue
               </motion.p>
             )}
 
             <p className="text-center text-xs text-gray-400 flex items-center justify-center gap-1.5">
               <Shield className="w-3 h-3 text-green-500" />
-              {paymentMethod === "cod"
-                ? "Pay safely on delivery"
-                : "Secured by Razorpay · 256-bit encryption"}
+              {paymentMethod === 'cod'
+                ? 'Pay safely on delivery'
+                : 'Secured by Razorpay · 256-bit encryption'}
             </p>
           </motion.div>
         </div>
       </div>
 
       <AnimatePresence>
-        {(!guestMode && hasPhysicalProduct) && (
+        {!guestMode && hasPhysicalProduct && (
           <AddAddressModal
             guestMode={guestMode}
             contactOnly={guestMode && !hasPhysicalProduct}
@@ -1138,12 +1048,8 @@ export default function CheckoutPage2() {
             const auth = useAuthStore.getState();
             const currentId = auth.user?.id ?? auth.user?._id;
 
-            if (
-              !verifiedId ||
-              !auth.isAuthenticated ||
-              currentId !== verifiedId
-            ) {
-              throw new Error("Customer session changed.");
+            if (!verifiedId || !auth.isAuthenticated || currentId !== verifiedId) {
+              throw new Error('Customer session changed.');
             }
 
             setGuestVerifiedUserId(verifiedId);

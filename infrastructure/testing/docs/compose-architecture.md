@@ -23,7 +23,7 @@ TESTING_ROOT=/opt/astro-sushil/testing docker compose --project-name astro_testi
 | `testing-api` | `astro-testing-api:$TAG` (builds it) | backend, edge | none | postgres, redis | default |
 | `testing-worker` | `astro-testing-api:$TAG` | backend, edge | none | postgres, redis | default |
 | `testing-admin` | `astro-testing-admin:$TAG` | edge | none | none | default |
-| `testing-website` | `astro-testing-website:$TAG` | edge | none | none | default |
+| `testing-website` | `astro-testing-website:$TAG` (Next.js standalone) | backend, edge | none | none | default |
 | `testing-proxy` | `nginx:1.28.0-alpine` | edge | see below | api, admin, website | default |
 | `testing-tunnel-website` | `cloudflare/cloudflared` (pinned) | edge | none | proxy | `tunnel` |
 | `testing-tunnel-admin` | `cloudflare/cloudflared` (pinned) | edge | none | proxy | `tunnel` |
@@ -46,7 +46,7 @@ Set `TESTING_BIND_ADDRESS=127.0.0.1` when a host proxy (Caddy/Nginx) serves the 
 - **Worker**: `node apps/api/dist/worker.js` with working dir `/app`. `init: true` reaps the `xelatex`, `pdftoppm` and `gs` child processes. `stop_grace_period: 45s` gives in-flight reports time to release their claims (see `worker.ts` shutdown).
 - **Migrate**: default command `npx prisma migrate deploy --schema prisma/schema.prisma`, working dir `/app/apps/api`. The Prisma CLI is in the image, because the builder stage keeps dev dependencies. To use another Prisma command, override it, for example `testing_compose run --rm testing-migrate npx prisma migrate status --schema prisma/schema.prisma`. The service is on the internal network only, and `CHECKPOINT_DISABLE=1` stops Prisma's update check.
 - **Admin**: `next start` listens on port 3000 and host 0.0.0.0 (Next 16 default, `PORT` env). The API base is baked in at build time from build arg `NEXT_PUBLIC_API_URL=${TESTING_ADMIN_API_URL}` (`/` = same origin).
-- **Website**: a static Vite build served by nginx on port 80. The API base is baked in at build time from build arg `VITE_API_URL=${TESTING_WEBSITE_API_URL}` (`/api/v1`). The build context is `apps/website`, so `apps/website/.dockerignore` applies.
+- **Website**: a standalone Next.js server on port 3000. Browser requests use the same-origin `/api/v1` build arg, while Server Components use `http://testing-api:3000/api/v1` at runtime. Tracking is disabled in the testing build. The build context is `apps/website`, so `apps/website/.dockerignore` applies.
 
 ### Environment forced on api, worker and migrate
 
@@ -97,7 +97,7 @@ Redis has no volume and no persistence (`--save "" --appendonly no`). A restart 
 | api | `node -e fetch('http://127.0.0.1:3000/health')` (2xx) | 15s / 40s | HTTP server alive (liveness) |
 | worker | node script: a process with `dist/worker.js` in its cmdline exists **and** a TCP connect to `testing-postgres:5432` succeeds | 30s / 40s | process alive + DB reachable; **not** that the claim loop makes progress |
 | admin | `node -e fetch('http://127.0.0.1:3000/', {redirect:'manual'})`, status < 500 | 20s / 30s | Next server answers |
-| website | `wget -q -O /dev/null http://127.0.0.1/` | 20s / 10s | nginx serves index.html |
+| website | `wget -q -O /dev/null http://127.0.0.1:3000/` | 20s / 10s | Next.js standalone responds |
 | proxy | `wget -q -O /dev/null http://127.0.0.1:8080/healthz` | 15s / 10s | proxy up (`/healthz` has no basic auth) |
 
 The API image (Debian slim) has no curl or wget, so its checks use the global `fetch` in Node 20. The alpine nginx images include busybox `wget`.
@@ -162,7 +162,7 @@ Every service uses json-file logging with `max-size 10m` and `max-file 3` (`x-lo
 ## Dockerfile changes made for this stack
 
 - `apps/admin/Dockerfile`: new optional `ARG NEXT_PUBLIC_API_URL`, exported only when it is non-empty in the `npm run build:admin` step. If the arg is unset or empty, the variable stays unset, which is identical to the previous build (the app falls back to its default). `ENV` is not used, because `ENV X=$X` with an unset ARG would produce an empty string.
-- `apps/website/Dockerfile`: the hardcoded `ENV VITE_API_URL=https://backend.astrosushil.com/api/v1` became `ARG VITE_API_URL=<same default>` plus `ENV VITE_API_URL=$VITE_API_URL`. A build without the arg is unchanged. The testing stack always passes the arg.
+- `apps/website/Dockerfile`: builds the Next.js standalone runtime. The testing stack passes `NEXT_PUBLIC_API_URL=/api/v1`, disables tracking, and supplies the internal `ASTRO_API_BASE_URL` at container runtime.
 - `apps/api/Dockerfile`: unchanged.
 - Root `.dockerignore`: now also excludes `*.env`, `backend.env`, `astro-sushil-backend.env`, `*.zip`, `platform-output`, `test-results`, `tmp`, `apps/mobile`, `apps/desktop` and `apps/website`. No root-context image (api, worker, admin, CI builds) copies any of these. `packages/`, `apps/api`, `apps/admin`, `tsconfig.base.json`, `package*.json` and `apps/api/prisma` are still included.
 - `apps/website/.dockerignore`: now also excludes `*.env`, `*.zip`, `tmp/` and `test-results/` (`node_modules`, `dist` and `.env*` were already excluded).

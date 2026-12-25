@@ -1,0 +1,52 @@
+@font-face {
+  font-family: 'Philosopher';
+  src: url('/fonts/Philosopher-Bold.woff2') format('woff2');
+  font-weight: 700;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'Outfit';
+  src: url('/fonts/Outfit-Regular.woff2') format('woff2');
+  font-weight: 400;
+  font-display: swap;
+}
+
+:root {
+  --color-primary: #424874;
+  --color-secondary: #f4eeff;
+  --color-gold: #d4af37;
+  --color-black: #111111;
+  --color-white: #ffffff;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  min-height: 100%;
+}
+
+body {
+  background: var(--color-white);
+  color: var(--color-black);
+  font-family: 'Outfit', sans-serif;
+  text-rendering: optimizeLegibility;
+  -webkit-font-smoothing: antialiased;
+}
+
+h1,
+h2,
+h3,
+h4,
+h5,
+h6 {
+  font-family: 'Philosopher', serif;
+}
+
+a {
+  color: inherit;
+}

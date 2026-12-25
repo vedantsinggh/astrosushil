@@ -1,11 +1,11 @@
-import { useState, useRef } from "react";
-import { Link } from "react-router-dom";
-import { useAstrologyStore } from "../../store/useAstrologyStore";
+import { useState, useRef } from 'react';
+import { Link } from 'react-router-dom';
+import { useAstrologyStore } from '../../store/useAstrologyStore';
 
 const loadScript = (src) =>
   new Promise((resolve, reject) => {
     if (document.querySelector(`script[src="${src}"]`)) return resolve();
-    const s = document.createElement("script");
+    const s = document.createElement('script');
     s.src = src;
     s.onload = resolve;
     s.onerror = reject;
@@ -17,32 +17,23 @@ const captureEl = (el) =>
     scale: 2,
     useCORS: true,
     allowTaint: true,
-    backgroundColor: "#ffffff",
+    backgroundColor: '#ffffff',
     logging: false,
     windowWidth: el.scrollWidth,
     windowHeight: el.scrollHeight,
   });
 
-const ashtakootRows = [
-  "varna",
-  "vashya",
-  "tara",
-  "yoni",
-  "maitri",
-  "gan",
-  "bhakut",
-  "nadi",
-];
+const ashtakootRows = ['varna', 'vashya', 'tara', 'yoni', 'maitri', 'gan', 'bhakut', 'nadi'];
 const planetIcons = {
-  Sun: "☀",
-  Moon: "☽",
-  Mars: "♂",
-  Mercury: "☿",
-  Jupiter: "♃",
-  Venus: "♀",
-  Saturn: "♄",
-  Rahu: "☊",
-  Ketu: "☋",
+  Sun: '☀',
+  Moon: '☽',
+  Mars: '♂',
+  Mercury: '☿',
+  Jupiter: '♃',
+  Venus: '♀',
+  Saturn: '♄',
+  Rahu: '☊',
+  Ketu: '☋',
 };
 
 function ScoreBar({ received, total }) {
@@ -52,7 +43,7 @@ function ScoreBar({ received, total }) {
     <div className="flex items-center gap-2 mt-1">
       <div className="flex-1 h-1.5 rounded-full bg-secondary overflow-hidden">
         <div
-          className={`h-full rounded-full transition-all ${good ? "bg-primary" : "bg-[#D4AF37]"}`}
+          className={`h-full rounded-full transition-all ${good ? 'bg-primary' : 'bg-[#D4AF37]'}`}
           style={{ width: `${pct}%` }}
         />
       </div>
@@ -69,9 +60,7 @@ function SectionHeader({ icon, title }) {
       <div className="w-8 h-8 rounded-xl bg-primarylex items-center justify-center text-white text-sm shrink-0">
         {icon}
       </div>
-      <h2 className="font-['Philosopher'] text-[13px] uppercase tracking-[0.12em] text-primary">
-        {title}
-      </h2>
+      <h2 className="font-['Philosopher'] text-[13px] uppercase tracking-[0.12em] text-primary">{title}</h2>
       <div className="flex-1 h-px bg-secondary" />
     </div>
   );
@@ -80,9 +69,9 @@ function SectionHeader({ icon, title }) {
 function StatusPill({ ok, label }) {
   return (
     <span
-      className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-['Philosopher'] tracking-wider border ${ok ? "bg-emerald-50 text-emerald-700 border-emerald-200" : "bg-red-50 text-red-600 border-red-200"}`}
+      className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-['Philosopher'] tracking-wider border ${ok ? 'bg-emerald-50 text-emerald-700 border-emerald-200' : 'bg-red-50 text-red-600 border-red-200'}`}
     >
-      {ok ? "✓" : "✗"} {label}
+      {ok ? '✓' : '✗'} {label}
     </span>
   );
 }
@@ -92,25 +81,14 @@ function RingChart({ pct, gold }) {
   const offset = circumference - (circumference * pct) / 100;
   return (
     <div className="relative w-14 h-14 mx-auto mb-2">
-      <svg
-        viewBox="0 0 100 100"
-        className="w-full h-full"
-        style={{ transform: "rotate(-90deg)" }}
-      >
+      <svg viewBox="0 0 100 100" className="w-full h-full" style={{ transform: 'rotate(-90deg)' }}>
+        <circle cx="50" cy="50" r="45" fill="none" stroke="#d9d6e8" strokeWidth="8" />
         <circle
           cx="50"
           cy="50"
           r="45"
           fill="none"
-          stroke="#d9d6e8"
-          strokeWidth="8"
-        />
-        <circle
-          cx="50"
-          cy="50"
-          r="45"
-          fill="none"
-          stroke={gold ? "#D4AF37" : "#424874"}
+          stroke={gold ? '#D4AF37' : '#424874'}
           strokeWidth="8"
           strokeLinecap="round"
           strokeDasharray="283"
@@ -126,9 +104,9 @@ function RingChart({ pct, gold }) {
 
 /** "1995-03-21" -> "21 Mar 1995" (the date as entered, no timezone shift). */
 function formatDate(iso) {
-  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso || "");
-  if (!m) return iso || "";
-  const months = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso || '');
+  if (!m) return iso || '';
+  const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
   return `${Number(m[3])} ${months[Number(m[2]) - 1]} ${m[1]}`;
 }
 
@@ -149,18 +127,14 @@ export default function KundliMatchReport() {
   const handleSavePDF = async () => {
     setSaving(true);
     try {
-      await loadScript(
-        "https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js",
-      );
-      await loadScript(
-        "https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js",
-      );
+      await loadScript('https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js');
+      await loadScript('https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js');
 
       const { jsPDF } = window.jspdf;
       const pdf = new jsPDF({
-        orientation: "portrait",
-        unit: "mm",
-        format: "a4",
+        orientation: 'portrait',
+        unit: 'mm',
+        format: 'a4',
       });
       const pageW = 210,
         pageH = 297;
@@ -178,31 +152,19 @@ export default function KundliMatchReport() {
         const srcY = i * pxPerPage;
         const srcH = Math.min(pxPerPage, canvas.height - srcY);
 
-        const slice = document.createElement("canvas");
+        const slice = document.createElement('canvas');
         slice.width = canvas.width;
         slice.height = srcH;
-        slice
-          .getContext("2d")
-          .drawImage(
-            canvas,
-            0,
-            srcY,
-            canvas.width,
-            srcH,
-            0,
-            0,
-            canvas.width,
-            srcH,
-          );
+        slice.getContext('2d').drawImage(canvas, 0, srcY, canvas.width, srcH, 0, 0, canvas.width, srcH);
 
         const sliceH = (srcH / canvas.width) * pageW;
-        pdf.addImage(slice.toDataURL("image/png"), "PNG", 0, 0, pageW, sliceH);
+        pdf.addImage(slice.toDataURL('image/png'), 'PNG', 0, 0, pageW, sliceH);
       }
 
-      pdf.save("Kundli_Match_Report.pdf");
+      pdf.save('Kundli_Match_Report.pdf');
     } catch (err) {
       console.error(err);
-      alert("PDF generation failed. Please try again.");
+      alert('PDF generation failed. Please try again.');
     } finally {
       setSaving(false);
     }
@@ -230,7 +192,9 @@ export default function KundliMatchReport() {
     match_ashtakoot_points.total.received_points >= match_ashtakoot_points.total.minimum_required;
   const ashtakootaPct =
     mp?.ashtakoota_percentage ??
-    Math.round((match_ashtakoot_points.total.received_points / match_ashtakoot_points.total.total_points) * 100);
+    Math.round(
+      (match_ashtakoot_points.total.received_points / match_ashtakoot_points.total.total_points) * 100,
+    );
   const manglikMatch = match_manglik_report?.conclusion?.match;
 
   return (
@@ -241,14 +205,11 @@ export default function KundliMatchReport() {
         disabled={saving}
         className="fixed top-4 right-4 z-50 px-5 py-2 rounded-full text-white text-sm font-['Philosopher'] tracking-widest bg-primary shadow-lg hover:bg-[#3b3f63] transition-colors disabled:opacity-60 disabled:cursor-not-allowed"
       >
-        {saving ? "⏳ Saving..." : "⬇ Save as PDF"}
+        {saving ? '⏳ Saving...' : '⬇ Save as PDF'}
       </button>
 
       {/* Report Container */}
-      <div
-        ref={reportRef}
-        className="max-w-3xl mx-auto bg-white min-h-screen shadow-2xl overflow-hidden"
-      >
+      <div ref={reportRef} className="max-w-3xl mx-auto bg-white min-h-screen shadow-2xl overflow-hidden">
         {/* HEADER */}
         <div className="relative overflow-hidden px-10 pt-12 pb-10 bg-primary">
           {/* Gold top bar */}
@@ -266,7 +227,7 @@ export default function KundliMatchReport() {
                 ♂
               </div>
               <p className="font-['Philosopher'] text-white/90 text-xs tracking-widest uppercase mt-2">
-                {people?.boy?.name || "Male"}
+                {people?.boy?.name || 'Male'}
               </p>
               <p className="font-['Outfit'] text-white/50 text-[10px] mt-0.5">
                 {formatDate(people?.boy?.dob)}
@@ -287,13 +248,13 @@ export default function KundliMatchReport() {
               <div className="inline-flex items-center gap-2 mt-3 px-4 py-1.5 rounded-full bg-white/10 border border-white/15">
                 <span className="text-[#D4AF37] text-sm">★</span>
                 <span className="font-['Philosopher'] text-white text-sm tracking-wider">
-                  {match_ashtakoot_points.total.received_points}/
-                  {match_ashtakoot_points.total.total_points} Ashtakoota Points
+                  {match_ashtakoot_points.total.received_points}/{match_ashtakoot_points.total.total_points}{' '}
+                  Ashtakoota Points
                 </span>
                 <span
-                  className={`text-[10px] px-2 py-0.5 rounded-full font-['Philosopher'] tracking-wider ${ashtakootaPassed ? "bg-emerald-400/20 text-emerald-300" : "bg-red-400/20 text-red-300"}`}
+                  className={`text-[10px] px-2 py-0.5 rounded-full font-['Philosopher'] tracking-wider ${ashtakootaPassed ? 'bg-emerald-400/20 text-emerald-300' : 'bg-red-400/20 text-red-300'}`}
                 >
-                  {ashtakootaPassed ? "PASSED" : "BELOW MINIMUM"}
+                  {ashtakootaPassed ? 'PASSED' : 'BELOW MINIMUM'}
                 </span>
               </div>
             </div>
@@ -304,7 +265,7 @@ export default function KundliMatchReport() {
                 ♀
               </div>
               <p className="font-['Philosopher'] text-white/90 text-xs tracking-widest uppercase mt-2">
-                {people?.girl?.name || "Female"}
+                {people?.girl?.name || 'Female'}
               </p>
               <p className="font-['Outfit'] text-white/50 text-[10px] mt-0.5">
                 {formatDate(people?.girl?.dob)}
@@ -342,47 +303,39 @@ export default function KundliMatchReport() {
               <div className="grid grid-cols-2 gap-4">
                 {[
                   {
-                    label: "Male",
+                    label: 'Male',
                     d: match_astro_details?.male_astro_details || {},
                     bd: match_birth_details?.male_astro_details || {},
                   },
                   {
-                    label: "Female",
+                    label: 'Female',
                     d: match_astro_details?.female_astro_details || {},
                     bd: match_birth_details?.female_astro_details || {},
                   },
                 ].map(({ label, d, bd }) => (
-                  <div
-                    key={label}
-                    className="bg-[#f4eeff]/60 rounded-xl p-4 border border-secondary"
-                  >
+                  <div key={label} className="bg-[#f4eeff]/60 rounded-xl p-4 border border-secondary">
                     <p className="font-['Philosopher'] text-[11px] uppercase tracking-[0.15em] text-primary mb-3 flex items-center gap-2">
-                      <span>{label === "Male" ? "♂" : "♀"}</span> {label}
+                      <span>{label === 'Male' ? '♂' : '♀'}</span> {label}
                     </p>
                     <div className="space-y-1.5">
                       {[
-                        ["Ascendant", d.ascendant],
-                        ["Sign", d.sign],
-                        ["Sign Lord", d.SignLord],
-                        ["Nakshatra", d.Naksahtra],
-                        ["Nakshatra Lord", d.NaksahtraLord],
-                        ["Tithi", d.Tithi],
-                        ["Yog", d.Yog],
-                        ["Karan", d.Karan],
-                        ["Element", d.tatva],
-                        ["Paya", d.paya],
-                        ["Sunrise", bd.sunrise],
-                        ["Sunset", bd.sunset],
+                        ['Ascendant', d.ascendant],
+                        ['Sign', d.sign],
+                        ['Sign Lord', d.SignLord],
+                        ['Nakshatra', d.Naksahtra],
+                        ['Nakshatra Lord', d.NaksahtraLord],
+                        ['Tithi', d.Tithi],
+                        ['Yog', d.Yog],
+                        ['Karan', d.Karan],
+                        ['Element', d.tatva],
+                        ['Paya', d.paya],
+                        ['Sunrise', bd.sunrise],
+                        ['Sunset', bd.sunset],
                       ].map(([k, v]) => (
-                        <div
-                          key={k}
-                          className="flex justify-between items-baseline"
-                        >
-                          <span className="font-['Outfit'] text-[11px] text-primary/55">
-                            {k}
-                          </span>
+                        <div key={k} className="flex justify-between items-baseline">
+                          <span className="font-['Outfit'] text-[11px] text-primary/55">{k}</span>
                           <span className="font-['Outfit'] text-[11px] text-[#3c3c52] font-medium">
-                            {v ?? "—"}
+                            {v ?? '—'}
                           </span>
                         </div>
                       ))}
@@ -415,8 +368,8 @@ export default function KundliMatchReport() {
                   label={
                     match_ashtakoot_points.total.received_points >=
                     match_ashtakoot_points.total.minimum_required
-                      ? "Passed"
-                      : "Below Minimum (18)"
+                      ? 'Passed'
+                      : 'Below Minimum (18)'
                   }
                 />
               </div>
@@ -424,14 +377,7 @@ export default function KundliMatchReport() {
                 <table className="w-full text-left">
                   <thead>
                     <tr className="bg-primary">
-                      {[
-                        "Koot",
-                        "Description",
-                        "Male",
-                        "Female",
-                        "Score",
-                        "Max",
-                      ].map((h) => (
+                      {['Koot', 'Description', 'Male', 'Female', 'Score', 'Max'].map((h) => (
                         <th
                           key={h}
                           className="font-['Philosopher'] text-[10px] tracking-widest text-white/80 uppercase px-3 py-2.5"
@@ -448,7 +394,7 @@ export default function KundliMatchReport() {
                       return (
                         <tr
                           key={key}
-                          className={`border-b border-secondary/60 ${i % 2 === 0 ? "bg-white" : "bg-[#faf9fd]"}`}
+                          className={`border-b border-secondary/60 ${i % 2 === 0 ? 'bg-white' : 'bg-[#faf9fd]'}`}
                         >
                           <td className="font-['Philosopher'] text-[11px] text-primary capitalize px-3 py-2.5">
                             {key}
@@ -464,7 +410,7 @@ export default function KundliMatchReport() {
                           </td>
                           <td className="px-3 py-2.5">
                             <span
-                              className={`font-['Philosopher'] text-[12px] ${good ? "text-primary" : "text-[#D4AF37]"}`}
+                              className={`font-['Philosopher'] text-[12px] ${good ? 'text-primary' : 'text-[#D4AF37]'}`}
                             >
                               {row.received_points}
                             </span>
@@ -512,21 +458,15 @@ export default function KundliMatchReport() {
                 <SectionHeader icon="♂" title="Manglik Report" />
                 <div className="grid grid-cols-2 gap-4">
                   {[
-                    { label: "Male", d: match_manglik_report.male },
-                    { label: "Female", d: match_manglik_report.female },
+                    { label: 'Male', d: match_manglik_report.male },
+                    { label: 'Female', d: match_manglik_report.female },
                   ].map(({ label, d: md }) => (
-                    <div
-                      key={label}
-                      className="rounded-xl bg-[#f4eeff]/60 border border-secondary p-3"
-                    >
+                    <div key={label} className="rounded-xl bg-[#f4eeff]/60 border border-secondary p-3">
                       <div className="flex items-center justify-between mb-1.5">
                         <span className="font-['Philosopher'] text-[11px] text-primary uppercase tracking-wider">
                           {label}
                         </span>
-                        <StatusPill
-                          ok={!md?.is_present}
-                          label={md?.manglik_status ?? "—"}
-                        />
+                        <StatusPill ok={!md?.is_present} label={md?.manglik_status ?? '—'} />
                       </div>
                       {md?.manglik_reason && (
                         <p className="font-['Outfit'] text-[10.5px] text-[#3c3c52] mt-1.5 leading-relaxed">
@@ -546,10 +486,10 @@ export default function KundliMatchReport() {
                 </div>
                 {match_manglik_report.conclusion?.report && (
                   <div
-                    className={`rounded-xl border p-3 mt-3 ${manglikMatch ? "bg-emerald-50 border-emerald-200" : "bg-amber-50 border-amber-200"}`}
+                    className={`rounded-xl border p-3 mt-3 ${manglikMatch ? 'bg-emerald-50 border-emerald-200' : 'bg-amber-50 border-amber-200'}`}
                   >
                     <p
-                      className={`font-['Outfit'] text-[11px] leading-relaxed ${manglikMatch ? "text-emerald-700" : "text-amber-700"}`}
+                      className={`font-['Outfit'] text-[11px] leading-relaxed ${manglikMatch ? 'text-emerald-700' : 'text-amber-700'}`}
                     >
                       {match_manglik_report.conclusion.report}
                     </p>
@@ -567,23 +507,23 @@ export default function KundliMatchReport() {
               <div className="grid grid-cols-2 gap-4">
                 {[
                   {
-                    label: "Male",
+                    label: 'Male',
                     planets: match_planet_details?.male_planet_details || [],
                   },
                   {
-                    label: "Female",
+                    label: 'Female',
                     planets: match_planet_details?.female_planet_details || [],
                   },
                 ].map(({ label, planets }) => (
                   <div key={label}>
                     <p className="font-['Philosopher'] text-[11px] text-primary uppercase tracking-[0.15em] mb-2 flex items-center gap-2">
-                      <span>{label === "Male" ? "♂" : "♀"}</span> {label}
+                      <span>{label === 'Male' ? '♂' : '♀'}</span> {label}
                     </p>
                     <div className="rounded-xl overflow-hidden border border-secondary">
                       <table className="w-full text-left">
                         <thead>
                           <tr className="bg-primary">
-                            {["Planet", "Sign", "House", "Status"].map((h) => (
+                            {['Planet', 'Sign', 'House', 'Status'].map((h) => (
                               <th
                                 key={h}
                                 className="font-['Philosopher'] text-[9px] tracking-widest text-white/80 uppercase px-2 py-2"
@@ -597,13 +537,11 @@ export default function KundliMatchReport() {
                           {planets.map((p, i) => (
                             <tr
                               key={p.name}
-                              className={`border-b border-secondary/60 ${i % 2 === 0 ? "bg-white" : "bg-[#faf9fd]"}`}
+                              className={`border-b border-secondary/60 ${i % 2 === 0 ? 'bg-white' : 'bg-[#faf9fd]'}`}
                             >
                               <td className="px-2 py-1.5">
                                 <div className="flex items-center gap-1.5">
-                                  <span className="text-[#D4AF37] text-xs">
-                                    {planetIcons[p.name] || "◦"}
-                                  </span>
+                                  <span className="text-[#D4AF37] text-xs">{planetIcons[p.name] || '◦'}</span>
                                   <span className="font-['Outfit'] text-[10.5px] text-[#3c3c52]">
                                     {p.name}
                                   </span>
@@ -617,11 +555,11 @@ export default function KundliMatchReport() {
                               </td>
                               <td className="px-2 py-1.5">
                                 <span
-                                  className={`text-[9px] font-['Philosopher'] tracking-wider px-1.5 py-0.5 rounded-full ${p.isRetro === true || p.isRetro === "true" ? "bg-amber-50 text-amber-600 border border-amber-200" : "bg-secondary/50 text-primary/60"}`}
+                                  className={`text-[9px] font-['Philosopher'] tracking-wider px-1.5 py-0.5 rounded-full ${p.isRetro === true || p.isRetro === 'true' ? 'bg-amber-50 text-amber-600 border border-amber-200' : 'bg-secondary/50 text-primary/60'}`}
                                 >
-                                  {p.isRetro === true || p.isRetro === "true"
-                                    ? "℞"
-                                    : (p.planet_awastha ?? "—")}
+                                  {p.isRetro === true || p.isRetro === 'true'
+                                    ? '℞'
+                                    : (p.planet_awastha ?? '—')}
                                 </span>
                               </td>
                             </tr>
@@ -643,8 +581,7 @@ export default function KundliMatchReport() {
               <div className="bg-[#f4eeff]/60 rounded-xl border border-secondary p-5 text-center">
                 <div className="inline-flex items-center gap-2 mb-3">
                   <span className="font-['Philosopher'] text-4xl text-[#D4AF37]">
-                    {match_ashtakoot_points.total.received_points}/
-                    {match_ashtakoot_points.total.total_points}
+                    {match_ashtakoot_points.total.received_points}/{match_ashtakoot_points.total.total_points}
                   </span>
                   <div className="text-left">
                     <p className="font-['Philosopher'] text-[10px] text-primary/50 uppercase tracking-widest">
@@ -668,9 +605,7 @@ export default function KundliMatchReport() {
                 </p>
                 <div className="flex items-center justify-center gap-3 flex-wrap">
                   <StatusPill ok={ashtakootaPassed} label="Ashtakoota" />
-                  {manglikMatch != null && (
-                    <StatusPill ok={manglikMatch} label="Manglik" />
-                  )}
+                  {manglikMatch != null && <StatusPill ok={manglikMatch} label="Manglik" />}
                 </div>
               </div>
               <div className="mt-4 flex items-center gap-3">

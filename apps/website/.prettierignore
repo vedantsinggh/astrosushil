@@ -1,0 +1,12 @@
+node_modules
+.next
+dist
+build
+**/*.generated.*
+src/generated
+*.lock
+package-lock.json
+.env
+.env.*
+vite.config.js
+src/assets/vite.svg

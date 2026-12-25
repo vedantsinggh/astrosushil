@@ -2,7 +2,7 @@ name: CI
 
 on:
   push:
-    branches: [main]
+    branches: [main, feature/nextjs-migration]
   pull_request:
     branches: [main]
 
@@ -211,8 +211,16 @@ jobs:
         run: npm run lint --workspace=apps/admin
       - name: Build admin application
         run: npm run build --workspace=apps/admin
-      - name: Validate API, worker, and admin Docker builds
+      - name: Validate API, worker, admin, and website Docker builds
         run: |
           docker build --file apps/api/Dockerfile --tag astro-api:ci .
           docker build --file infrastructure/docker/Dockerfile.worker --tag astro-worker:ci .
           docker build --file apps/admin/Dockerfile --tag astro-admin:ci .
+          docker build --file apps/website/Dockerfile --tag astro-website:ci \
+            --build-arg NEXT_PUBLIC_API_URL=/api/v1 \
+            --build-arg ASTRO_API_BASE_URL= \
+            --build-arg NEXT_PUBLIC_APP_ENV=testing \
+            --build-arg NEXT_PUBLIC_ENABLE_TRACKING=false \
+            --build-arg NEXT_PUBLIC_META_PIXEL_ID_PRIMARY= \
+            --build-arg NEXT_PUBLIC_META_PIXEL_ID_SECONDARY= \
+            apps/website

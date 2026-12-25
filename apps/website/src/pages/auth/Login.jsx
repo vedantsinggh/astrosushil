@@ -1,11 +1,11 @@
 /* eslint-disable no-unused-vars */
-import { useState, useRef, useCallback, useEffect } from "react";
-import { motion, AnimatePresence } from "framer-motion";
-import { Phone, Mail, ArrowRight, RotateCcw } from "lucide-react";
-import { Link, useLocation, useNavigate } from "react-router-dom";
-import { useAuthStore } from "../../store/useAuthStore";
-import Seo from "../../components/Seo";
-import PhoneInput from "../../lib/phoneInput";
+import { useState, useRef, useCallback, useEffect } from 'react';
+import { motion, AnimatePresence } from 'framer-motion';
+import { Phone, Mail, ArrowRight, RotateCcw } from 'lucide-react';
+import Link from 'next/link';
+import { useRouter, usePathname, useSearchParams } from 'next/navigation';
+import { useAuthStore } from '../../store/useAuthStore';
+import PhoneInput from '../../lib/phoneInput';
 
 const OTP_LENGTH = 6;
 // The API refuses a new code for the same identifier within 60 seconds.
@@ -19,12 +19,12 @@ const cardV = {
     opacity: 1,
     x: 0,
     scale: 1,
-    transition: { duration: 0.45, ease: "easeOut" },
+    transition: { duration: 0.45, ease: 'easeOut' },
   },
   exit: { opacity: 0, x: -24, scale: 0.97, transition: { duration: 0.3 } },
 };
 
-function GlassInput({ icon: Icon, className = "", ...props }) {
+function GlassInput({ icon: Icon, className = '', ...props }) {
   return (
     <div className="relative">
       {Icon && (
@@ -41,7 +41,7 @@ function GlassInput({ icon: Icon, className = "", ...props }) {
           placeholder-white/25 py-2.5 transition-all duration-200
           focus:outline-none focus:border-gold/50 focus:bg-white/12
           focus-visible:ring-1 focus-visible:ring-gold/40
-          ${Icon ? "pl-8 pr-3" : "px-3"} ${className}
+          ${Icon ? 'pl-8 pr-3' : 'px-3'} ${className}
         `}
       />
     </div>
@@ -74,47 +74,40 @@ function GoldButton({ onClick, disabled, loading, children }) {
 }
 
 function OtpInput({ value, onChange }) {
-  const digits = Array.from({ length: OTP_LENGTH }, (_, i) => value[i] || "");
+  const digits = Array.from({ length: OTP_LENGTH }, (_, i) => value[i] || '');
   const refs = useRef([]);
   const focus = (i) => refs.current[i]?.focus();
 
   const handleKey = (e, i) => {
-    if (e.key === "Backspace") {
+    if (e.key === 'Backspace') {
       const next = [...digits];
       if (next[i]) {
-        next[i] = "";
-        onChange(next.join(""));
+        next[i] = '';
+        onChange(next.join(''));
       } else if (i > 0) focus(i - 1);
       return;
     }
-    if (e.key === "ArrowLeft" && i > 0) focus(i - 1);
-    if (e.key === "ArrowRight" && i < OTP_LENGTH - 1) focus(i + 1);
+    if (e.key === 'ArrowLeft' && i > 0) focus(i - 1);
+    if (e.key === 'ArrowRight' && i < OTP_LENGTH - 1) focus(i + 1);
   };
 
   const handleChange = (e, i) => {
-    const val = e.target.value.replace(/\D/g, "").slice(-1);
+    const val = e.target.value.replace(/\D/g, '').slice(-1);
     const next = [...digits];
     next[i] = val;
-    onChange(next.join(""));
+    onChange(next.join(''));
     if (val && i < OTP_LENGTH - 1) focus(i + 1);
   };
 
   const handlePaste = (e) => {
     e.preventDefault();
-    const pasted = e.clipboardData
-      .getData("text")
-      .replace(/\D/g, "")
-      .slice(0, OTP_LENGTH);
-    onChange(pasted.padEnd(OTP_LENGTH, "").slice(0, OTP_LENGTH));
+    const pasted = e.clipboardData.getData('text').replace(/\D/g, '').slice(0, OTP_LENGTH);
+    onChange(pasted.padEnd(OTP_LENGTH, '').slice(0, OTP_LENGTH));
     focus(Math.min(pasted.length, OTP_LENGTH - 1));
   };
 
   return (
-    <div
-      className="flex gap-2 justify-center"
-      role="group"
-      aria-label="OTP input"
-    >
+    <div className="flex gap-2 justify-center" role="group" aria-label="OTP input">
       {digits.map((d, i) => (
         <input
           key={i}
@@ -140,15 +133,13 @@ function OtpInput({ value, onChange }) {
   );
 }
 
-
 function LoginStep({ identifier, setIdentifier, onSubmit, loading }) {
-  const [mode, setMode] = useState("phone");
-  const fromState = useLocation().state;
+  const [mode, setMode] = useState('phone');
 
   const switchMode = (m) => {
-    if (m === "phone" && !PHONE_LOGIN_ENABLED) return;
+    if (m === 'phone' && !PHONE_LOGIN_ENABLED) return;
     setMode(m);
-    setIdentifier("");
+    setIdentifier('');
   };
 
   return (
@@ -161,32 +152,30 @@ function LoginStep({ identifier, setIdentifier, onSubmit, loading }) {
       className="w-full bg-white/8 backdrop-blur-2xl border border-white/12 rounded-2xl p-5 sm:p-7 shadow-2xl"
     >
       <div className="mb-6 text-center">
-        <h1 className="font-heading text-white text-2xl sm:text-[1.75rem] mb-1">
-          Sign In
-        </h1>
+        <h1 className="font-heading text-white text-2xl sm:text-[1.75rem] mb-1">Sign In</h1>
         <p className="text-white/45 text-xs sm:text-sm">
-          Enter your {PHONE_LOGIN_ENABLED ? "phone or " : ""}email to receive an OTP
+          Enter your {PHONE_LOGIN_ENABLED ? 'phone or ' : ''}email to receive an OTP
         </p>
       </div>
 
       {/* Mode toggle */}
       <div className="flex gap-1 mb-4 bg-white/8 border border-white/12 rounded-xl p-1">
         {[
-          { key: "phone", label: "Phone", Icon: Phone, disabled: !PHONE_LOGIN_ENABLED },
-          { key: "email", label: "Email", Icon: Mail, disabled: false },
+          { key: 'phone', label: 'Phone', Icon: Phone, disabled: !PHONE_LOGIN_ENABLED },
+          { key: 'email', label: 'Email', Icon: Mail, disabled: false },
         ].map(({ key, label, Icon, disabled }) => (
           <button
             key={key}
             type="button"
             onClick={() => switchMode(key)}
             disabled={disabled}
-            title={disabled ? "Coming soon" : undefined}
+            title={disabled ? 'Coming soon' : undefined}
             className={`flex-1 flex items-center justify-center gap-1.5 py-2 rounded-lg text-xs font-semibold uppercase tracking-wider transition-all ${
               mode === key
-                ? "bg-gold text-black"
+                ? 'bg-gold text-black'
                 : disabled
-                  ? "text-white/25 cursor-not-allowed"
-                  : "text-white/50 hover:text-white"
+                  ? 'text-white/25 cursor-not-allowed'
+                  : 'text-white/50 hover:text-white'
             }`}
           >
             <Icon size={12} aria-hidden="true" />
@@ -197,46 +186,45 @@ function LoginStep({ identifier, setIdentifier, onSubmit, loading }) {
 
       <div className="flex flex-col gap-2">
         <label className="text-white/55 text-[11px] tracking-widest uppercase font-body">
-          {mode === "phone" ? "Phone Number" : "Email Address"}{" "}
-          <span className="text-gold">*</span>
+          {mode === 'phone' ? 'Phone Number' : 'Email Address'} <span className="text-gold">*</span>
         </label>
 
-        {mode === "phone" ? (
+        {mode === 'phone' ? (
           <div className="phone-input-dark">
             <PhoneInput
               country="in"
-              value={identifier.startsWith("+") ? identifier.slice(1) : identifier}
-              onChange={(value) => setIdentifier(value ? "+" + value : "")}
+              value={identifier.startsWith('+') ? identifier.slice(1) : identifier}
+              onChange={(value) => setIdentifier(value ? '+' + value : '')}
               enableSearch
-              containerStyle={{ width: "100%" }}
+              containerStyle={{ width: '100%' }}
               inputStyle={{
-                width: "100%",
-                background: "rgba(255,255,255,0.08)",
-                border: "1px solid rgba(255,255,255,0.15)",
-                borderRadius: "0.5rem",
-                color: "white",
-                fontSize: "0.875rem",
-                height: "40px",
-                paddingLeft: "50px",
-                fontFamily: "inherit",
+                width: '100%',
+                background: 'rgba(255,255,255,0.08)',
+                border: '1px solid rgba(255,255,255,0.15)',
+                borderRadius: '0.5rem',
+                color: 'white',
+                fontSize: '0.875rem',
+                height: '40px',
+                paddingLeft: '50px',
+                fontFamily: 'inherit',
               }}
               buttonStyle={{
-                background: "transparent",
-                border: "none",
-                borderRight: "1px solid rgba(255,255,255,0.15)",
-                borderRadius: "0.5rem 0 0 0.5rem",
+                background: 'transparent',
+                border: 'none',
+                borderRight: '1px solid rgba(255,255,255,0.15)',
+                borderRadius: '0.5rem 0 0 0.5rem',
               }}
               dropdownStyle={{
-                background: "#1a1830",
-                color: "white",
-                border: "1px solid rgba(255,255,255,0.15)",
-                borderRadius: "0.5rem",
+                background: '#1a1830',
+                color: 'white',
+                border: '1px solid rgba(255,255,255,0.15)',
+                borderRadius: '0.5rem',
                 zIndex: 50,
               }}
               inputProps={{
-                autoComplete: "tel",
-                "aria-label": "Phone number",
-                placeholder: "Phone number",
+                autoComplete: 'tel',
+                'aria-label': 'Phone number',
+                placeholder: 'Phone number',
               }}
             />
           </div>
@@ -255,43 +243,26 @@ function LoginStep({ identifier, setIdentifier, onSubmit, loading }) {
       </div>
 
       <div className="mt-6">
-        <GoldButton
-          onClick={onSubmit}
-          loading={loading}
-          disabled={!identifier.trim()}
-        >
+        <GoldButton onClick={onSubmit} loading={loading} disabled={!identifier.trim()}>
           <span>Send OTP</span>
           <ArrowRight size={14} aria-hidden="true" />
         </GoldButton>
       </div>
 
-     <Link
-  to="/register/"
-  state={fromState}
-  className="mt-4 flex items-center justify-center gap-3 bg-primary px-5 py-2 rounded-xl hover:opacity-90 transition-opacity focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-gold"
->
-  <span className="text-base font-medium text-white">
-    Create Account - 
-  </span>
-  <span className="text-white underline font-medium text-base whitespace-nowrap hover:text-gold">
-   Sign Up
-  </span>
-</Link>
+      <Link
+        href="/register/"
+        className="mt-4 flex items-center justify-center gap-3 bg-primary px-5 py-2 rounded-xl hover:opacity-90 transition-opacity focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-gold"
+      >
+        <span className="text-base font-medium text-white">Create Account -</span>
+        <span className="text-white underline font-medium text-base whitespace-nowrap hover:text-gold">
+          Sign Up
+        </span>
+      </Link>
     </motion.div>
   );
 }
 
-function OtpStep({
-  identifier,
-  otp,
-  setOtp,
-  onVerify,
-  onResend,
-  onBack,
-  verifying,
-  resending,
-  cooldown,
-}) {
+function OtpStep({ identifier, otp, setOtp, onVerify, onResend, onBack, verifying, resending, cooldown }) {
   return (
     <motion.div
       key="otp"
@@ -308,23 +279,16 @@ function OtpStep({
       </div>
 
       <div className="text-center mb-7">
-        <h2 className="font-heading text-white text-2xl sm:text-3xl mb-2">
-          Verify OTP
-        </h2>
+        <h2 className="font-heading text-white text-2xl sm:text-3xl mb-2">Verify OTP</h2>
         <p className="text-white/50 text-sm leading-relaxed">
-          We sent a {OTP_LENGTH}-digit code to{" "}
-          <span className="text-gold font-medium">{identifier}</span>
+          We sent a {OTP_LENGTH}-digit code to <span className="text-gold font-medium">{identifier}</span>
         </p>
       </div>
 
       <OtpInput value={otp} onChange={setOtp} />
 
       <div className="mt-6">
-        <GoldButton
-          onClick={onVerify}
-          loading={verifying}
-          disabled={otp.length < OTP_LENGTH}
-        >
+        <GoldButton onClick={onVerify} loading={verifying} disabled={otp.length < OTP_LENGTH}>
           <span>Verify & Sign In</span>
           <ArrowRight size={14} aria-hidden="true" />
         </GoldButton>
@@ -343,11 +307,7 @@ function OtpStep({
           "
         >
           <RotateCcw size={11} aria-hidden="true" />
-          {cooldown > 0
-            ? `Resend in ${cooldown}s`
-            : resending
-              ? "Sending…"
-              : "Resend OTP"}
+          {cooldown > 0 ? `Resend in ${cooldown}s` : resending ? 'Sending…' : 'Resend OTP'}
         </button>
       </div>
 
@@ -368,12 +328,13 @@ function OtpStep({
 
 export default function LoginPage() {
   const { login, verifyOtp, loading } = useAuthStore();
-  const navigate = useNavigate();
-  const location = useLocation();
+  const router = useRouter();
+  const pathname = usePathname();
+  const searchParams = useSearchParams();
 
-  const [identifier, setIdentifier] = useState("");
-  const [step, setStep] = useState("login");
-  const [otp, setOtp] = useState("");
+  const [identifier, setIdentifier] = useState('');
+  const [step, setStep] = useState('login');
+  const [otp, setOtp] = useState('');
   const [verifying, setVerifying] = useState(false);
   const [resending, setResending] = useState(false);
   const [cooldown, setCooldown] = useState(0);
@@ -387,7 +348,7 @@ export default function LoginPage() {
   const handleSendOtp = useCallback(async () => {
     const res = await login({ identifier: identifier.trim() });
     if (res.success) {
-      setStep("otp");
+      setStep('otp');
       setCooldown(RESEND_CD);
     }
   }, [identifier, login]);
@@ -398,17 +359,17 @@ export default function LoginPage() {
     const res = await verifyOtp({
       identifier: identifier.trim(),
       otp,
-      type: "AUTH",
+      type: 'AUTH',
     });
     setVerifying(false);
     if (res.success) {
       // Back to the page that asked for a login. On /dashboard/ itself, stay: the dashboard
       // replaces this form as soon as the session exists.
-      const from = location.state?.from;
-      if (from) navigate(from, { replace: true });
-      else if (!location.pathname.startsWith("/dashboard")) navigate("/");
+      const from = searchParams.get('from');
+      if (from) router.replace(from);
+      else if (!pathname.startsWith('/dashboard')) router.replace('/');
     }
-  }, [otp, identifier, verifyOtp, navigate, location]);
+  }, [otp, identifier, verifyOtp, router, pathname, searchParams]);
 
   const handleResend = useCallback(async () => {
     if (cooldown > 0) return;
@@ -416,19 +377,18 @@ export default function LoginPage() {
     const res = await login({ identifier: identifier.trim() });
     setResending(false);
     if (res.success) {
-      setOtp("");
+      setOtp('');
       setCooldown(RESEND_CD);
     }
   }, [cooldown, identifier, login]);
 
   const handleBack = useCallback(() => {
-    setStep("login");
-    setOtp("");
+    setStep('login');
+    setOtp('');
   }, []);
 
   return (
     <>
-      <Seo page="dashboard" />
       <div className="relative min-h-screen w-full overflow-hidden">
         <video
           autoPlay
@@ -463,7 +423,7 @@ export default function LoginPage() {
           <motion.div
             initial={{ opacity: 0, x: -40 }}
             animate={{ opacity: 1, x: 0 }}
-            transition={{ duration: 0.55, ease: "easeOut" }}
+            transition={{ duration: 0.55, ease: 'easeOut' }}
             className="flex flex-col items-center lg:items-start text-center lg:text-left shrink-0 lg:flex-1 lg:max-w-sm xl:max-w-md"
           >
             <img
@@ -478,7 +438,7 @@ export default function LoginPage() {
           {/* Right: step card */}
           <div className="w-full lg:flex-1 lg:max-w-md xl:max-w-lg flex justify-center lg:justify-end">
             <AnimatePresence mode="wait">
-              {step === "login" && (
+              {step === 'login' && (
                 <LoginStep
                   identifier={identifier}
                   setIdentifier={setIdentifier}
@@ -486,7 +446,7 @@ export default function LoginPage() {
                   loading={loading}
                 />
               )}
-              {step === "otp" && (
+              {step === 'otp' && (
                 <OtpStep
                   identifier={identifier}
                   otp={otp}

@@ -1,4 +1,4 @@
-FROM node:22-alpine AS build
+FROM node:22-alpine AS dependencies
 
 WORKDIR /app
 
@@ -6,29 +6,46 @@ COPY package*.json ./
 
 RUN npm ci
 
+FROM node:22-alpine AS builder
+
+WORKDIR /app
+
+COPY --from=dependencies /app/node_modules ./node_modules
 COPY . .
 
-# API base baked into the bundle at build time. The default is the production API
-# (unchanged behaviour); the testing stack passes a relative value (/api/v1).
-ARG VITE_API_URL=https://backend.astrosushil.com/api/v1
-ENV VITE_API_URL=$VITE_API_URL
-# Testing-only switches (apps/website/vite.config.js). Empty = production build unchanged.
-ARG VITE_DEPLOY_ENV=
-ENV VITE_DEPLOY_ENV=$VITE_DEPLOY_ENV
-ARG VITE_NOINDEX=
-ENV VITE_NOINDEX=$VITE_NOINDEX
+# Browser requests use this URL. Use /api/v1 when the reverse proxy serves the API
+# and website on the same origin.
+ARG NEXT_PUBLIC_API_URL=/api/v1
+ENV NEXT_PUBLIC_API_URL=$NEXT_PUBLIC_API_URL
 
-# Guest checkout is disabled unless explicitly enabled.
-ARG VITE_CHECKOUT_OTP_ENABLED=false
-ENV VITE_CHECKOUT_OTP_ENABLED=$VITE_CHECKOUT_OTP_ENABLED
+# Server Components use this URL for public API reads. Supply an isolated API URL
+# for testing and the private/internal API URL for production runtime deployment.
+ARG ASTRO_API_BASE_URL=
+ENV ASTRO_API_BASE_URL=$ASTRO_API_BASE_URL
+
+ARG NEXT_PUBLIC_APP_ENV=production
+ENV NEXT_PUBLIC_APP_ENV=$NEXT_PUBLIC_APP_ENV
+ARG NEXT_PUBLIC_ENABLE_TRACKING=false
+ENV NEXT_PUBLIC_ENABLE_TRACKING=$NEXT_PUBLIC_ENABLE_TRACKING
+ARG NEXT_PUBLIC_META_PIXEL_ID_PRIMARY=
+ENV NEXT_PUBLIC_META_PIXEL_ID_PRIMARY=$NEXT_PUBLIC_META_PIXEL_ID_PRIMARY
+ARG NEXT_PUBLIC_META_PIXEL_ID_SECONDARY=
+ENV NEXT_PUBLIC_META_PIXEL_ID_SECONDARY=$NEXT_PUBLIC_META_PIXEL_ID_SECONDARY
 
 RUN npm run build
 
-FROM nginx:1.28.0-alpine
+FROM node:22-alpine AS runtime
 
-COPY --from=build /app/dist /usr/share/nginx/html
-RUN chmod -R a+rX /usr/share/nginx/html
+WORKDIR /app
 
-COPY nginx.conf /etc/nginx/conf.d/default.conf
+ENV NODE_ENV=production
+ENV HOSTNAME=0.0.0.0
+ENV PORT=3000
 
-CMD ["nginx", "-g", "daemon off;"]
+COPY --from=builder /app/.next/standalone ./
+COPY --from=builder /app/.next/static ./.next/static
+COPY --from=builder /app/public ./public
+
+EXPOSE 3000
+
+CMD ["node", "server.js"]

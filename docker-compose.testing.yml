@@ -245,15 +245,28 @@ services:
       dockerfile: Dockerfile
       args:
         # Relative (/api/v1): the proxy serves the website and /api/ on one origin.
-        VITE_API_URL: ${TESTING_WEBSITE_API_URL:?set TESTING_WEBSITE_API_URL in build.env (normally /api/v1)}
-        # Testing build: refuses production API URLs, disables trackers, noindex meta.
-        VITE_DEPLOY_ENV: testing
-        VITE_NOINDEX: "true"
+        NEXT_PUBLIC_API_URL: ${TESTING_WEBSITE_API_URL:?set TESTING_WEBSITE_API_URL in build.env (normally /api/v1)}
+        # Keep server rendering independent of the API during image build. The
+        # internal API URL is supplied at container runtime below.
+        ASTRO_API_BASE_URL: ""
+        NEXT_PUBLIC_APP_ENV: testing
+        NEXT_PUBLIC_ENABLE_TRACKING: "false"
+        NEXT_PUBLIC_META_PIXEL_ID_PRIMARY: ""
+        NEXT_PUBLIC_META_PIXEL_ID_SECONDARY: ""
     restart: unless-stopped
+    init: true
+    environment:
+      NODE_ENV: production
+      HOSTNAME: 0.0.0.0
+      PORT: "3000"
+      ASTRO_API_BASE_URL: http://testing-api:3000/api/v1
+      NEXT_PUBLIC_APP_ENV: testing
+      NEXT_PUBLIC_ENABLE_TRACKING: "false"
     networks:
+      - testing_backend
       - testing_edge
     healthcheck:
-      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1/"]
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:3000/"]
       interval: 20s
       timeout: 5s
       retries: 5

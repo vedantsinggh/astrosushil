@@ -4,18 +4,26 @@
   "version": "0.0.0",
   "type": "module",
   "scripts": {
-    "dev": "vite --host",
-    "build": "vite build",
-    "start": "vite preview --host 0.0.0.0 --port $PORT",
+    "dev": "next dev",
+    "build": "next build",
+    "start": "next start --hostname 0.0.0.0 --port 3000",
+    "dev:vite": "vite --host",
+    "build:vite": "vite build",
+    "preview:vite": "vite preview --host",
     "lint": "eslint .",
+    "format": "prettier --write \"src/**/*.{js,jsx,ts,tsx,css}\" \"test/**/*.{js,jsx,ts,tsx}\" \"*.{mjs,cjs,css}\"",
+    "format:check": "prettier --check \"src/**/*.{js,jsx,ts,tsx,css}\" \"test/**/*.{js,jsx,ts,tsx}\" \"*.{mjs,cjs,css}\"",
+    "test:loaders": "node --experimental-strip-types --test test/server-loaders.test.ts test/security-policy.test.ts test/route-inventory.test.ts test/commerce-contracts.test.ts test/consultation-contracts.test.ts test/tracking-contracts.test.ts",
+    "test:e2e": "playwright test -c test/playwright.config.ts",
     "preview": "vite preview"
   },
   "dependencies": {
     "@tailwindcss/vite": "^4.2.2",
-    "axios": "^1.15.1",
+    "axios": "1.22.0",
     "crypto-js": "^4.2.0",
     "framer-motion": "^12.38.0",
     "lucide-react": "^1.8.0",
+    "next": "16.4.6",
     "prop-types": "^15.8.1",
     "react": "^19.2.4",
     "react-dom": "^19.2.4",
@@ -30,7 +38,9 @@
   },
   "devDependencies": {
     "@eslint/js": "^9.39.4",
+    "@playwright/test": "1.55.1",
     "@tailwindcss/typography": "0.5.4",
+    "@types/node": "^22.15.3",
     "@types/react": "^19.2.14",
     "@types/react-dom": "^19.2.3",
     "@vitejs/plugin-react": "^6.0.1",
@@ -39,11 +49,14 @@
     "eslint-plugin-react-hooks": "^7.0.1",
     "eslint-plugin-react-refresh": "^0.5.2",
     "globals": "^17.4.0",
+    "prettier": "^3.10.3",
     "rollup-plugin-visualizer": "^7.0.1",
+    "typescript": "5.3.3",
     "vite": "^8.0.4",
     "vite-plugin-sitemap": "^0.8.2"
   },
   "overrides": {
-    "postcss-selector-parser": "^6.1.5"
+    "postcss-selector-parser": "^6.1.5",
+    "cross-spawn": "^7.1.1"
   }
 }

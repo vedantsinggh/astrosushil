@@ -1,25 +1,15 @@
-import { CHECKOUT_OTP_ENABLED } from "../../config/features";
-import { useGuestCartStore } from "../../store/useGuestCartStore";
+import { CHECKOUT_OTP_ENABLED } from '../../config/features';
+import { useGuestCartStore } from '../../store/useGuestCartStore';
 /* eslint-disable no-unused-vars */
-import { useState } from "react";
-import {
-  ShoppingCart,
-  Zap,
-  Star,
-  Heart,
-  Check,
-  Package,
-  Download,
-  Plus,
-  Minus,
-} from "lucide-react";
-import { motion, AnimatePresence } from "framer-motion";
-import { useNavigate } from "react-router-dom";
-import { useCartStore } from "../../store/useCartStore";
-import { useWishlistStore } from "../../store/useWishlistStore";
-import toast from "react-hot-toast";
-import { useCurrencyStore } from "../../store/useCurrencyStore";
-import { useCurrency } from "../../hooks/useCurrency";
+import { useState } from 'react';
+import { ShoppingCart, Zap, Star, Heart, Check, Package, Download, Plus, Minus } from 'lucide-react';
+import { motion, AnimatePresence } from 'framer-motion';
+import { useNavigate } from 'react-router-dom';
+import { useCartStore } from '../../store/useCartStore';
+import { useWishlistStore } from '../../store/useWishlistStore';
+import toast from 'react-hot-toast';
+import { useCurrencyStore } from '../../store/useCurrencyStore';
+import { useCurrency } from '../../hooks/useCurrency';
 
 export default function ProductCard({
   user,
@@ -27,12 +17,12 @@ export default function ProductCard({
   _id,
   image,
   badge,
-  title = "Product Title",
-  shortDescription = "",
-  originalPrice = "",
-  salePrice = "",
-  gstType = "exclusive",
-  type = "physical",
+  title = 'Product Title',
+  shortDescription = '',
+  originalPrice = '',
+  salePrice = '',
+  gstType = 'exclusive',
+  type = 'physical',
   rating = 0,
   reviewsCount = 0,
   onBook,
@@ -40,7 +30,6 @@ export default function ProductCard({
   hasVariants = false,
   isInCart: initialIsInCart = false,
   isWishlisted: initialIsWishlisted = false,
- 
 }) {
   const { addToCart, incrementQuantity, decrementQuantity } = useCartStore();
   const { toggleWishlist } = useWishlistStore();
@@ -53,41 +42,33 @@ export default function ProductCard({
 
   const inCart = useCartStore((s) => s.isInCart(_id));
   const qty = useCartStore((s) => s.getProductQuantity(_id));
-const { convert } = useCurrency();
+  const { convert } = useCurrency();
   const [selectedVariant, setSelectedVariant] = useState(
     hasVariants && variants.length > 0 ? variants[0] : null,
   );
-const displaySalePrice = (() => {
-  if (selectedVariant?.price) {
-    return convert(selectedVariant.price);
-  }
+  const displaySalePrice = (() => {
+    if (selectedVariant?.price) {
+      return convert(selectedVariant.price);
+    }
 
-  if (salePrice) {
-    return convert(salePrice);
-  }
+    if (salePrice) {
+      return convert(salePrice);
+    }
 
-  return null;
-})();
+    return null;
+  })();
 
-const displayOriginalPrice = (() => {
-  if (
-    selectedVariant?.mrp &&
-    selectedVariant.mrp !==
-      selectedVariant.price
-  ) {
-    return convert(selectedVariant.mrp);
-  }
+  const displayOriginalPrice = (() => {
+    if (selectedVariant?.mrp && selectedVariant.mrp !== selectedVariant.price) {
+      return convert(selectedVariant.mrp);
+    }
 
-  if (
-    originalPrice &&
-    originalPrice !== salePrice
-  ) {
-    return convert(originalPrice);
-  }
+    if (originalPrice && originalPrice !== salePrice) {
+      return convert(originalPrice);
+    }
 
-  return null;
-})();
- 
+    return null;
+  })();
 
   const handleAddToCart = async () => {
     if (!user && CHECKOUT_OTP_ENABLED) {
@@ -98,10 +79,10 @@ const displayOriginalPrice = (() => {
       };
       const result = useGuestCartStore.getState().addItem(payload);
       if (!result.success) {
-        toast.error(result.error || "Unable to add product");
+        toast.error(result.error || 'Unable to add product');
         return;
       }
-      toast.success("Added to cart");
+      toast.success('Added to cart');
       return;
     }
 
@@ -111,22 +92,19 @@ const displayOriginalPrice = (() => {
     }
     if (inCart) return;
     const payload = { productId: _id, quantity: 1 };
-    if (hasVariants && selectedVariant?._id)
-      payload.variantId = selectedVariant._id;
+    if (hasVariants && selectedVariant?._id) payload.variantId = selectedVariant._id;
     await addToCart(payload);
     setAdded(true);
     setTimeout(() => setAdded(false), 1800);
   };
 
   const handleIncrement = async () => {
-    const variantId =
-      hasVariants && selectedVariant?._id ? selectedVariant._id : undefined;
+    const variantId = hasVariants && selectedVariant?._id ? selectedVariant._id : undefined;
     await incrementQuantity(_id, variantId);
   };
 
   const handleDecrement = async () => {
-    const variantId =
-      hasVariants && selectedVariant?._id ? selectedVariant._id : undefined;
+    const variantId = hasVariants && selectedVariant?._id ? selectedVariant._id : undefined;
     await decrementQuantity(_id, variantId);
   };
 
@@ -140,18 +118,16 @@ const displayOriginalPrice = (() => {
       const store = useGuestCartStore.getState();
 
       const existing = store.items.find(
-        item => item.productId === payload.productId &&
-          (item.variantId || null) === (payload.variantId || null)
+        (item) =>
+          item.productId === payload.productId && (item.variantId || null) === (payload.variantId || null),
       );
 
-      const result = existing
-        ? { success: true }
-        : store.addItem(payload);
+      const result = existing ? { success: true } : store.addItem(payload);
       if (!result.success) {
-        toast.error(result.error || "Unable to add product");
+        toast.error(result.error || 'Unable to add product');
         return;
       }
-      navigate("/cart");
+      navigate('/cart');
       return;
     }
 
@@ -160,10 +136,9 @@ const displayOriginalPrice = (() => {
       return;
     }
     const payload = { productId: _id, quantity: 1 };
-    if (hasVariants && selectedVariant?._id)
-      payload.variantId = selectedVariant._id;
+    if (hasVariants && selectedVariant?._id) payload.variantId = selectedVariant._id;
     await addToCart(payload);
-    navigate("/checkout");
+    navigate('/checkout');
   };
 
   const handleWishlist = async () => {
@@ -172,9 +147,9 @@ const displayOriginalPrice = (() => {
       return;
     }
     setWishLoading(true);
-    const result = await toggleWishlist({ _id }, "Product");
-    if (result === true) toast.success("Added to wishlist");
-    if (result === false) toast.success("Removed from wishlist");
+    const result = await toggleWishlist({ _id }, 'Product');
+    if (result === true) toast.success('Added to wishlist');
+    if (result === false) toast.success('Removed from wishlist');
     setWishLoading(false);
   };
 
@@ -196,7 +171,7 @@ const displayOriginalPrice = (() => {
             alt={title}
             loading="lazy"
             onError={(e) => {
-              e.target.src = "/Image/placeholder.png";
+              e.target.src = '/Image/placeholder.png';
             }}
             className="w-full h-full object-cover transition-transform duration-500"
           />
@@ -212,18 +187,14 @@ const displayOriginalPrice = (() => {
           type="button"
           onClick={handleWishlist}
           disabled={wishLoading}
-          aria-label={wished ? "Remove from wishlist" : "Add to wishlist"}
+          aria-label={wished ? 'Remove from wishlist' : 'Add to wishlist'}
           className={`absolute top-2.5 cursor-pointer right-2.5 w-8 h-8 rounded-full backdrop-blur-sm flex items-center justify-center active:scale-95 transition-colors duration-700 focus-visible:outline-none border disabled:opacity-60
-            ${
-              wished
-                ? "bg-red-500/20 border-red-400/50"
-                : "bg-black/30 border-white/15"
-            }`}
+            ${wished ? 'bg-red-500/20 border-red-400/50' : 'bg-black/30 border-white/15'}`}
         >
           <Heart
             size={14}
             className={`transition-colors duration-200 ${
-              wished ? "text-red-400 fill-red-400" : "text-white/60"
+              wished ? 'text-red-400 fill-red-400' : 'text-white/60'
             }`}
           />
         </button>
@@ -239,12 +210,12 @@ const displayOriginalPrice = (() => {
         <span
           className={`absolute bottom-2.5 left-2.5 flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-body font-medium border
           ${
-            type === "digital"
-              ? "bg-primary text-white border-primary"
-              : "bg-primary text-white border-primary"
+            type === 'digital'
+              ? 'bg-primary text-white border-primary'
+              : 'bg-primary text-white border-primary'
           }`}
         >
-          {type === "digital" ? (
+          {type === 'digital' ? (
             <>
               <Download size={10} /> Digital
             </>
@@ -264,17 +235,11 @@ const displayOriginalPrice = (() => {
                 <Star
                   key={i}
                   size={11}
-                  className={
-                    i < Math.floor(rating)
-                      ? "text-gold fill-gold"
-                      : "text-white/15"
-                  }
+                  className={i < Math.floor(rating) ? 'text-gold fill-gold' : 'text-white/15'}
                 />
               ))}
             </div>
-            <span className="text-white/40 text-[11px] font-body">
-              ({reviewsCount})
-            </span>
+            <span className="text-white/40 text-[11px] font-body">({reviewsCount})</span>
           </div>
         )}
 
@@ -303,16 +268,14 @@ const displayOriginalPrice = (() => {
                         type="button"
                         disabled={outOfStock}
                         onClick={() => !outOfStock && setSelectedVariant(v)}
-                        title={
-                          outOfStock ? "Out of stock" : `${v.name}: ${v.value}`
-                        }
+                        title={outOfStock ? 'Out of stock' : `${v.name}: ${v.value}`}
                         className={`px-2.5 py-1 rounded-lg text-[11px] font-body font-semibold border transition-colors duration-700 focus-visible:outline-none active:scale-95
                           ${
                             outOfStock
-                              ? "border-white/8 text-white/15 bg-white/3 cursor-not-allowed line-through"
+                              ? 'border-white/8 text-white/15 bg-white/3 cursor-not-allowed line-through'
                               : isSelected
-                                ? "border-gold bg-gold text-black shadow-sm scale-[1.03]"
-                                : "border-white/20 text-white/60 bg-white/5 hover:border-gold/50 hover:text-white"
+                                ? 'border-gold bg-gold text-black shadow-sm scale-[1.03]'
+                                : 'border-white/20 text-white/60 bg-white/5 hover:border-gold/50 hover:text-white'
                           }`}
                       >
                         {v.value}
@@ -328,31 +291,23 @@ const displayOriginalPrice = (() => {
         <div className="flex flex-col gap-0.5">
           <div className="flex items-baseline gap-2 flex-wrap">
             {displaySalePrice && (
-              <span className="font-body text-white text-base sm:text-lg font-bold">
-                {displaySalePrice}
-              </span>
+              <span className="font-body text-white text-base sm:text-lg font-bold">{displaySalePrice}</span>
             )}
-            {displayOriginalPrice &&
-              displaySalePrice &&
-              displayOriginalPrice !== displaySalePrice && (
-                <span className="text-white/35 text-xs font-body line-through">
-                  {displayOriginalPrice}
-                </span>
-              )}
+            {displayOriginalPrice && displaySalePrice && displayOriginalPrice !== displaySalePrice && (
+              <span className="text-white/35 text-xs font-body line-through">{displayOriginalPrice}</span>
+            )}
             {!displaySalePrice && displayOriginalPrice && (
               <span className="font-body text-white text-base sm:text-lg font-bold">
                 {displayOriginalPrice}
               </span>
             )}
             {!displaySalePrice && !displayOriginalPrice && (
-              <span className="text-white/30 text-xs font-body">
-                Price on selection
-              </span>
+              <span className="text-white/30 text-xs font-body">Price on selection</span>
             )}
           </div>
           {(displaySalePrice || displayOriginalPrice) && (
             <span className="text-white/40 text-[10.5px] font-body">
-              {gstType === "inclusive" ? "Inclusive of GST" : "Exclusive of GST"}
+              {gstType === 'inclusive' ? 'Inclusive of GST' : 'Exclusive of GST'}
             </span>
           )}
         </div>
@@ -415,7 +370,7 @@ const displayOriginalPrice = (() => {
                 ) : (
                   <motion.span key="cart" className="flex items-center gap-1">
                     {/* <ShoppingCart size={12} /> */}
-                     Add to Cart
+                    Add to Cart
                   </motion.span>
                 )}
               </AnimatePresence>

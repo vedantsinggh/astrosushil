@@ -1,6 +1,6 @@
 /* eslint-disable no-unused-vars */
 // BasicDetails.jsx — Step 1: Basic + Astro details, Planets table
-import { motion } from "framer-motion";
+import { motion } from 'framer-motion';
 
 function Card({ title, children }) {
   return (
@@ -20,12 +20,8 @@ function Card({ title, children }) {
 function KVRow({ label, value }) {
   return (
     <div className="flex items-stretch gap-4 border-b border-[#f3f0fb] bg-[#F4EEFF] last:border-0">
-      <span className="text-xs text-black/50 w-36 shrink-0 px-5 py-2.5 ">
-        {label}
-      </span>
-      <span className="text-xs font-semibold text-black px-5 py-2.5 flex-1 text-right">
-        {value ?? "—"}
-      </span>
+      <span className="text-xs text-black/50 w-36 shrink-0 px-5 py-2.5 ">{label}</span>
+      <span className="text-xs font-semibold text-black px-5 py-2.5 flex-1 text-right">{value ?? '—'}</span>
     </div>
   );
 }
@@ -37,75 +33,64 @@ const fadeUp = {
 };
 
 export default function BasicDetails({ data }) {
-  const raw     = data ?? {};
+  const raw = data ?? {};
 
-  const user    = raw.user         ?? raw;
-  const a       = raw.astro_details ?? raw.astroDetails ?? {};
-  const planets = raw.planets       ?? [];
+  const user = raw.user ?? raw;
+  const a = raw.astro_details ?? raw.astroDetails ?? {};
+  const planets = raw.planets ?? [];
 
-  const name       = user.name       ?? user.fullName    ?? "—";
-  const dob        = user.dob        ?? user.dateOfBirth ?? "—";
-  const birthTime  =
-    user.birthTime ??
-    (user.hour != null && user.min != null ? `${user.hour}:${user.min}` : "—");
-  const birthPlace = user.birthPlace ?? "—";
-  const latitude   = user.latitude   ?? user.lat         ?? "—";
-  const longitude  = user.longitude  ?? user.lng         ?? user.lon   ?? "—";
+  const name = user.name ?? user.fullName ?? '—';
+  const dob = user.dob ?? user.dateOfBirth ?? '—';
+  const birthTime =
+    user.birthTime ?? (user.hour != null && user.min != null ? `${user.hour}:${user.min}` : '—');
+  const birthPlace = user.birthPlace ?? '—';
+  const latitude = user.latitude ?? user.lat ?? '—';
+  const longitude = user.longitude ?? user.lng ?? user.lon ?? '—';
 
- 
-  const ascendant     = a.ascendant      ?? a.Ascendant     ?? "—";
-  const ascendantLord = a.ascendant_lord ?? a.AscendantLord ?? "—";
-  const sign          = a.sign           ?? a.Sign          ?? "—";
-  const signLord      = a.SignLord       ?? a.sign_lord     ?? "—";
-  const nakshatra     = a.Naksahtra      ?? a.nakshatra     ?? a.Nakshatra ?? "—";
-  const nakshatraLord = a.NaksahtraLord  ?? a.nakshatraLord ?? "—";
+  const ascendant = a.ascendant ?? a.Ascendant ?? '—';
+  const ascendantLord = a.ascendant_lord ?? a.AscendantLord ?? '—';
+  const sign = a.sign ?? a.Sign ?? '—';
+  const signLord = a.SignLord ?? a.sign_lord ?? '—';
+  const nakshatra = a.Naksahtra ?? a.nakshatra ?? a.Nakshatra ?? '—';
+  const nakshatraLord = a.NaksahtraLord ?? a.nakshatraLord ?? '—';
 
   return (
     <motion.div variants={stagger} initial="hidden" animate="visible">
-
-   
-      <motion.div
-        variants={fadeUp}
-        className="grid grid-cols-1 md:grid-cols-2 gap-4 mb-4"
-      >
+      <motion.div variants={fadeUp} className="grid grid-cols-1 md:grid-cols-2 gap-4 mb-4">
         <Card title="Basic Details">
-          <KVRow label="Full Name"     value={name}       />
-          <KVRow label="Date of Birth" value={dob}        />
-          <KVRow label="Birth Time"    value={birthTime}  />
-          <KVRow label="Birth Place"   value={birthPlace} />
-          <KVRow label="Latitude"      value={latitude}   />
-          <KVRow label="Longitude"     value={longitude}  />
+          <KVRow label="Full Name" value={name} />
+          <KVRow label="Date of Birth" value={dob} />
+          <KVRow label="Birth Time" value={birthTime} />
+          <KVRow label="Birth Place" value={birthPlace} />
+          <KVRow label="Latitude" value={latitude} />
+          <KVRow label="Longitude" value={longitude} />
         </Card>
 
         <Card title="Astro Details">
-          <KVRow label="Ascendant"      value={ascendant}     />
+          <KVRow label="Ascendant" value={ascendant} />
           <KVRow label="Ascendant Lord" value={ascendantLord} />
-          <KVRow label="Sign"           value={sign}          />
-          <KVRow label="Sign Lord"      value={signLord}      />
-          <KVRow label="Nakshatra"      value={nakshatra}     />
+          <KVRow label="Sign" value={sign} />
+          <KVRow label="Sign Lord" value={signLord} />
+          <KVRow label="Nakshatra" value={nakshatra} />
           <KVRow label="Nakshatra Lord" value={nakshatraLord} />
         </Card>
       </motion.div>
 
-     
       <motion.div variants={fadeUp}>
         <Card title="Planetary Position">
           <div className="overflow-x-auto">
-            <table
-              className="w-full text-xs"
-              style={{ tableLayout: "fixed", minWidth: 640 }}
-            >
+            <table className="w-full text-xs" style={{ tableLayout: 'fixed', minWidth: 640 }}>
               <thead>
                 <tr className="bg-[#faf8ff] border-b border-[#ede8f8]">
                   {[
-                    { label: "ID",              w: 36   },
-                    { label: "Planet Name",     w: null },
-                    { label: "Full Degree",     w: null },
-                    { label: "Speed",           w: null },
-                    { label: "Is Retro",        w: 70   },
-                    { label: "Sign (Lord)",     w: null },
-                    { label: "Nakshatra (Lord)", w: null },
-                    { label: "Nakshatra (Pad)", w: 100  },
+                    { label: 'ID', w: 36 },
+                    { label: 'Planet Name', w: null },
+                    { label: 'Full Degree', w: null },
+                    { label: 'Speed', w: null },
+                    { label: 'Is Retro', w: 70 },
+                    { label: 'Sign (Lord)', w: null },
+                    { label: 'Nakshatra (Lord)', w: null },
+                    { label: 'Nakshatra (Pad)', w: 100 },
                   ].map(({ label, w }) => (
                     <th
                       key={label}
@@ -119,41 +104,32 @@ export default function BasicDetails({ data }) {
               </thead>
               <tbody>
                 {planets.map((p, i) => {
-                  const pSign      = p.sign           ?? "—";
-                  const pSignLord  = p.sign_lord      ?? p.signLord      ?? "";
-                  const pNakshatra = p.nakshatra      ?? "—";
-                  const pNakLord   = p.nakshatraLord  ?? p.nakshatra_lord ?? "—";
-                  const pPad       = p.nakshatra_pad  ?? p.nakshatraPad  ?? "—";
-                  const isRetro    = p.isRetro        ?? p.is_retro      ?? false;
+                  const pSign = p.sign ?? '—';
+                  const pSignLord = p.sign_lord ?? p.signLord ?? '';
+                  const pNakshatra = p.nakshatra ?? '—';
+                  const pNakLord = p.nakshatraLord ?? p.nakshatra_lord ?? '—';
+                  const pPad = p.nakshatra_pad ?? p.nakshatraPad ?? '—';
+                  const isRetro = p.isRetro ?? p.is_retro ?? false;
 
                   return (
                     <tr
                       key={p.id ?? i}
                       className={`border-b border-[#f3f0fb] transition-colors hover:bg-[#faf8ff] ${
-                        i % 2 === 0 ? "" : "bg-[#fdf9ff]"
+                        i % 2 === 0 ? '' : 'bg-[#fdf9ff]'
                       }`}
                     >
-                      
                       <td className="px-3 py-3 text-black/30 font-mono">
-                        {String(p.id ?? i + 1).padStart(2, "0")}
+                        {String(p.id ?? i + 1).padStart(2, '0')}
                       </td>
 
-                     
-                      <td className="px-3 py-3 font-semibold text-black">
-                        {p.name ?? "—"}
-                      </td>
+                      <td className="px-3 py-3 font-semibold text-black">{p.name ?? '—'}</td>
 
-                     
                       <td className="px-3 py-3 font-mono text-black/70">
-                        {p.fullDegree ?? p.full_degree ?? "—"}
+                        {p.fullDegree ?? p.full_degree ?? '—'}
                       </td>
 
-                     
-                      <td className="px-3 py-3 font-mono text-black/60">
-                        {p.speed ?? "—"}
-                      </td>
+                      <td className="px-3 py-3 font-mono text-black/60">{p.speed ?? '—'}</td>
 
-                     
                       <td className="px-3 py-3">
                         {isRetro ? (
                           <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-50 text-amber-700 border border-amber-200">
@@ -166,21 +142,16 @@ export default function BasicDetails({ data }) {
                         )}
                       </td>
 
-                   
                       <td className="px-3 py-3">
                         <p className="text-black/80 font-medium">{pSign}</p>
-                        {pSignLord && (
-                          <p className="text-black/35 text-[10px]">{pSignLord}</p>
-                        )}
+                        {pSignLord && <p className="text-black/35 text-[10px]">{pSignLord}</p>}
                       </td>
 
-                    
                       <td className="px-3 py-3">
                         <p className="text-black/80 font-medium">{pNakshatra}</p>
                         <p className="text-black/35 text-[10px]">{pNakLord}</p>
                       </td>
 
-                    
                       <td className="px-3 py-3">
                         <span className="w-6 h-6 rounded-full bg-[#eeedfe] text-primary text-[11px] font-bold flex items-center justify-center">
                           {pPad}
@@ -194,7 +165,6 @@ export default function BasicDetails({ data }) {
           </div>
         </Card>
       </motion.div>
-
     </motion.div>
   );
 }

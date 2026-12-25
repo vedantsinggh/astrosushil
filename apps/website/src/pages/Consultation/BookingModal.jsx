@@ -1,35 +1,27 @@
-import { CHECKOUT_OTP_ENABLED } from "../../config/features";
+import { CHECKOUT_OTP_ENABLED } from '../../config/features';
 // BookingModal.jsx
 /* eslint-disable no-unused-vars */
-import { useState, useEffect } from "react";
-import { motion, AnimatePresence } from "framer-motion";
-import {
-  ChevronLeft,
-  ChevronRight,
-  X,
-  Clock,
-  Shield,
-  Check,
-  Loader2,
-} from "lucide-react";
-import { useConsultationStore } from "../../store/useConsultationStore";
-import { useAuthStore } from "../../store/useAuthStore";
-import GuestCheckoutOtp from "../../components/GuestCheckoutOtp";
-import { SavedProfilePicker } from "../../components/BirthProfiles";
-import MiniCalendar from "./MiniCalendar";
-import { MODE_LABELS, fmt } from "./Consultationconstants";
-import { useCurrency } from "../../hooks/useCurrency";
-import { trackPurchase } from "../../utils/analytics";
-import PhoneInput from "../../lib/phoneInput";
-import toast from "react-hot-toast";
+import { useState, useEffect } from 'react';
+import { motion, AnimatePresence } from 'framer-motion';
+import { ChevronLeft, ChevronRight, X, Clock, Shield, Check, Loader2 } from 'lucide-react';
+import { useConsultationStore } from '../../store/useConsultationStore';
+import { useAuthStore } from '../../store/useAuthStore';
+import GuestCheckoutOtp from '../../components/GuestCheckoutOtp';
+import { SavedProfilePicker } from '../../components/migrated/BirthProfiles';
+import MiniCalendar from '../../components/migrated/MiniCalendar';
+import { MODE_LABELS, fmt } from '../../components/migrated/ConsultationConstants';
+import { useCurrency } from '../../hooks/useCurrency';
+import { trackPurchase } from '../../utils/analytics';
+import PhoneInput from '../../lib/phoneInput';
+import toast from 'react-hot-toast';
 
-const STEPS = ["Date & Slot", "Your Details", "Confirm"];
+const STEPS = ['Date & Slot', 'Your Details', 'Confirm'];
 
 function loadRazorpay() {
   return new Promise((resolve) => {
     if (window.Razorpay) return resolve(true);
-    const script = document.createElement("script");
-    script.src = "https://checkout.razorpay.com/v1/checkout.js";
+    const script = document.createElement('script');
+    script.src = 'https://checkout.razorpay.com/v1/checkout.js';
     script.onload = () => resolve(true);
     script.onerror = () => resolve(false);
     document.body.appendChild(script);
@@ -48,20 +40,18 @@ function StepBar({ step, steps = STEPS }) {
             <div className="flex items-center gap-1.5">
               <div
                 className={`w-6 h-6 rounded-full flex items-center justify-center text-[11px] font-bold font-body transition-all duration-300
-                  ${done ? "bg-green-500 text-white" : current ? "bg-primary text-white shadow-sm shadow-primary/30" : "bg-secondary/40 text-black/30"}`}
+                  ${done ? 'bg-green-500 text-white' : current ? 'bg-primary text-white shadow-sm shadow-primary/30' : 'bg-secondary/40 text-black/30'}`}
               >
                 {done ? <Check size={11} /> : num}
               </div>
               <span
-                className={`text-[11px] font-body hidden sm:block transition-colors ${current ? "text-primary font-semibold" : "text-black/35"}`}
+                className={`text-[11px] font-body hidden sm:block transition-colors ${current ? 'text-primary font-semibold' : 'text-black/35'}`}
               >
                 {label}
               </span>
             </div>
             {i < steps.length - 1 && (
-              <div
-                className={`flex-1 h-px mx-2 transition-colors ${done ? "bg-green-300" : "bg-black/8"}`}
-              />
+              <div className={`flex-1 h-px mx-2 transition-colors ${done ? 'bg-green-300' : 'bg-black/8'}`} />
             )}
           </div>
         );
@@ -94,24 +84,17 @@ function Step1({
         <p className="text-xs font-body font-semibold text-black/40 uppercase tracking-widest mb-3">
           Select Date
         </p>
-        <MiniCalendar
-          selected={selectedDate}
-          onSelect={onDateSelect}
-          blockedDates={blockedDates}
-        />
+        <MiniCalendar selected={selectedDate} onSelect={onDateSelect} blockedDates={blockedDates} />
       </div>
 
       {selectedDate && (
-        <motion.div
-          initial={{ opacity: 0, y: 8 }}
-          animate={{ opacity: 1, y: 0 }}
-        >
+        <motion.div initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }}>
           <p className="text-xs font-body font-semibold text-black/40 uppercase tracking-widest mb-3">
-            Available Slots (IST) —{" "}
-            {selectedDate.toLocaleDateString("en-IN", {
-              weekday: "long",
-              day: "numeric",
-              month: "short",
+            Available Slots (IST) —{' '}
+            {selectedDate.toLocaleDateString('en-IN', {
+              weekday: 'long',
+              day: 'numeric',
+              month: 'short',
             })}
           </p>
 
@@ -140,12 +123,11 @@ function Step1({
                     className={`py-2 px-1 cursor-pointer rounded-xl text-xs font-body font-semibold border transition-all duration-150 text-center
                       ${
                         isSelected
-                          ? "border-gold bg-gold text-white shadow-sm shadow-primary/25"
-                          : "border-black/10 text-black/60 bg-white hover:border-primary/40 hover:text-primary"
+                          ? 'border-gold bg-gold text-white shadow-sm shadow-primary/25'
+                          : 'border-black/10 text-black/60 bg-white hover:border-primary/40 hover:text-primary'
                       }`}
                   >
-                    {slot.startTime}{" "}
-                    <span className="text-[10px]">– {slot.endTime}</span>
+                    {slot.startTime} <span className="text-[10px]">– {slot.endTime}</span>
                   </button>
                 );
               })}
@@ -162,36 +144,36 @@ function Step1({
 
 const FIELDS = [
   {
-    key: "name",
-    label: "Full Name",
-    type: "text",
-    placeholder: "Your full name",
+    key: 'name',
+    label: 'Full Name',
+    type: 'text',
+    placeholder: 'Your full name',
   },
   {
-    key: "phone",
-    label: "Phone Number",
-    type: "tel",
-    placeholder: "Mobile number",
+    key: 'phone',
+    label: 'Phone Number',
+    type: 'tel',
+    placeholder: 'Mobile number',
   },
   {
-    key: "email",
-    label: "Email Address",
-    type: "email",
-    placeholder: "Your email address",
+    key: 'email',
+    label: 'Email Address',
+    type: 'email',
+    placeholder: 'Your email address',
   },
-  { key: "dob", label: "Date of Birth", type: "date", placeholder: "" },
-  { key: "tob", label: "Time of Birth", type: "time", placeholder: "" },
+  { key: 'dob', label: 'Date of Birth', type: 'date', placeholder: '' },
+  { key: 'tob', label: 'Time of Birth', type: 'time', placeholder: '' },
   {
-    key: "pob",
-    label: "Place of Birth",
-    type: "text",
-    placeholder: "City, State, Country",
+    key: 'pob',
+    label: 'Place of Birth',
+    type: 'text',
+    placeholder: 'City, State, Country',
   },
   {
-    key: "notes",
-    label: "Your Questions / Notes (optional)",
-    type: "textarea",
-    placeholder: "What would you like to know?",
+    key: 'notes',
+    label: 'Your Questions / Notes (optional)',
+    type: 'textarea',
+    placeholder: 'What would you like to know?',
   },
 ];
 
@@ -206,8 +188,7 @@ function Step2({ form, setForm, errors }) {
       className="p-5 sm:p-6 space-y-1"
     >
       <p className="text-xs font-body text-black/40">
-        Please fill in your details accurately for the best consultation
-        experience.
+        Please fill in your details accurately for the best consultation experience.
       </p>
       <SavedProfilePicker
         label="Use a saved birth profile"
@@ -227,75 +208,59 @@ function Step2({ form, setForm, errors }) {
           <label className="text-[11px] font-body font-semibold text-primary/70 leading-none mt-3">
             {label}
           </label>
-          {type === "textarea" ? (
+          {type === 'textarea' ? (
             <textarea
               rows={2}
               maxLength={1000}
               placeholder={placeholder}
               value={form[key]}
-              onChange={(e) =>
-                setForm((f) => ({ ...f, [key]: e.target.value }))
-              }
+              onChange={(e) => setForm((f) => ({ ...f, [key]: e.target.value }))}
               className="w-full px-3 py-2.5 rounded-lg border border-black/12 bg-secondary/10 text-primary text-xs font-body placeholder-black/25 focus:outline-none focus:border-primary/40 focus:ring-1 focus:ring-primary/20 transition-all resize-none"
             />
-          ) : key === "phone" ? (
+          ) : key === 'phone' ? (
             <PhoneInput
               country="in"
-              value={
-                form.phone.startsWith("+") ? form.phone.slice(1) : form.phone
-              }
-              onChange={(value) =>
-                setForm((f) => ({ ...f, phone: "+" + value }))
-              }
+              value={form.phone.startsWith('+') ? form.phone.slice(1) : form.phone}
+              onChange={(value) => setForm((f) => ({ ...f, phone: '+' + value }))}
               enableSearch
-              containerStyle={{ width: "100%" }}
+              containerStyle={{ width: '100%' }}
               inputStyle={{
-                width: "100%",
-                background: errors.phone ? "#fef2f2" : "rgba(255,255,255,0.08)",
-                border: errors.phone
-                  ? "1px solid #fca5a5"
-                  : "1px solid rgba(0,0,0,0.12)",
-                borderRadius: "0.5rem",
-                color: "#100D42",
-                fontSize: "0.75rem",
-                height: "36px",
-                paddingLeft: "50px",
-                fontFamily: "inherit",
+                width: '100%',
+                background: errors.phone ? '#fef2f2' : 'rgba(255,255,255,0.08)',
+                border: errors.phone ? '1px solid #fca5a5' : '1px solid rgba(0,0,0,0.12)',
+                borderRadius: '0.5rem',
+                color: '#100D42',
+                fontSize: '0.75rem',
+                height: '36px',
+                paddingLeft: '50px',
+                fontFamily: 'inherit',
               }}
               buttonStyle={{
-                background: errors.phone ? "#fef2f2" : "rgba(255,255,255,0.08)",
-                border: "none",
-                borderRight: errors.phone
-                  ? "1px solid #fca5a5"
-                  : "1px solid rgba(0,0,0,0.12)",
-                borderRadius: "0.5rem 0 0 0.5rem",
+                background: errors.phone ? '#fef2f2' : 'rgba(255,255,255,0.08)',
+                border: 'none',
+                borderRight: errors.phone ? '1px solid #fca5a5' : '1px solid rgba(0,0,0,0.12)',
+                borderRadius: '0.5rem 0 0 0.5rem',
               }}
               dropdownStyle={{
-                background: "white",
-                color: "#100D42",
-                border: "1px solid rgba(0,0,0,0.12)",
-                borderRadius: "0.5rem",
+                background: 'white',
+                color: '#100D42',
+                border: '1px solid rgba(0,0,0,0.12)',
+                borderRadius: '0.5rem',
                 zIndex: 50,
               }}
-              inputProps={{ autoComplete: "tel", "aria-label": "Phone number" }}
+              inputProps={{ autoComplete: 'tel', 'aria-label': 'Phone number' }}
             />
           ) : (
             <input
               type={type}
               placeholder={placeholder}
               value={form[key]}
-              onChange={(e) =>
-                setForm((f) => ({ ...f, [key]: e.target.value }))
-              }
+              onChange={(e) => setForm((f) => ({ ...f, [key]: e.target.value }))}
               className={`w-full px-3 py-2.5 rounded-lg border bg-secondary/10 text-primary text-xs font-body placeholder-black/25 focus:outline-none focus:ring-1 transition-all
-          ${errors[key] ? "border-red-300 focus:border-red-400 focus:ring-red-100" : "border-black/12 focus:border-primary/40 focus:ring-primary/20"}`}
+          ${errors[key] ? 'border-red-300 focus:border-red-400 focus:ring-red-100' : 'border-black/12 focus:border-primary/40 focus:ring-primary/20'}`}
             />
           )}
-          {errors[key] && (
-            <p className="text-[10px] text-red-500 font-body leading-none">
-              {errors[key]}
-            </p>
-          )}
+          {errors[key] && <p className="text-[10px] text-red-500 font-body leading-none">{errors[key]}</p>}
         </div>
       ))}
     </motion.div>
@@ -307,38 +272,39 @@ function Step3({ consultation, selectedDate, selectedSlot, form }) {
   const modeObj = consultation?.selectedMode;
   const priceInr = modeObj?.price?.inr ?? consultation?.price?.inr ?? 0;
   const chargeInr = modeObj?.priceWithGst || consultation?.priceWithGst || priceInr;
-  const formattedPrice = chargeInr > 0 ? convert(chargeInr) : "—";
+  const formattedPrice = chargeInr > 0 ? convert(chargeInr) : '—';
   // The total is the price with GST (the API's priceWithGst), whatever the GST type.
   const gstEnabled = (modeObj?.gst ?? consultation?.gst)?.enabled !== false;
   const mode = modeObj?.mode ?? consultation?.mode;
-  const modeLbl = MODE_LABELS[mode] ?? mode ?? "—";
+  const modeLbl = MODE_LABELS[mode] ?? mode ?? '—';
 
   const rows = [
-    { label: "Consultation", value: consultation?.title },
-    { label: "Mode", value: modeLbl },
-    mode !== "in_person" && mode !== "message" && { label: "Duration", value: `${consultation?.duration} Min` },
-    mode === "message" && { label: "Response time", value: `Within ${consultation?.responseDays || 0} days` },
+    { label: 'Consultation', value: consultation?.title },
+    { label: 'Mode', value: modeLbl },
+    mode !== 'in_person' &&
+      mode !== 'message' && { label: 'Duration', value: `${consultation?.duration} Min` },
+    mode === 'message' && { label: 'Response time', value: `Within ${consultation?.responseDays || 0} days` },
     {
-      label: "Date",
-      value: selectedDate?.toLocaleDateString("en-IN", {
-        weekday: "long",
-        day: "numeric",
-        month: "long",
-        year: "numeric",
+      label: 'Date',
+      value: selectedDate?.toLocaleDateString('en-IN', {
+        weekday: 'long',
+        day: 'numeric',
+        month: 'long',
+        year: 'numeric',
       }),
     },
-    mode === "in_person"
-      ? { label: "Time", value: selectedSlot ? selectedSlot.startTime : "" }
+    mode === 'in_person'
+      ? { label: 'Time', value: selectedSlot ? selectedSlot.startTime : '' }
       : {
-          label: "Slot",
-          value: selectedSlot ? `${selectedSlot.startTime} – ${selectedSlot.endTime}` : "",
+          label: 'Slot',
+          value: selectedSlot ? `${selectedSlot.startTime} – ${selectedSlot.endTime}` : '',
         },
-    { label: "Name", value: form.name },
-    { label: "Phone", value: form.phone },
-    { label: "DOB", value: form.dob },
-    { label: "Time of Birth", value: form.tob },
-    { label: "Place of Birth", value: form.pob },
-  ].filter((row) => row?.value !== undefined && row?.value !== "");
+    { label: 'Name', value: form.name },
+    { label: 'Phone', value: form.phone },
+    { label: 'DOB', value: form.dob },
+    { label: 'Time of Birth', value: form.tob },
+    { label: 'Place of Birth', value: form.pob },
+  ].filter((row) => row?.value !== undefined && row?.value !== '');
 
   return (
     <motion.div
@@ -356,27 +322,20 @@ function Step3({ consultation, selectedDate, selectedSlot, form }) {
         {rows.map(({ label, value }) => (
           <div key={label} className="flex justify-between gap-3 text-sm">
             <span className="text-black/40 font-body shrink-0">{label}</span>
-            <span className="text-primary font-body font-semibold text-right">
-              {value}
-            </span>
+            <span className="text-primary font-body font-semibold text-right">{value}</span>
           </div>
         ))}
         <div className="border-t border-dashed border-primary/15 pt-3 flex justify-between items-baseline">
           <span className="font-heading font-bold text-primary">Total</span>
-          <span className="font-heading font-bold text-primary text-xl">
-            {formattedPrice}
-          </span>
+          <span className="font-heading font-bold text-primary text-xl">{formattedPrice}</span>
         </div>
         {gstEnabled && (
-          <p className="text-[10px] font-body text-black/35 text-right -mt-2">
-            Inclusive of GST
-          </p>
+          <p className="text-[10px] font-body text-black/35 text-right -mt-2">Inclusive of GST</p>
         )}
       </div>
       <p className="text-[11px] font-body text-black/45 text-center leading-relaxed">
-        By confirming, you agree to our Terms &amp; No-Refund Policy. All
-        bookings are final, non-refundable, and cannot be rescheduled by the
-        client.
+        By confirming, you agree to our Terms &amp; No-Refund Policy. All bookings are final, non-refundable,
+        and cannot be rescheduled by the client.
       </p>
     </motion.div>
   );
@@ -384,8 +343,8 @@ function Step3({ consultation, selectedDate, selectedSlot, form }) {
 
 const toBackendDate = (date) => {
   const yyyy = date.getFullYear();
-  const mm = String(date.getMonth() + 1).padStart(2, "0");
-  const dd = String(date.getDate()).padStart(2, "0");
+  const mm = String(date.getMonth() + 1).padStart(2, '0');
+  const dd = String(date.getDate()).padStart(2, '0');
   return `${yyyy}-${mm}-${dd}`;
 };
 
@@ -411,15 +370,15 @@ export default function BookingModal({ consultation, onClose, onConfirm }) {
   const [selectedDate, setSelectedDate] = useState(null);
   const [selectedSlot, setSelectedSlot] = useState(null);
   const [localSlots, setLocalSlots] = useState([]);
-  const [slotMessage, setSlotMessage] = useState("");
+  const [slotMessage, setSlotMessage] = useState('');
   const [form, setForm] = useState({
-    name: "",
-    phone: "",
-    email: "",
-    dob: "",
-    tob: "",
-    pob: "",
-    notes: "",
+    name: '',
+    phone: '',
+    email: '',
+    dob: '',
+    tob: '',
+    pob: '',
+    notes: '',
   });
   const [errors, setErrors] = useState({});
   const [guestOtpOpen, setGuestOtpOpen] = useState(false);
@@ -430,9 +389,9 @@ export default function BookingModal({ consultation, onClose, onConfirm }) {
     // eslint-disable-next-line react-hooks/set-state-in-effect -- one-time prefill from the account
     setForm((prev) => ({
       ...prev,
-      name: prev.name || user.fullName || "",
-      phone: prev.phone || user.phoneNumber || "",
-      email: prev.email || user.email || "",
+      name: prev.name || user.fullName || '',
+      phone: prev.phone || user.phoneNumber || '',
+      email: prev.email || user.email || '',
     }));
   }, [user]);
 
@@ -456,9 +415,9 @@ export default function BookingModal({ consultation, onClose, onConfirm }) {
 
   const selectedMode = consultation?.selectedMode;
   const resolvedMode = selectedMode?.mode ?? consultation?.mode;
-  const isMessageConsultation = resolvedMode === "message";
+  const isMessageConsultation = resolvedMode === 'message';
   const currentStep = isMessageConsultation ? step + 1 : step;
-  const stepLabels = isMessageConsultation ? ["Your Details", "Confirm"] : STEPS;
+  const stepLabels = isMessageConsultation ? ['Your Details', 'Confirm'] : STEPS;
   const resolvedPrice =
     selectedMode?.priceWithGst ||
     consultation?.priceWithGst ||
@@ -466,18 +425,17 @@ export default function BookingModal({ consultation, onClose, onConfirm }) {
     consultation?.price?.inr ||
     0;
 
-  const formattedResolvedPrice =
-    resolvedPrice > 0 ? convert(resolvedPrice) : "—";
+  const formattedResolvedPrice = resolvedPrice > 0 ? convert(resolvedPrice) : '—';
 
   const handleDateSelect = async (date) => {
     setSelectedDate(date);
     setSelectedSlot(null);
-    setSlotMessage("");
+    setSlotMessage('');
     setLocalSlots([]);
 
     const year = date.getFullYear();
-    const month = String(date.getMonth() + 1).padStart(2, "0");
-    const day = String(date.getDate()).padStart(2, "0");
+    const month = String(date.getMonth() + 1).padStart(2, '0');
+    const day = String(date.getDate()).padStart(2, '0');
 
     const res = await getSlots({
       consultationId: consultation._id,
@@ -493,12 +451,12 @@ export default function BookingModal({ consultation, onClose, onConfirm }) {
 
   const validateStep2 = () => {
     const e = {};
-    if (!form.name.trim()) e.name = "Name is required";
+    if (!form.name.trim()) e.name = 'Name is required';
     if (!form.phone.trim() || !/^\+?[1-9]\d{6,14}$/.test(form.phone.trim()))
-      e.phone = "Enter a valid phone number";
-    if (!form.dob) e.dob = "Date of birth required";
-    if (!form.tob) e.tob = "Time of birth required";
-    if (!form.pob.trim()) e.pob = "Place of birth required";
+      e.phone = 'Enter a valid phone number';
+    if (!form.dob) e.dob = 'Date of birth required';
+    if (!form.tob) e.tob = 'Time of birth required';
+    if (!form.pob.trim()) e.pob = 'Place of birth required';
     setErrors(e);
     return Object.keys(e).length === 0;
   };
@@ -515,7 +473,7 @@ export default function BookingModal({ consultation, onClose, onConfirm }) {
       ...(isMessageConsultation
         ? {}
         : { date: toBackendDate(selectedDate), slot: toBackendSlot(selectedSlot) }),
-      currency: currency?.toUpperCase() || "INR",
+      currency: currency?.toUpperCase() || 'INR',
 
       exchangeRate: rates?.[currency?.toUpperCase()] || 1,
       userId: useAuthStore.getState().user?.id ?? userId,
@@ -532,64 +490,57 @@ export default function BookingModal({ consultation, onClose, onConfirm }) {
       if (CHECKOUT_OTP_ENABLED) {
         setGuestOtpOpen(true);
       } else {
-        toast.error("Please login to book a consultation");
+        toast.error('Please login to book a consultation');
       }
       return;
     }
     const bookingRes = await createUserBooking(bookingPayload);
-    console.log("bookingRes", bookingRes);
+    console.log('bookingRes', bookingRes);
     if (!bookingRes?.success) return;
 
     const data = bookingRes.data || {};
     const bookingId = data.booking?.id ?? data.booking?._id;
-    const {
-      key,
-      orderId,
-      amount,
-      currency: razorpayCurrency,
-    } = data.razorpayConfig || {};
+    const { key, orderId, amount, currency: razorpayCurrency } = data.razorpayConfig || {};
 
     if (!key || !orderId) {
-      toast.error("Payment config error: missing key or orderId from server.");
+      toast.error('Payment config error: missing key or orderId from server.');
       return;
     }
 
     const razorpayLoaded = await loadRazorpay();
     if (!razorpayLoaded) {
-      toast.error("Failed to load payment gateway. Check your internet connection.");
+      toast.error('Failed to load payment gateway. Check your internet connection.');
       return;
     }
 
     const options = {
       key,
       amount,
-      currency: razorpayCurrency || "INR",
-      name: "Consultation Booking",
+      currency: razorpayCurrency || 'INR',
+      name: 'Consultation Booking',
       description: consultation?.title,
       order_id: orderId,
       prefill: {
         name: form.name,
         contact: form.phone,
-        email: user?.email || "",
+        email: user?.email || '',
       },
-      theme: { color: "#6366f1" },
+      theme: { color: '#6366f1' },
 
       handler: async (response) => {
-        const verifyRes = await verifyConsultationPayment(
-          {
-            bookingId,
-            razorpayOrderId: response.razorpay_order_id,
-            razorpayPaymentId: response.razorpay_payment_id,
-            razorpaySignature: response.razorpay_signature,
-          },
-        );
+        const verifyRes = await verifyConsultationPayment({
+          bookingId,
+          razorpayOrderId: response.razorpay_order_id,
+          razorpayPaymentId: response.razorpay_payment_id,
+          razorpaySignature: response.razorpay_signature,
+        });
 
         if (verifyRes?.success) {
           trackPurchase({
             orderId: bookingId,
             amount: amount / 100,
             productId: consultation?._id,
-            productName: consultation?.title || "Consultation Booking",
+            productName: consultation?.title || 'Consultation Booking',
           });
           onConfirm({
             consultation,
@@ -601,25 +552,21 @@ export default function BookingModal({ consultation, onClose, onConfirm }) {
         }
       },
 
-      modal: { ondismiss: () => console.warn("Razorpay closed by user.") },
+      modal: { ondismiss: () => console.warn('Razorpay closed by user.') },
     };
 
     const rzp = new window.Razorpay(options);
-    rzp.on("payment.failed", (r) =>
-      toast.error(`Payment failed: ${r.error?.description || "Please try again."}`),
+    rzp.on('payment.failed', (r) =>
+      toast.error(`Payment failed: ${r.error?.description || 'Please try again.'}`),
     );
     rzp.open();
   };
 
   const isProcessing = bookingLoading || paymentVerificationLoading;
 
-  const headerSub = [
-    consultation?.title,
-    MODE_LABELS[resolvedMode] ?? resolvedMode,
-    formattedResolvedPrice,
-  ]
+  const headerSub = [consultation?.title, MODE_LABELS[resolvedMode] ?? resolvedMode, formattedResolvedPrice]
     .filter(Boolean)
-    .join(" · ");
+    .join(' · ');
 
   return (
     <motion.div
@@ -638,12 +585,8 @@ export default function BookingModal({ consultation, onClose, onConfirm }) {
       >
         <div className="flex items-center justify-between px-5 sm:px-6 py-4 border-b border-black/8 shrink-0">
           <div>
-            <h3 className="font-heading font-bold text-primary text-base sm:text-lg">
-              Book Consultation
-            </h3>
-            <p className="text-xs font-body text-black/40 mt-0.5">
-              {headerSub}
-            </p>
+            <h3 className="font-heading font-bold text-primary text-base sm:text-lg">Book Consultation</h3>
+            <p className="text-xs font-body text-black/40 mt-0.5">{headerSub}</p>
           </div>
           <button
             type="button"
@@ -671,9 +614,7 @@ export default function BookingModal({ consultation, onClose, onConfirm }) {
                 blockedDates={getBlockedDates()}
               />
             )}
-            {currentStep === 2 && (
-              <Step2 form={form} setForm={setForm} errors={errors} />
-            )}
+            {currentStep === 2 && <Step2 form={form} setForm={setForm} errors={errors} />}
             {currentStep === 3 && (
               <Step3
                 consultation={consultation}
@@ -716,8 +657,8 @@ export default function BookingModal({ consultation, onClose, onConfirm }) {
             >
               {isProcessing ? (
                 <>
-                  <Loader2 size={14} className="animate-spin" />{" "}
-                  {bookingLoading ? "Creating booking…" : "Verifying payment…"}
+                  <Loader2 size={14} className="animate-spin" />{' '}
+                  {bookingLoading ? 'Creating booking…' : 'Verifying payment…'}
                 </>
               ) : (
                 <>
@@ -730,30 +671,25 @@ export default function BookingModal({ consultation, onClose, onConfirm }) {
         </div>
       </motion.div>
 
-    {guestOtpOpen && (
-      <GuestCheckoutOtp
-        fullName={form.name}
-        phoneNumber={form.phone}
-        email={form.email}
-        onCancel={() => setGuestOtpOpen(false)}
-        onComplete={async (verifiedUserId) => {
-          const auth = useAuthStore.getState();
-          const currentId = auth.user?.id ?? auth.user?._id;
+      {guestOtpOpen && (
+        <GuestCheckoutOtp
+          fullName={form.name}
+          phoneNumber={form.phone}
+          email={form.email}
+          onCancel={() => setGuestOtpOpen(false)}
+          onComplete={async (verifiedUserId) => {
+            const auth = useAuthStore.getState();
+            const currentId = auth.user?.id ?? auth.user?._id;
 
-          if (
-            !verifiedUserId ||
-            !auth.isAuthenticated ||
-            currentId !== verifiedUserId
-          ) {
-            throw new Error("Customer session changed.");
-          }
+            if (!verifiedUserId || !auth.isAuthenticated || currentId !== verifiedUserId) {
+              throw new Error('Customer session changed.');
+            }
 
-          setGuestOtpOpen(false);
-          await handleConfirmAndPay();
-        }}
-      />
-    )}
-
+            setGuestOtpOpen(false);
+            await handleConfirmAndPay();
+          }}
+        />
+      )}
     </motion.div>
   );
 }

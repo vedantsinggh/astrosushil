@@ -1,16 +1,10 @@
 User-agent: *
 Allow: /
 
-# Private / transactional pages
-Disallow: /dashboard/
-Disallow: /cart
-Disallow: /checkout
-Disallow: /order-success
-Disallow: /thank-you
-Disallow: /online-consultations/thank-you
-Disallow: /kundli/report/
+# Private and transactional routes are crawlable so bots can receive their
+# route-level noindex directives. They are excluded from indexing by metadata.
 Disallow: /kundli-match/report/
-Disallow: /reports/daily
+Disallow: /kundli-matching/
 Disallow: /reports/match
 
 Sitemap: https://astrosushil.com/sitemap.xml

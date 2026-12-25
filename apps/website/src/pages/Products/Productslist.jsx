@@ -1,32 +1,31 @@
 /* eslint-disable react-hooks/exhaustive-deps */
 /* eslint-disable no-unused-vars */
-import { useState, useEffect } from "react";
-import { Search, X, Package } from "lucide-react";
-import { motion, AnimatePresence } from "framer-motion";
-import { useNavigate, useSearchParams } from "react-router-dom";
-import PageHero from "../../components/HeroPage";
-import Pagination from "../../components/Pagination";
-import ProductCard2 from "./ProductCard2";
-import CategoryCard from "./CategoryCard";
-import { useProductStore } from "../../store/useProductStore";
-import { useCategoryStore } from "../../store/useCategoryStore";
-import { useAuthStore } from "../../store/useAuthStore";
-import LoginRequiredModal from "../../utils/LoginRequiredModal";
-import Seo from "../../components/Seo";
-import { useWishlistStore } from "../../store/useWishlistStore";
-import { slugifyCategoryName } from "../../utils/categorySlug";
+import { useState, useEffect } from 'react';
+import { Search, X, Package } from 'lucide-react';
+import { motion, AnimatePresence } from 'framer-motion';
+import { useRouter, useSearchParams } from 'next/navigation';
+import PageHero from '../../components/HeroPage';
+import Pagination from '../../components/Pagination';
+import ProductCard2 from '../../components/migrated/ProductCard';
+import CategoryCard from '../../components/migrated/CategoryCard';
+import { useProductStore } from '../../store/useProductStore';
+import { useCategoryStore } from '../../store/useCategoryStore';
+import { useAuthStore } from '../../store/useAuthStore';
+import LoginRequiredModal from '../../utils/LoginRequiredModal';
+import { useWishlistStore } from '../../store/useWishlistStore';
+import { slugifyCategoryName } from '../../utils/categorySlug';
 
 const PAGE_SIZE = 12;
 
 const TABS = [
-  { id: "physical", label: "Physical Products" },
-  { id: "digital", label: "Digital Products" },
+  { id: 'physical', label: 'Physical Products' },
+  { id: 'digital', label: 'Digital Products' },
 ];
 
 function getBadge(p) {
-  if (p.isBestSeller) return "Best Seller";
-  if (p.isTrending) return "Trending";
-  if (p.isFeatured) return "Featured";
+  if (p.isBestSeller) return 'Best Seller';
+  if (p.isTrending) return 'Trending';
+  if (p.isFeatured) return 'Featured';
   return null;
 }
 
@@ -53,10 +52,10 @@ function getPrice(product) {
 
 function fmt(n) {
   if (!n) return null;
-  return `₹${Number(n).toLocaleString("en-IN")}`;
+  return `₹${Number(n).toLocaleString('en-IN')}`;
 }
 
-function SearchBar({ value, onChange, onRemove, placeholder = "Search products…" }) {
+function SearchBar({ value, onChange, onRemove, placeholder = 'Search products…' }) {
   return (
     <div className="relative w-full sm:max-w-sm">
       <input
@@ -108,14 +107,13 @@ export default function ProductsList() {
   const [showLoginModal, setShowLoginModal] = useState(false);
   const { user } = useAuthStore();
   const { products, loading, getProducts } = useProductStore();
-  const { topLevelCategories, loading: categoriesLoading, fetchTopLevelCategories } =
-    useCategoryStore();
-  const navigate = useNavigate();
-  const [searchParams, setSearchParams] = useSearchParams();
-  const requestedTab = searchParams.get("type") === "digital" ? "digital" : "physical";
+  const { topLevelCategories, loading: categoriesLoading, fetchTopLevelCategories } = useCategoryStore();
+  const router = useRouter();
+  const searchParams = useSearchParams();
+  const requestedTab = searchParams.get('type') === 'digital' ? 'digital' : 'physical';
 
   const activeTab = requestedTab;
-  const [search, setSearch] = useState("");
+  const [search, setSearch] = useState('');
   const [page, setPage] = useState(1);
 
   useEffect(() => {
@@ -129,7 +127,7 @@ export default function ProductsList() {
   // re-fetching on every keystroke once a search is in progress.
   useEffect(() => {
     if (search.trim()) return;
-    if (activeTab === "physical") {
+    if (activeTab === 'physical') {
       fetchTopLevelCategories(activeTab);
       return;
     }
@@ -164,52 +162,44 @@ export default function ProductsList() {
     setPage(1);
   };
 
-  const handleSearchRemove = () => setSearch("");
+  const handleSearchRemove = () => setSearch('');
 
   const handleTabChange = (tabId) => {
-    setSearch("");
+    setSearch('');
     setPage(1);
-    if (tabId === "digital") {
-      setSearchParams({ type: tabId });
+    if (tabId === 'digital') {
+      router.push(`/products/?type=${tabId}`);
     } else {
-      setSearchParams({});
+      router.push('/products/');
     }
   };
 
   const totalPages = Math.max(1, Math.ceil(filteredProducts.length / PAGE_SIZE));
   const safePage = Math.min(page, totalPages);
-  const paginated = filteredProducts.slice(
-    (safePage - 1) * PAGE_SIZE,
-    safePage * PAGE_SIZE,
-  );
+  const paginated = filteredProducts.slice((safePage - 1) * PAGE_SIZE, safePage * PAGE_SIZE);
 
   // Category cards only ever show for the physical tab's own default
   // (unsearched) view — any active search always shows the flat product
   // grid instead, on either tab.
-  const showCategoryCards = activeTab === "physical" && !isSearching;
+  const showCategoryCards = activeTab === 'physical' && !isSearching;
   const isLoading = showCategoryCards ? categoriesLoading : loading;
 
   return (
     <>
-      <Seo page="products" />
       <PageHero
         title="Huge Range of Featured Products"
         highlight="Featured Products"
         subtitle="Discover authentic astrology products, digital wallpapers, gemstones, Rudraksha, Yantras, and Vedic remedy kits carefully selected to support your spiritual journey, positive energy, and daily life."
         breadcrumbs={[
-          { label: "Home", href: "/" },
-          { label: "Products", href: "/products" },
+          { label: 'Home', href: '/' },
+          { label: 'Products', href: '/products' },
         ]}
       />
 
       <main className="w-full bg-white">
         <div className="max-w-7xl mx-auto px-5 py-10 sm:py-12 lg:py-14">
           <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 mb-8">
-            <div
-              className="flex gap-3 flex-wrap"
-              role="tablist"
-              aria-label="Product types"
-            >
+            <div className="flex gap-3 flex-wrap" role="tablist" aria-label="Product types">
               {TABS.map((tab) => (
                 <button
                   key={tab.id}
@@ -220,10 +210,10 @@ export default function ProductsList() {
                   className={`relative cursor-pointer flex items-center gap-2 px-8 sm:px-10 lg:px-16 py-2.5 rounded-xl font-heading font-semibold text-sm sm:text-lg transition-all duration-700
                     focus-visible:outline-none
                       ${
-                        activeTab === tab.id && tab.id === "physical"
-                          ? "bg-gold text-white"
-                          : activeTab === tab.id && tab.id === "digital"
-                            ? "text-white bg-gold"
+                        activeTab === tab.id && tab.id === 'physical'
+                          ? 'bg-gold text-white'
+                          : activeTab === tab.id && tab.id === 'digital'
+                            ? 'text-white bg-gold'
                             : "bg-[url('/Image/card-bg.webp')] bg-cover bg-center bg-no-repeat hover:bg-gold text-white"
                       }`}
                 >
@@ -267,7 +257,7 @@ export default function ProductsList() {
           {!isLoading && showCategoryCards && (
             <>
               {topLevelCategories.length === 0 ? (
-                <EmptyState onClear={() => handleSearch("")} search={search} />
+                <EmptyState onClear={() => handleSearch('')} search={search} />
               ) : (
                 <motion.div
                   initial={{ opacity: 0, y: 10 }}
@@ -280,9 +270,7 @@ export default function ProductsList() {
                       name={cat.name}
                       image={cat.image}
                       onClick={() =>
-                        navigate(`/products/${slugifyCategoryName(cat.name)}?productType=${activeTab}`, {
-                          state: { categoryName: cat.name, productType: activeTab },
-                        })
+                        router.push(`/products/${slugifyCategoryName(cat.name)}?productType=${activeTab}`)
                       }
                     />
                   ))}
@@ -295,7 +283,7 @@ export default function ProductsList() {
           {!isLoading && !showCategoryCards && (
             <>
               {paginated.length === 0 ? (
-                <EmptyState onClear={() => handleSearch("")} search={search} />
+                <EmptyState onClear={() => handleSearch('')} search={search} />
               ) : (
                 <AnimatePresence mode="wait">
                   <motion.div
@@ -338,10 +326,10 @@ export default function ProductsList() {
                             originType={product.externalMeta?.originType}
                             sku={product.sku}
                             requiresDetailPage={
-                              product.source === "huelane" &&
-                              product.externalMeta?.pricingModel === "per_weight"
+                              product.source === 'huelane' &&
+                              product.externalMeta?.pricingModel === 'per_weight'
                             }
-                            onBook={() => navigate(`/product/${product.slug}`)}
+                            onBook={() => router.push(`/product/${product.slug}/`)}
                           />
                         </motion.div>
                       );
@@ -357,7 +345,7 @@ export default function ProductsList() {
                     total={totalPages}
                     onChange={(p) => {
                       setPage(p);
-                      window.scrollTo({ top: 0, behavior: "smooth" });
+                      window.scrollTo({ top: 0, behavior: 'smooth' });
                     }}
                   />
                 </div>

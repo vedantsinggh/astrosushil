@@ -1,54 +1,43 @@
 /* eslint-disable no-unused-vars */
-import { useState, useRef, useEffect, useCallback } from "react";
-import PhoneInput from "../../lib/phoneInput";
-import { motion, AnimatePresence } from "framer-motion";
-import {
-  User,
-  Calendar,
-  Clock,
-  MapPin,
-  Phone,
-  Mail,
-  ChevronDown,
-  ArrowRight,
-  RotateCcw,
-} from "lucide-react";
-import { Link, useLocation, useNavigate } from "react-router-dom";
-import { useAuthStore } from "../../store/useAuthStore";
-import Seo from "../../components/Seo";
+import { useState, useRef, useEffect, useCallback } from 'react';
+import PhoneInput from '../../lib/phoneInput';
+import { motion, AnimatePresence } from 'framer-motion';
+import { User, Calendar, Clock, MapPin, Phone, Mail, ChevronDown, ArrowRight, RotateCcw } from 'lucide-react';
+import Link from 'next/link';
+import { useRouter, useSearchParams } from 'next/navigation';
+import { useAuthStore } from '../../store/useAuthStore';
 
-const GENDERS = ["Male", "Female", "Other"];
+const GENDERS = ['Male', 'Female', 'Other'];
 const OTP_LENGTH = 6;
 // The API refuses a new code for the same number within 60 seconds.
 const RESEND_CD = 60;
 
 const EMPTY_FORM = {
-  name: "",
-  dob: "",
-  gender: "Male",
-  birthPlace: "",
-  birthTime: "",
-  phone: "",
-  email: "",
+  name: '',
+  dob: '',
+  gender: 'Male',
+  birthPlace: '',
+  birthTime: '',
+  phone: '',
+  email: '',
 };
 
 const EMPTY_ERRORS = {
-  name: "",
-  dob: "",
-  gender: "",
-  birthPlace: "",
-  birthTime: "",
-  phone: "",
-  email: "",
+  name: '',
+  dob: '',
+  gender: '',
+  birthPlace: '',
+  birthTime: '',
+  phone: '',
+  email: '',
 };
 
 const validators = {
   name: (v) => {
-    if (!v.trim()) return "Name is required.";
-    if (v.trim().length < 2) return "Name must be at least 2 characters.";
-    if (!/^[\p{L}\p{M}\s'.,-]+$/u.test(v))
-      return "Name contains invalid characters.";
-    return "";
+    if (!v.trim()) return 'Name is required.';
+    if (v.trim().length < 2) return 'Name must be at least 2 characters.';
+    if (!/^[\p{L}\p{M}\s'.,-]+$/u.test(v)) return 'Name contains invalid characters.';
+    return '';
   },
   // dob: (v) => {
   //   if (!v) return ""; // optional
@@ -60,7 +49,7 @@ const validators = {
   //   if (age > 120) return "Please enter a valid date of birth.";
   //   return "";
   // },
-  gender: () => "", // always valid (select)
+  gender: () => '', // always valid (select)
   // birthPlace: (v) => {
   //   if (v && v.trim().length < 2) return "Enter a valid place name.";
   //   return "";
@@ -70,16 +59,15 @@ const validators = {
   //   return "";
   // },
   phone: (v) => {
-    if (!v.trim()) return "Phone number is required.";
+    if (!v.trim()) return 'Phone number is required.';
     if (!/^\+?[1-9]\d{6,14}$/.test(v.trim()))
-      return "Enter a valid phone number (7–15 digits, with optional + country code).";
-    return "";
+      return 'Enter a valid phone number (7–15 digits, with optional + country code).';
+    return '';
   },
   email: (v) => {
-    if (!v.trim()) return "Email is required.";
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v))
-      return "Enter a valid email address.";
-    return "";
+    if (!v.trim()) return 'Email is required.';
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v)) return 'Enter a valid email address.';
+    return '';
   },
 };
 
@@ -89,7 +77,7 @@ const cardV = {
     opacity: 1,
     x: 0,
     scale: 1,
-    transition: { duration: 0.45, ease: "easeOut" },
+    transition: { duration: 0.45, ease: 'easeOut' },
   },
   exit: { opacity: 0, x: -24, scale: 0.97, transition: { duration: 0.3 } },
 };
@@ -122,7 +110,7 @@ function FieldWrapper({ label, required, error, children }) {
   );
 }
 
-function GlassInput({ icon: Icon, error, className = "", ...props }) {
+function GlassInput({ icon: Icon, error, className = '', ...props }) {
   return (
     <div className="relative">
       {Icon && (
@@ -142,10 +130,10 @@ function GlassInput({ icon: Icon, error, className = "", ...props }) {
           focus-visible:ring-1
           ${
             error
-              ? "border-red-400/60 focus:border-red-400 focus-visible:ring-red-400/40"
-              : "border-white/15 focus:border-gold/50 focus-visible:ring-gold/40"
+              ? 'border-red-400/60 focus:border-red-400 focus-visible:ring-red-400/40'
+              : 'border-white/15 focus:border-gold/50 focus-visible:ring-gold/40'
           }
-          ${Icon ? "pl-8 pr-3" : "px-3"} ${className}
+          ${Icon ? 'pl-8 pr-3' : 'px-3'} ${className}
         `}
       />
     </div>
@@ -172,8 +160,8 @@ function GlassSelect({ icon: Icon, options, error, ...props }) {
           focus-visible:ring-1
           ${
             error
-              ? "border-red-400/60 focus:border-red-400 focus-visible:ring-red-400/40"
-              : "border-white/15 focus:border-gold/50 focus-visible:ring-gold/40"
+              ? 'border-red-400/60 focus:border-red-400 focus-visible:ring-red-400/40'
+              : 'border-white/15 focus:border-gold/50 focus-visible:ring-gold/40'
           }
         `}
       >
@@ -219,47 +207,40 @@ function GoldButton({ onClick, disabled, loading, children }) {
 
 // ─── OTP input ─────────────────────────────────────────────────────────────────
 function OtpInput({ value, onChange }) {
-  const digits = Array.from({ length: OTP_LENGTH }, (_, i) => value[i] || "");
+  const digits = Array.from({ length: OTP_LENGTH }, (_, i) => value[i] || '');
   const refs = useRef([]);
   const focus = (i) => refs.current[i]?.focus();
 
   const handleKey = (e, i) => {
-    if (e.key === "Backspace") {
+    if (e.key === 'Backspace') {
       const next = [...digits];
       if (next[i]) {
-        next[i] = "";
-        onChange(next.join(""));
+        next[i] = '';
+        onChange(next.join(''));
       } else if (i > 0) focus(i - 1);
       return;
     }
-    if (e.key === "ArrowLeft" && i > 0) focus(i - 1);
-    if (e.key === "ArrowRight" && i < OTP_LENGTH - 1) focus(i + 1);
+    if (e.key === 'ArrowLeft' && i > 0) focus(i - 1);
+    if (e.key === 'ArrowRight' && i < OTP_LENGTH - 1) focus(i + 1);
   };
 
   const handleChange = (e, i) => {
-    const val = e.target.value.replace(/\D/g, "").slice(-1);
+    const val = e.target.value.replace(/\D/g, '').slice(-1);
     const next = [...digits];
     next[i] = val;
-    onChange(next.join(""));
+    onChange(next.join(''));
     if (val && i < OTP_LENGTH - 1) focus(i + 1);
   };
 
   const handlePaste = (e) => {
     e.preventDefault();
-    const pasted = e.clipboardData
-      .getData("text")
-      .replace(/\D/g, "")
-      .slice(0, OTP_LENGTH);
-    onChange(pasted.padEnd(OTP_LENGTH, "").slice(0, OTP_LENGTH));
+    const pasted = e.clipboardData.getData('text').replace(/\D/g, '').slice(0, OTP_LENGTH);
+    onChange(pasted.padEnd(OTP_LENGTH, '').slice(0, OTP_LENGTH));
     focus(Math.min(pasted.length, OTP_LENGTH - 1));
   };
 
   return (
-    <div
-      className="flex gap-2 justify-center"
-      role="group"
-      aria-label="OTP input"
-    >
+    <div className="flex gap-2 justify-center" role="group" aria-label="OTP input">
       {digits.map((d, i) => (
         <input
           key={i}
@@ -288,7 +269,6 @@ function OtpInput({ value, onChange }) {
 // ─── Form step ─────────────────────────────────────────────────────────────────
 
 function FormStep({ form, errors, setField, setPhone, onSubmit, loading }) {
-  const fromState = useLocation().state;
   return (
     <motion.div
       key="form"
@@ -299,9 +279,7 @@ function FormStep({ form, errors, setField, setPhone, onSubmit, loading }) {
       className="w-full bg-white/8 backdrop-blur-2xl border border-white/12 rounded-2xl p-5 sm:p-7 shadow-2xl"
     >
       <div className="mb-5 text-center">
-        <h1 className="font-heading text-white text-2xl sm:text-[1.75rem] mb-1">
-          Sign Up
-        </h1>
+        <h1 className="font-heading text-white text-2xl sm:text-[1.75rem] mb-1">Sign Up</h1>
         <p className="text-white/45 text-xs sm:text-sm">
           Sign Up to Unlock Your Personalized Astrology Experience
         </p>
@@ -316,7 +294,7 @@ function FormStep({ form, errors, setField, setPhone, onSubmit, loading }) {
               type="text"
               placeholder="ABC"
               value={form.name}
-              onChange={setField("name")}
+              onChange={setField('name')}
               error={errors.name}
               autoComplete="name"
               aria-label="Full name"
@@ -389,7 +367,7 @@ function FormStep({ form, errors, setField, setPhone, onSubmit, loading }) {
               type="email"
               placeholder="shashank@example.com"
               value={form.email}
-              onChange={setField("email")}
+              onChange={setField('email')}
               error={errors.email}
               autoComplete="email"
               aria-label="Email address"
@@ -403,37 +381,37 @@ function FormStep({ form, errors, setField, setPhone, onSubmit, loading }) {
             <div className="phone-input-dark">
               <PhoneInput
                 country="in"
-                value={form.phone.startsWith("+") ? form.phone.slice(1) : form.phone}
+                value={form.phone.startsWith('+') ? form.phone.slice(1) : form.phone}
                 onChange={setPhone}
                 enableSearch
-                containerStyle={{ width: "100%" }}
+                containerStyle={{ width: '100%' }}
                 inputStyle={{
-                  width: "100%",
-                  background: "rgba(255,255,255,0.08)",
-                  border: "1px solid rgba(255,255,255,0.15)",
-                  borderRadius: "0.5rem",
-                  color: "white",
-                  fontSize: "0.875rem",
-                  height: "40px",
-                  paddingLeft: "50px",
-                  fontFamily: "inherit",
+                  width: '100%',
+                  background: 'rgba(255,255,255,0.08)',
+                  border: '1px solid rgba(255,255,255,0.15)',
+                  borderRadius: '0.5rem',
+                  color: 'white',
+                  fontSize: '0.875rem',
+                  height: '40px',
+                  paddingLeft: '50px',
+                  fontFamily: 'inherit',
                 }}
                 buttonStyle={{
-                  background: "transparent",
-                  border: "none",
-                  borderRight: "1px solid rgba(255,255,255,0.15)",
-                  borderRadius: "0.5rem 0 0 0.5rem",
+                  background: 'transparent',
+                  border: 'none',
+                  borderRight: '1px solid rgba(255,255,255,0.15)',
+                  borderRadius: '0.5rem 0 0 0.5rem',
                 }}
                 dropdownStyle={{
-                  background: "#1a1830",
-                  color: "white",
-                  border: "1px solid rgba(255,255,255,0.15)",
-                  borderRadius: "0.5rem",
+                  background: '#1a1830',
+                  color: 'white',
+                  border: '1px solid rgba(255,255,255,0.15)',
+                  borderRadius: '0.5rem',
                   zIndex: 50,
                 }}
                 inputProps={{
-                  autoComplete: "tel",
-                  "aria-label": "Phone number",
+                  autoComplete: 'tel',
+                  'aria-label': 'Phone number',
                   required: true,
                 }}
               />
@@ -450,33 +428,18 @@ function FormStep({ form, errors, setField, setPhone, onSubmit, loading }) {
       </div>
 
       <Link
-  to="/dashboard/"
-  state={fromState}
-  className="mt-4 flex items-center justify-center gap-3 bg-primary px-5 py-2 rounded-xl hover:opacity-90 transition-opacity focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-gold"
->
-  <span className="text-base font-medium text-white">
-    Already have an account?
-  </span>
-  <span className="text-white text-base underline whitespace-nowrap">
-    Sign In
-  </span>
-</Link>
+        href="/dashboard/"
+        className="mt-4 flex items-center justify-center gap-3 bg-primary px-5 py-2 rounded-xl hover:opacity-90 transition-opacity focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-gold"
+      >
+        <span className="text-base font-medium text-white">Already have an account?</span>
+        <span className="text-white text-base underline whitespace-nowrap">Sign In</span>
+      </Link>
     </motion.div>
   );
 }
 
 // ─── OTP step ──────────────────────────────────────────────────────────────────
-function OtpStep({
-  phone,
-  otp,
-  setOtp,
-  onVerify,
-  onResend,
-  onBack,
-  verifying,
-  resending,
-  cooldown,
-}) {
+function OtpStep({ phone, otp, setOtp, onVerify, onResend, onBack, verifying, resending, cooldown }) {
   return (
     <motion.div
       key="otp"
@@ -493,22 +456,14 @@ function OtpStep({
       </div>
 
       <div className="text-center mb-7">
-        <h2 className="font-heading text-white text-2xl sm:text-3xl mb-2">
-          Verify OTP
-        </h2>
-        <p className="text-white/50 text-sm leading-relaxed">
-          We sent a {OTP_LENGTH}-digit code
-        </p>
+        <h2 className="font-heading text-white text-2xl sm:text-3xl mb-2">Verify OTP</h2>
+        <p className="text-white/50 text-sm leading-relaxed">We sent a {OTP_LENGTH}-digit code</p>
       </div>
 
       <OtpInput value={otp} onChange={setOtp} />
 
       <div className="mt-6">
-        <GoldButton
-          onClick={onVerify}
-          loading={verifying}
-          disabled={otp.length < OTP_LENGTH}
-        >
+        <GoldButton onClick={onVerify} loading={verifying} disabled={otp.length < OTP_LENGTH}>
           <span>Verify & Continue</span>
           <ArrowRight size={14} aria-hidden="true" />
         </GoldButton>
@@ -527,11 +482,7 @@ function OtpStep({
           "
         >
           <RotateCcw size={11} aria-hidden="true" />
-          {cooldown > 0
-            ? `Resend in ${cooldown}s`
-            : resending
-              ? "Sending…"
-              : "Resend OTP"}
+          {cooldown > 0 ? `Resend in ${cooldown}s` : resending ? 'Sending…' : 'Resend OTP'}
         </button>
       </div>
 
@@ -553,16 +504,16 @@ function OtpStep({
 // ─── Page ──────────────────────────────────────────────────────────────────────
 export default function SignUpPage() {
   const { register, verifyOtp, loading } = useAuthStore();
-  const navigate = useNavigate();
-  const location = useLocation();
+  const router = useRouter();
+  const searchParams = useSearchParams();
   // Where a protected page or the login prompt sent the visitor from.
-  const redirectTo = location.state?.from || "/";
+  const redirectTo = searchParams.get('from') || '/';
 
   const [form, setForm] = useState(EMPTY_FORM);
   const [errors, setErrors] = useState(EMPTY_ERRORS);
   const [touched, setTouched] = useState({}); // track which fields were touched
-  const [step, setStep] = useState("form");
-  const [otp, setOtp] = useState("");
+  const [step, setStep] = useState('form');
+  const [otp, setOtp] = useState('');
   const [verifying, setVerifying] = useState(false);
   const [resending, setResending] = useState(false);
   const [cooldown, setCooldown] = useState(0);
@@ -580,7 +531,7 @@ export default function SignUpPage() {
   );
 
   const setPhone = useCallback((value) => {
-    const formatted = "+" + value;
+    const formatted = '+' + value;
     setForm((f) => ({ ...f, phone: formatted }));
     setTouched((t) => ({ ...t, phone: true }));
     setErrors((err) => ({ ...err, phone: validators.phone(formatted) }));
@@ -588,7 +539,7 @@ export default function SignUpPage() {
 
   // ── Validate all required fields before submit ────────────────────────────────
   const validateAll = useCallback(() => {
-    const requiredFields = ["name", "phone", "email"];
+    const requiredFields = ['name', 'phone', 'email'];
     const allFields = Object.keys(validators);
 
     const newErrors = {};
@@ -631,7 +582,7 @@ export default function SignUpPage() {
 
     const res = await register(payload);
     if (res.success) {
-      setStep("otp");
+      setStep('otp');
       setCooldown(RESEND_CD);
     }
   }, [form, register, validateAll]);
@@ -640,11 +591,11 @@ export default function SignUpPage() {
     if (otp.length < OTP_LENGTH) return;
 
     setVerifying(true);
-    const res = await verifyOtp({ identifier: form.phone, otp, type: "AUTH" });
+    const res = await verifyOtp({ identifier: form.phone, otp, type: 'AUTH' });
     setVerifying(false);
 
-    if (res.success) navigate(redirectTo, { replace: true });
-  }, [otp, form.phone, verifyOtp, navigate, redirectTo]);
+    if (res.success) router.replace(redirectTo);
+  }, [otp, form.phone, verifyOtp, router, redirectTo]);
 
   const handleResend = useCallback(async () => {
     if (cooldown > 0) return;
@@ -658,24 +609,21 @@ export default function SignUpPage() {
     setResending(false);
 
     if (res.success) {
-      setOtp("");
+      setOtp('');
       setCooldown(RESEND_CD);
     }
   }, [cooldown, form, register]);
 
   const handleBack = useCallback(() => {
-    setStep("form");
-    setOtp("");
+    setStep('form');
+    setOtp('');
   }, []);
 
   // Only show errors for touched fields (unless submit was attempted)
-  const visibleErrors = Object.fromEntries(
-    Object.entries(errors).map(([k, v]) => [k, touched[k] ? v : ""]),
-  );
+  const visibleErrors = Object.fromEntries(Object.entries(errors).map(([k, v]) => [k, touched[k] ? v : '']));
 
   return (
     <>
-      <Seo page="register" />
       <div className="relative min-h-screen w-full overflow-hidden">
         <video
           autoPlay
@@ -710,7 +658,7 @@ export default function SignUpPage() {
           <motion.div
             initial={{ opacity: 0, x: -40 }}
             animate={{ opacity: 1, x: 0 }}
-            transition={{ duration: 0.55, ease: "easeOut" }}
+            transition={{ duration: 0.55, ease: 'easeOut' }}
             className="flex flex-col items-center lg:items-start text-center lg:text-left shrink-0 lg:flex-1 lg:max-w-sm xl:max-w-md"
           >
             <img
@@ -724,7 +672,7 @@ export default function SignUpPage() {
 
           <div className="w-full lg:flex-1 lg:max-w-md xl:max-w-lg flex justify-center lg:justify-end">
             <AnimatePresence mode="wait">
-              {step === "form" && (
+              {step === 'form' && (
                 <FormStep
                   form={form}
                   errors={visibleErrors}
@@ -734,7 +682,7 @@ export default function SignUpPage() {
                   loading={loading}
                 />
               )}
-              {step === "otp" && (
+              {step === 'otp' && (
                 <OtpStep
                   phone={form.phone}
                   otp={otp}
