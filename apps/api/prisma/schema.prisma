@@ -930,6 +930,52 @@ model Product {
   @@map("products")
 }
 
+enum MerchantSyncStatus {
+  PENDING
+  PROCESSING
+  SUBMITTED
+  FAILED
+  SKIPPED
+}
+
+/// Durable, deduplicated outbox for Google Merchant API writes. Provider status is separate from
+/// Google's eventual approval state, which is queried from Merchant product status resources.
+model MerchantSyncJob {
+  id             String             @id @default(uuid())
+  productId      String
+  status         MerchantSyncStatus @default(PENDING)
+  attempts       Int                @default(0)
+  version        Int                @default(0)
+  availableAt    DateTime           @default(now())
+  lockedAt       DateTime?
+  lastError      String?
+  lastSubmittedAt DateTime?
+  createdAt      DateTime           @default(now())
+  updatedAt      DateTime           @updatedAt
+  @@unique([productId])
+  @@index([status, availableAt])
+  @@map("merchant_sync_jobs")
+}
+
+model MerchantSyncControl {
+  id        Int      @id @default(1)
+  paused    Boolean  @default(true)
+  updatedAt DateTime @updatedAt
+
+  @@map("merchant_sync_control")
+}
+
+model MerchantProductStatus {
+  offerId       String   @id
+  googleStatus  String?
+  issues        Json?
+  expiresAt     DateTime?
+  fetchedAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  @@map("merchant_product_status")
+}
+
 model ShippingAddress {
   id           String   @id @default(uuid())
   userId       String

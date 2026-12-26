@@ -7,6 +7,7 @@ import { disconnectPrisma } from './services/prisma.service';
 import { setProcessRole } from './services/process-identity';
 import { logger } from './utils/logger';
 import { enforceDeploymentSafety } from './services/deployment-safety';
+import { merchantSyncWorker } from './modules/merchant/merchant.worker';
 
 setProcessRole('worker');
 
@@ -24,6 +25,7 @@ async function startWorkerLoop() {
 
   let isRunning = true;
   let shuttingDown = false;
+  merchantSyncWorker.start();
 
   // Graceful shutdown: stop claiming, give in-flight reports a short grace period,
   // then release their claims (back to QUEUED) so the next process resumes them at once.
@@ -35,6 +37,7 @@ async function startWorkerLoop() {
     rashiBhavishyaScheduler.stop();
     messagingScheduler.stop();
     invoiceRecoveryScheduler.stop();
+    await merchantSyncWorker.stop();
     try {
       const result = await careerReportWorker.shutdown();
       logger.info(result, '[ReportWorkerProcess] In-flight reports handled');

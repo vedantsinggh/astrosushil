@@ -62,6 +62,7 @@ const MODULES = [
     group: 'Catalog',
     actions: { ...crud('Products'), manage: 'Manage Product Stock' },
   },
+  { module: 'merchant', moduleLabel: 'Google Merchant', group: 'Catalog', actions: { read: 'View Merchant sync', manage: 'Manage Merchant sync' } },
   { module: 'consultations', moduleLabel: 'Consultations', group: 'Catalog', actions: crud('Consultations') },
 
   // Sales

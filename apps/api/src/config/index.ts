@@ -43,6 +43,15 @@ const configSchema = z.object({
   // and the iOS client ID. Required in production; Google sign-in is refused without it.
   GOOGLE_OAUTH_CLIENT_IDS: z.string().optional().default(''),
 
+  // Google Merchant API v1. Writes are opt-in and remain dry-run until explicitly enabled.
+  GOOGLE_MERCHANT_ENABLED: z.string().optional().default('false').transform((value) => value === 'true'),
+  GOOGLE_MERCHANT_DRY_RUN: z.string().optional().default('true').transform((value) => value !== 'false'),
+  GOOGLE_MERCHANT_ACCOUNT_ID: z.string().optional().default('5718303495'),
+  GOOGLE_MERCHANT_DATA_SOURCE_ID: z.string().optional().default(''),
+  GOOGLE_MERCHANT_CREDENTIALS_FILE: z.string().optional().default(''),
+  GOOGLE_MERCHANT_SYNC_INTERVAL_SECONDS: z.coerce.number().int().min(30).default(300),
+  GOOGLE_MERCHANT_RECONCILIATION_ENABLED: z.string().optional().default('false').transform((value) => value === 'true'),
+
   // Firebase Cloud Messaging (FCM) Push Notifications
   FCM_SERVER_KEY: z.string().optional(),
   FIREBASE_PROJECT_ID: z.string().optional(),

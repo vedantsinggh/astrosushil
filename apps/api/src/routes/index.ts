@@ -48,6 +48,7 @@ import { webinarsRoutes, webinarSeriesRoutes } from '../modules/webinars/webinar
 import { webinarsAdminRoutes } from '../modules/webinars/webinars.admin.routes';
 import { webinarsUserRoutes } from '../modules/webinars/webinars.user.routes';
 import { exchangeRateService } from '../modules/commerce/money/rates';
+import { merchantRoutes } from '../modules/merchant/merchant.routes';
 
 export async function registerRoutes(app: FastifyInstance) {
   // Register health route at root level /health
@@ -105,6 +106,7 @@ export async function registerRoutes(app: FastifyInstance) {
       await v1.register(adminCourseLinksRoutes, { prefix: '/admin' }); // /admin/course-links
       await v1.register(adminReportCatalogRoutes, { prefix: '/admin' }); // /admin/report-catalogue
       await v1.register(adminCustomersRoutes, { prefix: '/admin' }); // /admin/customers
+      await v1.register(merchantRoutes, { prefix: '/admin' }); // /admin/google-merchant
       await v1.register(webinarsAdminRoutes, { prefix: '/admin' }); // /admin/webinars, /admin/webinar-series
       await v1.register(adminRoutes, { prefix: '/admin' });
       await v1.register(uploadsRoutes); // POST /admin/uploads, GET /uploads/local/* (dev only)

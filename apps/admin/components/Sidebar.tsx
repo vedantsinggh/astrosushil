@@ -58,6 +58,7 @@ const NAV_SECTIONS: NavSection[] = [
   {
     title: 'Catalogue',
     items: [
+      { label: 'Google Merchant', href: '/google-merchant', perm: 'merchant:read', icon: 'box', keywords: 'shopping ads product sync feed' },
       { label: 'Products', href: '/shop-products', perm: 'products:read', icon: 'box', keywords: 'shop' },
       { label: 'Categories', href: '/categories', perm: 'categories:read', icon: 'folder' },
       { label: 'PDF Reports', href: '/report-catalogue', perm: 'pdf_reports:read', icon: 'layers', keywords: 'report prices catalogue' },
