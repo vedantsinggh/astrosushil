@@ -6,17 +6,31 @@ Configuration is deliberately safe by default. Set `GOOGLE_MERCHANT_ENABLED=fals
 
 Only published, available physical products requiring shipping are eligible. The offer ID is the stable product ID. Digital items, services, courses, webinars, reports, and consultations are excluded. Product price uses the database's customer-facing price in paise, the same stored result used by catalog and checkout pricing helpers. No identifier is inferred; optional brand, GTIN, or MPN are read only from explicit product metadata. Shipping policy details need business verification before enabling live submissions.
 
+India shipping is calculated through the existing checkout pricing and shipping helpers, including the product's `STANDARD`, `REDUCED`, or `FREE` setting. A product is blocked from synchronization when the checkout policy has an order-level free-shipping threshold, because that condition cannot be represented by one product shipping attribute. International rates also come from the checkout policy; an Admin-entered INR rate must exactly match that amount before activation. The preview shows the checkout result and the configured rate, and rejects mismatches.
+
+Other destinations are entered by an authorized Admin as ISO 3166-1 alpha-2 codes. The application validates codes using maintained country metadata and does not ship an international target list. New rows are unverified and disabled. Verification records the acting Admin, time, and evidence note; the Admin must confirm Google target-market eligibility, actual business delivery coverage, and that Google accepts the INR product and shipping prices for that market (including any required account currency conversion). The application does not infer eligibility or invent a conversion. Existing destinations are preserved by the additive migration; older verified rows may have no verification actor or evidence because those fields did not exist before this migration.
+
+The targeting strategy keeps the owned API primary data source and the stable `en~IN~<product-id>` offer ID. Each product input explicitly lists India and the currently enabled, verified countries in its `shipping` attributes. The Merchant API docs state that product-level shipping can target individual countries and override data-source targeting. The integration validates data-source ownership, API primary-source type, language, and feed label but never silently changes source countries. An Admin country change requeues eligible and previously submitted products; the same offer ID is updated to add or remove the country's shipping entry. Removal remains pending until queued Google input updates succeed. This avoids duplicate product inputs and does not permanently reject removals just because a source has prior country settings. These settings do not change checkout or customer shipping behavior.
+
+Official references: [Add and manage products](https://developers.google.com/merchant/api/guides/products/add-manage) and [Manage API data sources](https://developers.google.com/merchant/api/guides/data-sources/api-sources).
+
+Google destination statuses and item-level issues are stored as returned by the read-only status refresh and displayed by country and reporting context (`SHOPPING_ADS` or `FREE_LISTINGS`). API acceptance remains separate from Google approval; missing status data is shown as unknown/not submitted rather than inferred.
+
 ## Admin API
 
 - `GET /api/v1/admin/google-merchant` reports connection configuration, outbox totals, and cached Google status.
 - `GET /api/v1/admin/google-merchant/products` lists physical products and their local queue state.
+- `GET /api/v1/admin/google-merchant/shipping-destinations` lists configured destinations.
+- `POST /api/v1/admin/google-merchant/shipping-destinations` adds an unverified, disabled two-letter destination code.
+- `PUT /api/v1/admin/google-merchant/shipping-destinations/:countryCode` saves its service, INR rate, verification, and enabled state. An unverified country cannot be enabled.
+- `DELETE /api/v1/admin/google-merchant/shipping-destinations/:countryCode` removes a destination and requeues products if it was active.
 - `POST /api/v1/admin/google-merchant/products/:id/dry-run` returns the proposed listing without writing to Google.
 - `POST /api/v1/admin/google-merchant/products/:id/sync` queues one item.
 - `POST /api/v1/admin/google-merchant/sync` requires `{ "confirm": true }` and queues eligible physical items.
 - `POST /api/v1/admin/google-merchant/retry-failed` retries failed jobs.
 - `PUT /api/v1/admin/google-merchant/pause` accepts `{ "paused": true|false }`.
 
-Google API acceptance is distinct from actual product approval. Approval diagnostics are represented separately and require a status-report importer before they can be populated.
+Google API acceptance is distinct from actual product approval. The status refresh reads product diagnostics from Merchant API and stores the destination-country status arrays and item-level issues for the Admin dashboard.
 
 ## Production rollout and rollback
 

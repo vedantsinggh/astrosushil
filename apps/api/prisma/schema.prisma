@@ -965,13 +965,36 @@ model MerchantSyncControl {
   @@map("merchant_sync_control")
 }
 
+/// Admin-managed Merchant shipping destinations. New destinations remain disabled and
+/// unverified until an administrator confirms Google and operational shipping coverage.
+model MerchantShippingDestination {
+  countryCode               String    @id @db.VarChar(2)
+  shippingService           String?
+  shippingPriceMicros       BigInt?
+  enabled                   Boolean   @default(false)
+  verifiedAt                DateTime?
+  verifiedByAdminId         String?
+  verificationNote          String?
+  reconciliationRequestedAt DateTime?
+  lastReconciledAt          DateTime?
+  reconciliationError       String?
+  removalRequestedAt        DateTime?
+  removalCompletedAt        DateTime?
+  createdAt                 DateTime  @default(now())
+  updatedAt                 DateTime  @updatedAt
+
+  @@index([enabled, verifiedAt])
+  @@map("merchant_shipping_destinations")
+}
+
 model MerchantProductStatus {
-  offerId       String   @id
-  googleStatus  String?
-  issues        Json?
-  expiresAt     DateTime?
-  fetchedAt     DateTime @default(now())
-  updatedAt     DateTime @updatedAt
+  offerId             String   @id
+  googleStatus        String?
+  destinationStatuses Json?
+  issues              Json?
+  expiresAt           DateTime?
+  fetchedAt           DateTime @default(now())
+  updatedAt           DateTime @updatedAt
 
   @@map("merchant_product_status")
 }
