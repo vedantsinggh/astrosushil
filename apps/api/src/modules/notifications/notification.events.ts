@@ -319,6 +319,18 @@ export class NotificationEvents {
 
     if (whatsappOnly && e.mode === 'message') {
       b.whatsapp(e.customer.phone, () => whatsappTemplates.BOOKING_CONFIRMED(ctx.whatsapp));
+      b.email(e.customer.email, () => emailTemplates.BOOKING_CONFIRMED_USER(ctx.email));
+      if (env.adminEmail) {
+        b.email(
+          env.adminEmail,
+          () => emailTemplates.BOOKING_CONFIRMED_ADMIN({
+            ...ctx.email,
+            userEmail: e.customer.email,
+            userPhone: e.customer.phone,
+          }),
+          'ADMIN'
+        );
+      }
       return this.finish('booking-confirmed', b);
     }
 

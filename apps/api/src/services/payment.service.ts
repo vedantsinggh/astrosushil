@@ -134,6 +134,55 @@ export class PaymentService {
   }
 
   /**
+   * Reads payments already created for a Razorpay order. This method never creates or captures a
+   * payment; it is used only by reconciliation to locate an existing captured payment safely.
+   */
+  public async fetchRazorpayOrderPayments(orderId: string): Promise<RazorpayPaymentResult[] | null> {
+    const keyId = process.env.RAZORPAY_KEY_ID;
+    const keySecret = process.env.RAZORPAY_KEY_SECRET;
+    const isProduction = config.NODE_ENV === 'production' || process.env.NODE_ENV === 'production';
+
+    if (!keyId || !keySecret) {
+      if (isProduction) {
+        throw new Error('RAZORPAY_KEY_ID and RAZORPAY_KEY_SECRET must be configured in production environment');
+      }
+      return null;
+    }
+
+    const auth = Buffer.from(`${keyId}:${keySecret}`).toString('base64');
+    const response = await fetch(
+      `https://api.razorpay.com/v1/orders/${encodeURIComponent(orderId)}/payments`,
+      {
+        method: 'GET',
+        headers: { Authorization: `Basic ${auth}` },
+        signal: AbortSignal.timeout(10_000),
+      }
+    );
+
+    if (!response.ok) {
+      logger.error({ status: response.status }, 'Razorpay order payment lookup failed');
+      if (isProduction) throw new Error(`Razorpay order payment lookup failed: ${response.statusText}`);
+      return null;
+    }
+
+    const result = (await response.json()) as { items?: unknown };
+    if (!Array.isArray(result.items)) return [];
+
+    return result.items.map((value) => {
+      const item = value && typeof value === 'object' ? value as Record<string, unknown> : {};
+      return {
+        id: typeof item.id === 'string' ? item.id : '',
+        orderId: typeof item.order_id === 'string' ? item.order_id : null,
+        amount: Number(item.amount),
+        currency: typeof item.currency === 'string' ? item.currency : '',
+        status: typeof item.status === 'string' ? item.status : '',
+        captured: item.captured === true,
+        raw: item,
+      };
+    });
+  }
+
+  /**
    * Server-side creation of Razorpay Order using trusted calculated amount.
    * `amountPaise` is the amount in the smallest unit of `currency` (paise, cents, whole yen).
    */

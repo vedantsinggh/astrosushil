@@ -1,10 +1,12 @@
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import type { FastifyInstance } from 'fastify';
 import { buildApp } from '../../src/app';
 import { prisma } from '../../src/services/prisma.service';
 import { createTestCustomerSession, deleteTestUsers, TestSession } from '../helpers/auth-session';
 
 describe('Webinar Module Integration Tests (Phase 1)', () => {
+  const testNow = new Date('2035-01-01T00:00:00.000Z');
+  const previousCustomerFlag = process.env.WEBINAR_CUSTOMER_ENABLED;
   let app: FastifyInstance;
   let adminSession: TestSession;
   let supportSession: TestSession;
@@ -16,6 +18,9 @@ describe('Webinar Module Integration Tests (Phase 1)', () => {
   const createdSeriesIds: string[] = [];
 
   beforeAll(async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(testNow);
+    process.env.WEBINAR_CUSTOMER_ENABLED = 'true';
     app = buildApp();
     await app.ready();
 
@@ -41,6 +46,27 @@ describe('Webinar Module Integration Tests (Phase 1)', () => {
     }
     await deleteTestUsers(createdUserIds);
     await app.close();
+    vi.useRealTimers();
+    if (previousCustomerFlag === undefined) {
+      delete process.env.WEBINAR_CUSTOMER_ENABLED;
+    } else {
+      process.env.WEBINAR_CUSTOMER_ENABLED = previousCustomerFlag;
+    }
+  });
+
+  it('keeps customer webinar routes unavailable when the feature flag is off', async () => {
+    process.env.WEBINAR_CUSTOMER_ENABLED = 'false';
+    const disabledApp = buildApp();
+    await disabledApp.ready();
+
+    try {
+      expect((await disabledApp.inject({ method: 'GET', url: '/api/v1/webinars' })).statusCode).toBe(404);
+      expect((await disabledApp.inject({ method: 'GET', url: '/api/v1/users/me/webinars' })).statusCode).toBe(404);
+      expect((await disabledApp.inject({ method: 'GET', url: '/api/v1/admin/webinars' })).statusCode).toBe(401);
+    } finally {
+      await disabledApp.close();
+      process.env.WEBINAR_CUSTOMER_ENABLED = 'true';
+    }
   });
 
   it('enforces authentication (401) and admin authorization (403) on protected routes', async () => {
@@ -66,7 +92,7 @@ describe('Webinar Module Integration Tests (Phase 1)', () => {
         shortDescription: 'Short',
         detailedDescription: 'Detailed',
         speakerName: 'Astro Sushil',
-        scheduledStartAt: '2026-12-20T12:00:00.000Z',
+        scheduledStartAt: '2035-01-07T12:00:00.000Z',
         durationMinutes: 60,
         timezone: 'Asia/Kolkata',
       },
@@ -86,7 +112,7 @@ describe('Webinar Module Integration Tests (Phase 1)', () => {
         detailedDescription: 'Deep dive into Brihaspati Nandi Nadi principles.',
         speakerName: 'Acharya Sushil',
         speakerDescription: 'Senior Astrologer',
-        scheduledStartAt: '2026-12-25T14:30:00.000Z',
+        scheduledStartAt: '2035-01-12T14:30:00.000Z',
         durationMinutes: 90,
         timezone: 'Asia/Kolkata',
         zoomMeetingUrl: zoomUrl,
@@ -248,7 +274,7 @@ describe('Webinar Module Integration Tests (Phase 1)', () => {
         shortDescription: 'Session 1',
         detailedDescription: 'Session 1 details',
         speakerName: 'Acharya Sushil',
-        scheduledStartAt: '2026-12-26T10:00:00.000Z',
+        scheduledStartAt: '2035-01-13T10:00:00.000Z',
         durationMinutes: 60,
         timezone: 'Asia/Kolkata',
         accessType: 'PAID',
@@ -268,7 +294,7 @@ describe('Webinar Module Integration Tests (Phase 1)', () => {
         shortDescription: 'Session 2',
         detailedDescription: 'Session 2 details',
         speakerName: 'Acharya Sushil',
-        scheduledStartAt: '2026-12-27T10:00:00.000Z',
+        scheduledStartAt: '2035-01-14T10:00:00.000Z',
         durationMinutes: 60,
         timezone: 'Asia/Kolkata',
         accessType: 'PAID',
@@ -358,7 +384,7 @@ describe('Webinar Module Integration Tests (Phase 1)', () => {
         shortDescription: 'Paid session',
         detailedDescription: 'Paid session details',
         speakerName: 'Acharya Sushil',
-        scheduledStartAt: '2026-12-28T15:00:00.000Z',
+        scheduledStartAt: '2035-01-15T15:00:00.000Z',
         durationMinutes: 120,
         timezone: 'Asia/Kolkata',
         zoomMeetingUrl: paidZoom,

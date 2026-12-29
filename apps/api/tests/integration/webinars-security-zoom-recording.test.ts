@@ -8,6 +8,7 @@ import { createTestCustomerSession, deleteTestUsers, TestSession } from '../help
 
 describe('Webinar Zoom & Recording Security Audit Tests (Phase 6)', () => {
   let app: FastifyInstance;
+  const previousCustomerFlag = process.env.WEBINAR_CUSTOMER_ENABLED;
   let adminSession: TestSession;
   let entitledUser: TestSession;
   let unentitledUser: TestSession;
@@ -16,6 +17,7 @@ describe('Webinar Zoom & Recording Security Audit Tests (Phase 6)', () => {
   const createdWebinarIds: string[] = [];
 
   beforeAll(async () => {
+    process.env.WEBINAR_CUSTOMER_ENABLED = 'true';
     app = buildApp();
     await app.ready();
     adminSession = await createTestCustomerSession(app, { role: 'ADMIN', fullName: 'Zoom Admin' });
@@ -30,6 +32,11 @@ describe('Webinar Zoom & Recording Security Audit Tests (Phase 6)', () => {
     }
     await deleteTestUsers(createdUserIds);
     await app.close();
+    if (previousCustomerFlag === undefined) {
+      delete process.env.WEBINAR_CUSTOMER_ENABLED;
+    } else {
+      process.env.WEBINAR_CUSTOMER_ENABLED = previousCustomerFlag;
+    }
   });
 
   async function createWebinar(overrides: Record<string, unknown> = {}) {

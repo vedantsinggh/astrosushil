@@ -18,6 +18,7 @@ function signWebhookPayload(rawBody: string): string {
 
 describe('Webinar Payments & Entitlement Security Integration Tests (Phase 2)', () => {
   let app: FastifyInstance;
+  const previousCustomerFlag = process.env.WEBINAR_CUSTOMER_ENABLED;
   let adminSession: TestSession;
   let userA: TestSession;
   let userB: TestSession;
@@ -27,6 +28,7 @@ describe('Webinar Payments & Entitlement Security Integration Tests (Phase 2)', 
   const createdOrderIds: string[] = [];
 
   beforeAll(async () => {
+    process.env.WEBINAR_CUSTOMER_ENABLED = 'true';
     process.env.RAZORPAY_KEY_ID = process.env.RAZORPAY_KEY_ID || 'rzp_test_webinar_key';
     process.env.RAZORPAY_KEY_SECRET = RAZORPAY_SECRET;
     process.env.RAZORPAY_WEBHOOK_SECRET = WEBHOOK_SECRET;
@@ -54,6 +56,11 @@ describe('Webinar Payments & Entitlement Security Integration Tests (Phase 2)', 
     }
     await deleteTestUsers(createdUserIds);
     await app.close();
+    if (previousCustomerFlag === undefined) {
+      delete process.env.WEBINAR_CUSTOMER_ENABLED;
+    } else {
+      process.env.WEBINAR_CUSTOMER_ENABLED = previousCustomerFlag;
+    }
   });
 
   async function createWebinar(overrides: Record<string, unknown> = {}) {

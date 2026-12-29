@@ -170,6 +170,29 @@ describe('booking confirmed', () => {
     expect(email.sent).toHaveLength(2);
   });
 
+  it('message-mode booking confirmation preserves WhatsApp and deduplicates customer/Admin email', async () => {
+    const messageEvent = { ...event, mode: 'message' as const };
+    const first = await events.bookingConfirmed(messageEvent, true);
+
+    expect(keys()).toEqual([
+      'booking-confirmed:b1:ADMIN:EMAIL',
+      'booking-confirmed:b1:CUSTOMER:EMAIL',
+      'booking-confirmed:b1:CUSTOMER:WHATSAPP',
+    ]);
+    expect(first.queued).toHaveLength(3);
+    expect(row('CUSTOMER:EMAIL').recipient).toBe('ravi@example.com');
+    expect(row('ADMIN:EMAIL').recipient).toBe('admin@example.com');
+    expect(waOf('CUSTOMER:WHATSAPP').template).toBe('BOOKING_CONFIRMED');
+
+    const retry = await events.bookingConfirmed(messageEvent, true);
+    expect(retry.queued).toEqual([]);
+    expect(retry.duplicates).toHaveLength(3);
+
+    await outbox.processDue();
+    expect(email.sent).toHaveLength(2);
+    expect(whatsapp.sent).toHaveLength(1);
+  });
+
   it('skips channels without a usable recipient and admin copies that are not configured', async () => {
     delete process.env.ADMIN_EMAIL;
     delete process.env.ADMIN_PHONE;
@@ -367,7 +390,7 @@ describe('bridge from the notifications this backend already raises', () => {
     expect(row('CUSTOMER:EMAIL').recipient).toBe('ravi@example.com');
   });
 
-  it('MESSAGE booking queues WhatsApp only, without duplicate messages', async () => {
+  it('MESSAGE booking queues customer/Admin e-mail and WhatsApp without duplicate messages', async () => {
     db.prisma.consultationBooking.findUnique.mockResolvedValue({
       id: 'chat-b1',
       confirmedAt: new Date('2026-12-06T20:00:00Z'),
@@ -399,10 +422,15 @@ describe('bridge from the notifications this backend already raises', () => {
 
     expect(await bridge.raise(input)).toEqual({
       handled: true,
-      emailQueued: false
+      emailQueued: true
     });
 
-    expect(store.rows).toHaveLength(1);
+    expect(keys()).toEqual([
+      'booking-confirmed:chat-b1:ADMIN:EMAIL',
+      'booking-confirmed:chat-b1:CUSTOMER:EMAIL',
+      'booking-confirmed:chat-b1:CUSTOMER:WHATSAPP',
+    ]);
+    expect(store.rows).toHaveLength(3);
     expect(row('CUSTOMER:WHATSAPP').recipient)
       .toBe('+919876543210');
 
@@ -416,7 +444,7 @@ describe('bridge from the notifications this backend already raises', () => {
       .toBe('1500');
 
     await bridge.raise(input);
-    expect(store.rows).toHaveLength(1);
+    expect(store.rows).toHaveLength(3);
   });
 
   it('BOOKING_RESCHEDULED uses the previous schedule when the caller passes it', async () => {

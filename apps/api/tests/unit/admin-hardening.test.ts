@@ -33,6 +33,7 @@ describe('Admin Hardening & Security Audit Suite', () => {
       'subscriptions:read',
       'plans:read',
       'payments:read',
+      'payments:verify_sync',
       'entitlements:read',
       'entitlements:grant',
       'entitlements:revoke',

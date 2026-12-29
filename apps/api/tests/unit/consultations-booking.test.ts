@@ -7,6 +7,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 const mocks = vi.hoisted(() => {
   const prisma = {
     user: { findUnique: vi.fn() },
+    order: { update: vi.fn() },
     birthProfile: { findUnique: vi.fn() },
     consultationBooking: { findUnique: vi.fn(), findFirst: vi.fn(), findMany: vi.fn(), create: vi.fn(), update: vi.fn(), updateMany: vi.fn() },
     consultationType: { findMany: vi.fn(), count: vi.fn() },
@@ -243,6 +244,45 @@ describe('verifying the payment', () => {
     await expect(service.verifyPayment('user-1', input)).rejects.toThrow(/no longer available/);
     expect(mocks.settleOrderPaid).not.toHaveBeenCalled();
     expect(prisma.consultationBooking.update).not.toHaveBeenCalled();
+  });
+
+  it('restores the original expired slot after capture only when the slot remains free', async () => {
+    const expired = pendingBooking({ status: 'CANCELLED', cancellationReason: 'RESERVATION_EXPIRED' });
+    prisma.$queryRaw
+      .mockResolvedValueOnce([{ id: 'order-1', status: 'PAID', paymentStatus: 'CAPTURED' }])
+      .mockResolvedValueOnce([]);
+    prisma.consultationBooking.findFirst
+      .mockResolvedValueOnce(expired)
+      .mockResolvedValueOnce(null);
+
+    await expect(service.confirmCapturedBookingForOrder('order-1')).resolves.toBe(true);
+
+    expect(prisma.appointmentSlot.upsert).toHaveBeenCalledWith(expect.objectContaining({
+      create: expect.objectContaining({ status: 'BOOKED', bookingId: 'bk-1' }),
+    }));
+    expect(prisma.consultationBooking.updateMany).toHaveBeenCalledWith(expect.objectContaining({
+      where: expect.objectContaining({ id: 'bk-1' }),
+      data: expect.objectContaining({ status: 'CONFIRMED', cancellationReason: null }),
+    }));
+    expect(prisma.order.update).toHaveBeenCalledWith({
+      where: { id: 'order-1' },
+      data: { fulfillmentStatus: 'SCHEDULED' },
+    });
+  });
+
+  it('leaves a captured expired booking as a payment conflict when the original slot was taken', async () => {
+    const expired = pendingBooking({ status: 'CANCELLED', cancellationReason: 'RESERVATION_EXPIRED' });
+    prisma.$queryRaw
+      .mockResolvedValueOnce([{ id: 'order-1', status: 'PAID', paymentStatus: 'CAPTURED' }])
+      .mockResolvedValueOnce([]);
+    prisma.consultationBooking.findFirst.mockResolvedValueOnce(expired);
+    prisma.appointmentSlot.findFirst.mockResolvedValueOnce({ id: 'another-booking' });
+
+    await expect(service.confirmCapturedBookingForOrder('order-1')).resolves.toBe(false);
+
+    expect(prisma.consultationBooking.updateMany).not.toHaveBeenCalled();
+    expect(prisma.order.update).not.toHaveBeenCalled();
+    expect(mocks.sendNotification).not.toHaveBeenCalled();
   });
 
   it('a booking cancelled by the customer or deleted by staff cannot be confirmed', async () => {

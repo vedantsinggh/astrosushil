@@ -3,6 +3,10 @@ import { careerReportWorker } from './services/report-worker.service';
 import { rashiBhavishyaScheduler } from './services/rashi-bhavishya.scheduler';
 import { messagingScheduler } from './services/messaging/messaging.scheduler';
 import { invoiceRecoveryScheduler } from './modules/invoices/invoice-recovery.sweep';
+import { paymentWebhookWorker } from './modules/webhooks/payment-webhook-worker';
+import { paymentReconciliationScheduler } from './modules/payments/payment-reconciliation.service';
+import { workerHeartbeatService } from './modules/payments/worker-heartbeat.service';
+import { dailyPaymentReconciliationScheduler } from './modules/payments/payment-health.service';
 import { disconnectPrisma } from './services/prisma.service';
 import { setProcessRole } from './services/process-identity';
 import { logger } from './utils/logger';
@@ -38,7 +42,11 @@ async function startWorkerLoop() {
     messagingScheduler.stop();
     invoiceRecoveryScheduler.stop();
     await merchantSyncWorker.stop();
+    paymentReconciliationScheduler.stop();
+    dailyPaymentReconciliationScheduler.stop();
     try {
+      await paymentWebhookWorker.stop();
+      await workerHeartbeatService.stop();
       const result = await careerReportWorker.shutdown();
       logger.info(result, '[ReportWorkerProcess] In-flight reports handled');
       await disconnectPrisma();
@@ -74,6 +82,13 @@ async function startWorkerLoop() {
   // Invoices left pending get their number (website: recovery every 5 minutes)
   // (INVOICE_RECOVERY_ENABLED=false switches it off)
   invoiceRecoveryScheduler.start();
+
+  // Durable Razorpay webhook inbox processing is core payment event delivery. The worker is
+  // independently pausable without affecting the report queue or the API's durable receipt.
+  paymentWebhookWorker.start();
+  paymentReconciliationScheduler.start();
+  dailyPaymentReconciliationScheduler.start();
+  await workerHeartbeatService.start();
 
   // pm2 wait_ready: the worker is ready once recovery ran.
   if (process.send) process.send('ready');

@@ -369,9 +369,9 @@ suite("Merchant PostgreSQL outbox and triggers", () => {
       await db.merchantSyncJob.updateMany({
         where: {
           productId: { notIn: [first.id, second.id] },
-          status: "PENDING",
+          status: { in: ["PENDING", "PROCESSING", "FAILED"] },
         },
-        data: { status: "SKIPPED" },
+        data: { status: "SKIPPED", lockedAt: null },
       });
       await db.merchantSyncJob.update({
         where: { productId: second.id },

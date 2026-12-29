@@ -7,7 +7,10 @@ export default defineConfig({
     environment: 'node',
     exclude: ['**/node_modules/**', '**/dist/**'],
     // Answers calls to third parties locally so no test reaches a real gateway (see the file).
-    setupFiles: [path.resolve(__dirname, 'tests/setup/no-external-network.ts')],
+    setupFiles: [
+      path.resolve(__dirname, 'tests/setup/no-external-network.ts'),
+      path.resolve(__dirname, 'tests/setup/test-storage.ts'),
+    ],
     pool: 'forks',
     env: {
       NODE_ENV: 'test',

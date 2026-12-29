@@ -9,9 +9,12 @@
  */
 import { FastifyInstance, FastifyRequest } from 'fastify';
 import { z } from 'zod/v3';
+import { prisma } from '../../services/prisma.service';
 import { adminService } from '../admin/admin.service';
 import { checkPermission } from '../admin/rbac/check-permission';
 import { paymentsService } from './payments.service';
+import { paymentReconciliationService } from './payment-reconciliation.service';
+import { paymentHealthService } from './payment-health.service';
 
 export const adminRefundParamsSchema = z.object({ id: z.string().uuid('Invalid order id') });
 
@@ -32,6 +35,59 @@ export function staffActor(request: FastifyRequest): { id: string; role: string;
     role: request.user.role,
     email: (request.user as { email?: string }).email ?? null,
   };
+}
+
+/**
+ * Writes a durable audit intent before payment reconciliation can settle an order.
+ * The intent is updated with the result; if the result update fails, the durable
+ * pending record remains available for investigation.
+ */
+export async function verifyAndSyncPayment(request: FastifyRequest, orderId: string) {
+  const actor = staffActor(request);
+  const audit = await prisma.auditLog.create({
+    data: {
+      adminId: actor.id,
+      adminEmail: actor.email || actor.id,
+      action: 'PAYMENT_VERIFY_SYNC_PENDING',
+      resource: `Order:${orderId}`,
+      details: 'Admin verification requested; outcome pending.',
+      ipAddress: request.ip,
+      userAgent: request.headers['user-agent'],
+    },
+  });
+
+  let result: Awaited<ReturnType<typeof paymentReconciliationService.syncOrder>>;
+  try {
+    result = await paymentReconciliationService.syncOrder(orderId, 'admin');
+  } catch (error) {
+    try {
+      await prisma.auditLog.update({
+        where: { id: audit.id },
+        data: {
+          action: 'PAYMENT_VERIFY_SYNC_FAILED',
+          details: `Payment verification failed: ${error instanceof Error ? error.message : 'unknown error'}`,
+        },
+      });
+    } catch (auditError) {
+      request.log.error({ auditId: audit.id, auditError }, 'Failed to update durable payment verification audit record');
+    }
+    throw error;
+  }
+
+  try {
+    await prisma.auditLog.update({
+      where: { id: audit.id },
+      data: {
+        action: 'PAYMENT_VERIFY_SYNC',
+        details: `Admin verification result: ${result.status}${result.paymentId ? `. Captured payment ${result.paymentId}` : ''}`,
+      },
+    });
+  } catch (auditError) {
+    request.log.error({ auditId: audit.id, auditError }, 'Payment verification completed with a durable pending audit record');
+    throw new Error('Payment verification completed, but its durable audit result could not be recorded.');
+  }
+
+  return result;
 }
 
 /**
@@ -87,6 +143,30 @@ export async function paymentsAdminRoutes(fastify: FastifyInstance) {
         const { id } = adminRefundParamsSchema.parse(request.params);
         const body = adminRefundBodySchema.parse(request.body ?? {});
         const result = await issueStaffRefund(request, id, body);
+        return reply.status(200).send(result);
+      },
+    });
+
+    admin.get('/admin/payments/health', {
+      schema: {
+        tags: ['Admin Payments'],
+        summary: 'Payment inbox, worker heartbeat, and reconciliation health',
+        security: [{ bearerAuth: [] }],
+      },
+      preHandler: [checkPermission('payments:read')],
+      handler: async (_request, reply) => reply.status(200).send(await paymentHealthService.getHealth()),
+    });
+
+    admin.post('/admin/payments/orders/:id/verify-sync', {
+      schema: {
+        tags: ['Admin Payments'],
+        summary: 'Read Razorpay state and sync an already captured payment',
+        security: [{ bearerAuth: [] }],
+      },
+      preHandler: [checkPermission('payments:verify_sync')],
+      handler: async (request, reply) => {
+        const { id } = adminRefundParamsSchema.parse(request.params);
+        const result = await verifyAndSyncPayment(request, id);
         return reply.status(200).send(result);
       },
     });

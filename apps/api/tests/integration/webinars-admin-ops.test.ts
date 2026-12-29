@@ -1,10 +1,11 @@
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import type { FastifyInstance } from 'fastify';
 import { buildApp } from '../../src/app';
 import { prisma } from '../../src/services/prisma.service';
 import { createTestCustomerSession, deleteTestUsers, TestSession } from '../helpers/auth-session';
 
 describe('Webinar Admin Operations Integration Tests (Phase 3)', () => {
+  const testNow = new Date('2035-01-01T00:00:00.000Z');
   let app: FastifyInstance;
   let adminSession: TestSession;
   let userSession: TestSession;
@@ -14,6 +15,8 @@ describe('Webinar Admin Operations Integration Tests (Phase 3)', () => {
   const createdSeriesIds: string[] = [];
 
   beforeAll(async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(testNow);
     app = buildApp();
     await app.ready();
     adminSession = await createTestCustomerSession(app, { role: 'ADMIN', fullName: 'Admin Phase 3' });
@@ -30,6 +33,7 @@ describe('Webinar Admin Operations Integration Tests (Phase 3)', () => {
     }
     await deleteTestUsers(createdUserIds);
     await app.close();
+    vi.useRealTimers();
   });
 
   it('enforces admin-only access on stats, analytics, purchases, and recordings endpoints', async () => {
@@ -54,7 +58,7 @@ describe('Webinar Admin Operations Integration Tests (Phase 3)', () => {
         shortDescription: 'Short 1',
         detailedDescription: 'Detail 1',
         speakerName: 'Acharya Sushil',
-        scheduledStartAt: '2026-12-29T12:00:00.000Z',
+        scheduledStartAt: '2035-01-12T12:00:00.000Z',
         durationMinutes: 60,
         timezone: 'Asia/Kolkata',
         zoomMeetingUrl: 'https://zoom.us/j/admin-secret-1',
@@ -76,7 +80,7 @@ describe('Webinar Admin Operations Integration Tests (Phase 3)', () => {
         shortDescription: 'Short 2',
         detailedDescription: 'Detail 2',
         speakerName: 'Acharya Sushil',
-        scheduledStartAt: '2026-12-30T12:00:00.000Z',
+        scheduledStartAt: '2035-01-13T12:00:00.000Z',
         durationMinutes: 60,
         timezone: 'Asia/Kolkata',
         accessType: 'FREE',

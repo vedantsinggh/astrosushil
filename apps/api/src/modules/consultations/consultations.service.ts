@@ -16,6 +16,7 @@ import {
   ConsultationMode,
   BookingStatus,
   FulfillmentStatus,
+  PaymentStatus,
 } from '@prisma/client';
 import { fulfillmentService } from '../fulfillment/fulfillment.service';
 import { settleOrderPaid } from '../commerce/money/settlement';
@@ -88,6 +89,113 @@ export function confirmedBookingPlace(booking: { id: string; mode: ConsultationM
 
 export class ConsultationsService {
   private readonly defaultPractitionerId = PRACTITIONER_ID;
+
+  /**
+   * Confirms a captured consultation against its original requested slot. If the reservation
+   * expired, the slot is reclaimed only when it is still free; this method never chooses a new
+   * appointment time.
+   */
+  public async confirmCapturedBookingForOrder(orderId: string): Promise<boolean> {
+    try {
+      const booking = await prisma.$transaction(async (tx) => {
+        const lockedOrders = await tx.$queryRaw<Array<{ id: string; status: string; paymentStatus: string }>>`
+          SELECT id, status::text, "paymentStatus"::text
+          FROM "orders"
+          WHERE id = ${orderId}
+          FOR UPDATE;
+        `;
+        const order = lockedOrders[0];
+        if (!order || order.paymentStatus !== PaymentStatus.CAPTURED) return null;
+
+        await tx.$queryRaw`
+          SELECT id FROM "order_items" WHERE "orderId" = ${orderId} ORDER BY id ASC FOR UPDATE;
+        `;
+
+        const current = await tx.consultationBooking.findFirst({
+          where: { orderId },
+          include: { order: { select: { paymentStatus: true } } },
+        });
+        if (!current || current.deletedAt) return null;
+        if (current.status === BookingStatus.CONFIRMED) return current;
+
+        const expiredReservation =
+          current.status === BookingStatus.CANCELLED && current.cancellationReason === 'RESERVATION_EXPIRED';
+        if (current.status !== BookingStatus.PENDING_PAYMENT && !expiredReservation) return null;
+
+        const slotRange = current.date && current.startTime && current.endTime
+          ? {
+              date: current.date,
+              range: {
+                startMinute: parseTimeOfDay(current.startTime),
+                endMinute: parseTimeOfDay(current.endTime),
+              },
+            }
+          : null;
+        if (current.mode !== ConsultationMode.MESSAGE && !slotRange) return null;
+
+        if (slotRange) {
+          await claimSlot(tx, {
+            bookingId: current.id,
+            date: slotRange.date,
+            range: slotRange.range,
+            status: 'BOOKED',
+          });
+        }
+
+        const updated = await tx.consultationBooking.updateMany({
+          where: {
+            id: current.id,
+            OR: [
+              { status: BookingStatus.PENDING_PAYMENT },
+              { status: BookingStatus.CANCELLED, cancellationReason: 'RESERVATION_EXPIRED' },
+            ],
+          },
+          data: {
+            status: BookingStatus.CONFIRMED,
+            confirmedAt: new Date(),
+            reservationExpiresAt: null,
+            cancellationReason: null,
+            meetingLink: null,
+            locationAddress: current.mode === ConsultationMode.IN_PERSON
+              ? 'Astro Sushil Vedic Centre, Sector 18, Noida / Delhi NCR'
+              : null,
+          },
+        });
+        if (updated.count !== 1) return null;
+
+        await tx.order.update({
+          where: { id: orderId },
+          data: { fulfillmentStatus: FulfillmentStatus.SCHEDULED },
+        });
+        return current;
+      });
+
+      if (!booking) return false;
+      if (booking.status !== BookingStatus.CONFIRMED) {
+        await notificationService.sendNotification({
+          userId: booking.userId,
+          type: 'BOOKING_CONFIRMED',
+          entityId: booking.id,
+          route: 'OPEN_CONSULTATIONS',
+          templateData: {
+            consultationTitle: booking.title,
+            date: booking.date,
+            startTime: booking.startTime,
+            endTime: booking.endTime,
+            mode: booking.mode,
+            amountMinor: booking.amountPaise,
+          },
+        });
+      }
+      return true;
+    } catch (error) {
+      if (error instanceof ConflictError) {
+        logger.warn({ orderId }, '[ConsultationsService] Captured payment kept as a staff payment conflict because the original slot is no longer available');
+        return false;
+      }
+      throw error;
+    }
+  }
   private readonly defaultPractitionerName = PRACTITIONER_NAME;
   private readonly reservationTimeoutMinutes = RESERVATION_HOLD_MINUTES;
 
@@ -481,7 +589,7 @@ export class ConsultationsService {
     const expectedCurrency = booking.order.paidCurrency || booking.order.currency;
     const gatewayPayment = await paymentService.fetchRazorpayPayment(input.razorpayPaymentId);
     if (gatewayPayment) {
-      const settled = gatewayPayment.status === 'captured' || gatewayPayment.status === 'authorized';
+      const settled = gatewayPayment.status === 'captured';
       if (
         gatewayPayment.id !== input.razorpayPaymentId ||
         gatewayPayment.orderId !== booking.order.razorpayOrderId ||
@@ -518,25 +626,30 @@ export class ConsultationsService {
       let consultUnitId: string | null = null;
       let invoiceNumber: string | null = null;
 
-      // 0. Take the slot for good. Refuses if, after this booking's hold expired, the time
-      //    went to someone else; nothing below is written in that case.
-      //    A MESSAGE consultation holds no time.
-      if (slotRange) {
-        await claimSlot(tx, { bookingId: booking.id, date: slotRange.date, range: { startMinute: slotRange.startMinute, endMinute: slotRange.endMinute }, status: 'BOOKED' });
-      }
-
-      // 1. Update order and create fulfillment units
+      // Lock the order and its lines before taking the calendar lock. Expiry and settlement use
+      // this same order-first hierarchy, so a captured payment cannot race a freed reservation.
+      let lockedOrders: Array<{ id: string; status: string }> = [];
       if (booking.orderId) {
-        // Lock Order FIRST
-        const lockedOrders = await tx.$queryRaw<Array<{ id: string; status: string }>>`
+        lockedOrders = await tx.$queryRaw<Array<{ id: string; status: string }>>`
           SELECT id, status::text FROM "orders" WHERE id = ${booking.orderId} FOR UPDATE;
         `;
-
-        // Lock OrderItems SECOND
         await tx.$queryRaw`
           SELECT id FROM "order_items" WHERE "orderId" = ${booking.orderId} ORDER BY id ASC FOR UPDATE;
         `;
+      }
 
+      // Take the slot only after the order is serialized. A MESSAGE consultation has no slot.
+      if (slotRange) {
+        await claimSlot(tx, {
+          bookingId: booking.id,
+          date: slotRange.date,
+          range: { startMinute: slotRange.startMinute, endMinute: slotRange.endMinute },
+          status: 'BOOKED',
+        });
+      }
+
+      // Update order and create fulfillment units after the slot is safely claimed.
+      if (booking.orderId) {
         // Transition order to PAID atomically if not already PAID
         if (lockedOrders[0]?.status !== 'PAID') {
           await tx.$executeRaw`

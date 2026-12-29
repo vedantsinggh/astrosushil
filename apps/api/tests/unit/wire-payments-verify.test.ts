@@ -146,6 +146,27 @@ describe('commerce verifyPayment with product lines', () => {
     expect(shop.notifyOrderStatus).not.toHaveBeenCalled();
   });
 
+  it('does not treat an authorized but uncaptured gateway payment as settled', async () => {
+    mocks.paymentService.fetchRazorpayPayment.mockResolvedValue({
+      id: 'pay_1',
+      orderId: 'order_rzp_1',
+      amount: 129900,
+      currency: 'INR',
+      status: 'authorized',
+      raw: { id: 'pay_1' },
+    });
+
+    await expect(service.verifyPayment(VERIFY, USER)).rejects.toMatchObject({
+      code: 'PAYMENT_MISMATCH',
+    });
+
+    expect(prisma.$transaction).not.toHaveBeenCalled();
+    expect(tx.$executeRaw).not.toHaveBeenCalled();
+    expect(shop.applyPaidEffects).not.toHaveBeenCalled();
+    expect(mocks.settleOrderPaid).not.toHaveBeenCalled();
+    expect(mocks.sendNotification).not.toHaveBeenCalled();
+  });
+
   it('the webhook (or the shop verification) claimed it first: under the lock nothing is applied again', async () => {
     lockedStatus('PAID');
     await service.verifyPayment(VERIFY, USER);

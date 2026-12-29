@@ -305,6 +305,7 @@ describe('individual scheduler switches (default on, as in production)', () => {
     expect(messagingSweepFlags({ OUTBOX_DISPATCH_SCHEDULER_ENABLED: 'false' }).outboxDispatch).toBe(false);
     expect(messagingSweepFlags({ REPORT_RELEASE_SCHEDULER_ENABLED: 'false' })).toMatchObject({ reportRelease: false, outboxDispatch: true });
     expect(messagingSweepFlags({ CONSULTATION_REMINDER_SCHEDULER_ENABLED: 'FALSE' }).consultationReminder).toBe(false);
+    expect(messagingSweepFlags({ WEBINAR_REMINDER_SCHEDULER_ENABLED: 'false' }).webinarReminder).toBe(false);
     expect(messagingSweepFlags({ OTP_CLEANUP_SCHEDULER_ENABLED: 'false' }).otpCleanup).toBe(false);
     expect(messagingSweepFlags({ OTP_CLEANUP_SCHEDULER_ENABLED: 'true' }).otpCleanup).toBe(true);
   });

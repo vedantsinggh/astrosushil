@@ -122,12 +122,34 @@ describe('releaseExpiredHolds', () => {
     expect(tx.consultationBooking.findMany.mock.calls[0][0].where).toMatchObject({
       status: 'PENDING_PAYMENT',
       reservationExpiresAt: { lte: NOW },
+      OR: [
+        { orderId: null },
+        { order: { is: { paymentStatus: { not: 'CAPTURED' } } } },
+      ],
     });
     expect(tx.appointmentSlot.updateMany.mock.calls[0][0].data).toEqual({ status: 'AVAILABLE', bookingId: null, lockedUntil: null });
     expect(tx.consultationBooking.updateMany).toHaveBeenCalledWith({
-      where: { id: { in: ['old1', 'old2'] }, status: 'PENDING_PAYMENT' },
+      where: {
+        id: { in: ['old1', 'old2'] },
+        status: 'PENDING_PAYMENT',
+        OR: [
+          { orderId: null },
+          { order: { is: { paymentStatus: { not: 'CAPTURED' } } } },
+        ],
+      },
       data: { status: 'CANCELLED', cancellationReason: 'RESERVATION_EXPIRED' },
     });
+  });
+
+  it('does not release or cancel an expired reservation whose order is captured', async () => {
+    tx.consultationBooking.findMany.mockResolvedValue([]);
+
+    expect(await releaseExpiredHolds(asTx(tx), NOW)).toBe(0);
+
+    const where = tx.consultationBooking.findMany.mock.calls[0][0].where;
+    expect(where.OR).toContainEqual({ order: { is: { paymentStatus: { not: 'CAPTURED' } } } });
+    expect(tx.consultationBooking.updateMany).not.toHaveBeenCalled();
+    expect(tx.appointmentSlot.updateMany.mock.calls[0][0].where.AND[1].OR).toEqual([{ bookingId: null }]);
   });
 
   it('cancels nothing when no hold has expired', async () => {

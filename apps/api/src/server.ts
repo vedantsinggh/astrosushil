@@ -7,6 +7,7 @@ import { registerContactInquiryNotifier } from './modules/content/contact-inquir
 import { registerSiteSettingsSellerDetails } from './modules/invoices/site-settings-seller.provider';
 import { registerImageProcessor } from './modules/uploads/image-processor';
 import { enforceDeploymentSafety } from './services/deployment-safety';
+import { paymentHealthMonitorScheduler } from './modules/payments/payment-health.service';
 
 setProcessRole('api');
 
@@ -53,6 +54,10 @@ const start = async () => {
     careerReportWorker.startInProcessDispatcher();
   }
 
+  // An API-process monitor can alert on a stopped background worker without sharing its loop.
+  // Automatic alerts remain off unless explicitly enabled by PAYMENT_ADMIN_ALERTS_ENABLED=true.
+  paymentHealthMonitorScheduler.start();
+
   // pm2 wait_ready (zero-downtime reload): the new instance is listening.
   if (process.send) process.send('ready');
 };
@@ -62,6 +67,7 @@ let shuttingDown = false;
 const shutdown = async (signal: string) => {
   if (shuttingDown) return;
   shuttingDown = true;
+  paymentHealthMonitorScheduler.stop();
   app.log.info(`Received ${signal}. Shutting down server gracefully...`);
   try {
     // Stop claiming reports and release (or finish) the ones running in this process

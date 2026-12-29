@@ -22,7 +22,7 @@ const mocks = vi.hoisted(() => {
     tx,
     state,
     prisma: {
-      webhookEvent: { findUnique: vi.fn(), create: vi.fn() },
+      webhookEvent: { findUnique: vi.fn(), create: vi.fn(), update: vi.fn() },
       order: { findUnique: vi.fn(), update: vi.fn(), updateMany: vi.fn() },
       consultationBooking: { findFirst: vi.fn(), update: vi.fn() },
       appointmentSlot: { findFirst: vi.fn(), update: vi.fn(), updateMany: vi.fn() },
@@ -56,6 +56,7 @@ const mocks = vi.hoisted(() => {
       log.push('settleOrderPaid');
       return { transactionId: 't1', invoice: { number: null, status: 'PENDING' } };
     }),
+    confirmCapturedBookingForOrder: vi.fn(async () => true),
     recordCaptureForCancelledOrder: vi.fn(async () => {
       log.push(`recordCaptureForCancelledOrder(inTx=${state.inTransaction})`);
       return { transactionId: 't1', recorded: true };
@@ -82,6 +83,9 @@ vi.mock('../../src/modules/commerce/money/settlement', () => ({
 }));
 vi.mock('../../src/modules/transactions/transactions.service', () => ({
   transactionsService: { markOrderFailed: mocks.markOrderFailed },
+}));
+vi.mock('../../src/modules/consultations/consultations.service', () => ({
+  consultationsService: { confirmCapturedBookingForOrder: mocks.confirmCapturedBookingForOrder },
 }));
 
 import { webhooksRoutes } from '../../src/modules/webhooks/webhooks.routes';
@@ -110,7 +114,7 @@ function captured(overrides: Record<string, unknown> = {}) {
   return {
     event: 'payment.captured',
     event_id: `evt_${Math.random().toString(36).slice(2)}`,
-    payload: { payment: { entity: { id: 'pay_1', order_id: 'order_rzp_1', amount: 129900, currency: 'INR', ...overrides } } },
+    payload: { payment: { entity: { id: 'pay_1', order_id: 'order_rzp_1', amount: 129900, currency: 'INR', status: 'captured', captured: true, ...overrides } } },
   };
 }
 
@@ -142,6 +146,7 @@ beforeEach(() => {
   log.length = 0;
   prisma.webhookEvent.findUnique.mockResolvedValue(null);
   prisma.webhookEvent.create.mockResolvedValue({});
+  prisma.webhookEvent.update.mockResolvedValue({});
   prisma.order.findUnique.mockResolvedValue(order());
   prisma.order.updateMany.mockResolvedValue({ count: 1 });
   prisma.consultationBooking.findFirst.mockResolvedValue(null);
@@ -149,6 +154,17 @@ beforeEach(() => {
 });
 
 describe('payment.captured for a product order', () => {
+  it('rejects a webhook whose payment entity is not confirmed captured', async () => {
+    const res = await post(captured({ status: 'authorized', captured: false }));
+
+    expect(res.statusCode).toBe(400);
+    expect(res.json().error.code).toBe('PAYMENT_NOT_CAPTURED');
+    expect(prisma.order.findUnique).not.toHaveBeenCalled();
+    expect(prisma.webhookEvent.update).toHaveBeenCalledWith(expect.objectContaining({
+      data: expect.objectContaining({ status: 'REJECTED' }),
+    }));
+  });
+
   it('applies the shop effects inside the paying transaction, before settlement, and notifies after commit', async () => {
     const res = await post(captured());
     expect(res.statusCode).toBe(200);
@@ -232,13 +248,29 @@ describe('payment.captured for a product order', () => {
     expect(shop.applyPaidEffects).toHaveBeenCalledTimes(1);
   });
 
-  it('if applying the effects fails, the order is not left paid and the event is not recorded', async () => {
+  it('if applying the effects fails, the order rolls back and the durable event is marked retryable', async () => {
     shop.applyPaidEffects.mockRejectedValueOnce(new Error('stock table locked'));
     const res = await post(captured());
     expect(res.statusCode).toBe(500);
     expect(mocks.settleOrderPaid).not.toHaveBeenCalled(); // the transaction threw before settlement: it rolls back
     expect(shop.notifyOrderStatus).not.toHaveBeenCalled();
-    expect(prisma.webhookEvent.create).not.toHaveBeenCalled(); // so the gateway's retry is processed
+    expect(prisma.webhookEvent.create).toHaveBeenCalledTimes(1);
+    expect(prisma.webhookEvent.update).toHaveBeenLastCalledWith(expect.objectContaining({
+      where: expect.objectContaining({ eventId: expect.any(String) }),
+      data: expect.objectContaining({ status: 'FAILED', processedAt: null, leaseExpiresAt: null }),
+    }));
+  });
+
+  it('persists the verified payload before settlement and marks it processed after commit', async () => {
+    const response = await post(captured());
+
+    expect(response.statusCode).toBe(200);
+    expect(prisma.webhookEvent.create).toHaveBeenCalledWith(expect.objectContaining({
+      data: expect.objectContaining({ status: 'PROCESSING', attemptCount: 1, processedAt: null }),
+    }));
+    expect(prisma.webhookEvent.update).toHaveBeenLastCalledWith(expect.objectContaining({
+      data: expect.objectContaining({ status: 'PROCESSED', leaseExpiresAt: null, nextAttemptAt: null }),
+    }));
   });
 });
 

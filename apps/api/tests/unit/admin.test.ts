@@ -23,6 +23,7 @@ describe('Admin Module Permissions & Validation Tests', () => {
       expect(permissions).toContain('subscriptions:read');
       expect(permissions).toContain('plans:read');
       expect(permissions).toContain('payments:read');
+      expect(permissions).toContain('payments:verify_sync');
       expect(permissions).toContain('entitlements:read');
       expect(permissions).toContain('jyoti:read');
       expect(permissions).toContain('system:read');
@@ -35,6 +36,7 @@ describe('Admin Module Permissions & Validation Tests', () => {
       expect(permissions).toContain('users:read');
       expect(permissions).toContain('subscriptions:read');
       expect(permissions).toContain('payments:read');
+      expect(permissions).toContain('payments:verify_sync');
       expect(permissions).not.toContain('users:update_role');
       expect(hasPermission('ADMIN', 'users:update_role')).toBe(false);
     });
@@ -45,6 +47,7 @@ describe('Admin Module Permissions & Validation Tests', () => {
       expect(permissions).toContain('subscriptions:read');
       expect(permissions).toContain('plans:read');
       expect(permissions).toContain('entitlements:read');
+      expect(permissions).not.toContain('payments:verify_sync');
       expect(permissions).not.toContain('users:update_role');
       expect(hasPermission('SUPPORT', 'users:update_role')).toBe(false);
     });

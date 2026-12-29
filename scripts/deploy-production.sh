@@ -49,6 +49,11 @@ done
 
 [[ -n "$MODE" ]] || die "Specify one action: --preflight | --dry-run | --prepare | --migrate-only | --deploy | --rollback"
 
+if [[ -f "$PROD_ROOT/overrides/webinar-admin-only.yml" ]] &&
+   [[ "$MODE" == "prepare" || "$MODE" == "migrate-only" || "$MODE" == "deploy" ]]; then
+  die "Standard deployment is blocked: it does not preserve the active guest-checkout and webinar configuration. Review the integrated deployment before continuing."
+fi
+
 assert_safe_prod_root
 
 if [[ "$MODE" == "preflight" ]]; then

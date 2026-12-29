@@ -53,6 +53,7 @@ const NAV_SECTIONS: NavSection[] = [
       { label: 'GST Report', href: '/gst-report', perm: 'gst_report:read', icon: 'rupee', keywords: 'tax' },
       { label: 'Payment Conflicts', href: '/transactions/payment-conflicts', perm: 'bookings:read', icon: 'alert' },
       { label: 'Unapplied Payments', href: '/transactions/unapplied-payments', perm: 'transactions:read', icon: 'clock' },
+      { label: 'Payment Health', href: '/payment-health', perm: 'payments:read', icon: 'activity', keywords: 'webhook reconciliation worker' },
     ],
   },
   {

@@ -26,7 +26,7 @@ export async function assertGatewayPaymentMatches(order: PayableOrder, razorpayP
   const payment = await paymentService.fetchRazorpayPayment(razorpayPaymentId);
   if (!payment) return null;
 
-  const settled = payment.status === 'captured' || payment.status === 'authorized';
+  const settled = payment.status === 'captured';
   if (
     payment.id !== razorpayPaymentId ||
     payment.orderId !== order.razorpayOrderId ||

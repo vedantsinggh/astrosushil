@@ -1,6 +1,7 @@
 import { describe, it, expect, beforeAll, afterAll, vi } from 'vitest';
 import crypto from 'crypto';
 import fs from 'fs';
+import os from 'os';
 import path from 'path';
 import { FastifyInstance } from 'fastify';
 import '@fastify/jwt';
@@ -27,11 +28,12 @@ import {
 describe('Phase 11: Staging Deployment and Acceptance Verification Suite', () => {
   let app: FastifyInstance;
   let previousReportSendDelayHours: string | undefined;
+  let previousStorageDir: string | undefined;
 
   // Staging environment parameters
   const stagingKeySecret = 'test_staging_secret_key_abcdef123456';
   const stagingWebhookSecret = 'test_staging_webhook_secret_xyz98765';
-  const stagingStorageDir = '/tmp/astro-sushil/staging-storage';
+  const stagingStorageDir = fs.mkdtempSync(path.join(os.tmpdir(), 'astro-staging-storage-'));
 
   let stagingUserA: any;
   let stagingUserB: any;
@@ -42,6 +44,7 @@ describe('Phase 11: Staging Deployment and Acceptance Verification Suite', () =>
 
   beforeAll(async () => {
     previousReportSendDelayHours = process.env.REPORT_SEND_DELAY_HOURS;
+    previousStorageDir = process.env.STORAGE_LOCAL_DIR;
     process.env.REPORT_SEND_DELAY_HOURS = '0';
     // 1. Configure staging environment variables
     process.env.NODE_ENV = 'test';
@@ -143,6 +146,12 @@ describe('Phase 11: Staging Deployment and Acceptance Verification Suite', () =>
     } else {
       process.env.REPORT_SEND_DELAY_HOURS = previousReportSendDelayHours;
     }
+    if (previousStorageDir === undefined) {
+      delete process.env.STORAGE_LOCAL_DIR;
+    } else {
+      process.env.STORAGE_LOCAL_DIR = previousStorageDir;
+    }
+    fs.rmSync(stagingStorageDir, { recursive: true, force: true });
     await app.close();
   });
 

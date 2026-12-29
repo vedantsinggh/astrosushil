@@ -11,7 +11,11 @@ import { webReportsService } from '../web-astrology/web-reports.service';
 import { transactionsService } from '../transactions/transactions.service';
 import { webinarEntitlementService } from '../webinars/webinar-entitlement.service';
 import { webinarNotificationsService } from '../webinars/webinar-notifications.service';
-import { OrderStatus, PaymentStatus, RefundStatus, BookingStatus, SlotStatus, ConsultationMode, FulfillmentStatus, FulfillmentUnitStatus, OrderItemType, EntitlementSource, EntitlementStatus, SalePaymentMethod } from '@prisma/client';
+import { consultationsService } from '../consultations/consultations.service';
+import { OrderStatus, PaymentStatus, RefundStatus, BookingStatus, SlotStatus, FulfillmentStatus, FulfillmentUnitStatus, OrderItemType, EntitlementSource, EntitlementStatus, SalePaymentMethod } from '@prisma/client';
+
+/** Process-local capability used only by the worker's unbound in-process Fastify instance. */
+export const INTERNAL_PAYMENT_WEBHOOK_REPLAY_TOKEN = crypto.randomBytes(32).toString('hex');
 
 /**
  * What `payment.captured` did with the order, decided under the order row lock:
@@ -44,8 +48,10 @@ export async function webhooksRoutes(fastify: FastifyInstance, _options: Fastify
         });
       }
 
-      // 1. Verify webhook signature against raw request body
-      const isValid = paymentService.verifyWebhookSignature(rawBody, signature);
+      // Worker replay uses a process-local capability and only reaches a Fastify instance that
+      // listens in memory. External requests must always pass Razorpay HMAC verification.
+      const isInternalReplay = request.headers['x-payment-webhook-replay'] === INTERNAL_PAYMENT_WEBHOOK_REPLAY_TOKEN;
+      const isValid = isInternalReplay || paymentService.verifyWebhookSignature(rawBody, signature);
       if (!isValid) {
         logger.warn('Razorpay webhook signature verification failed');
         return reply.status(400).send({
@@ -74,14 +80,56 @@ export async function webhooksRoutes(fastify: FastifyInstance, _options: Fastify
         payload.id ||
         crypto.createHash('sha256').update(rawBody).digest('hex');
 
-      const existingEvent = await prisma.webhookEvent.findUnique({
+      let existingEvent = await prisma.webhookEvent.findUnique({
         where: { eventId },
       });
 
       if (existingEvent) {
-        logger.info({ eventId, event: payload.event }, 'Webhook event already processed (idempotent duplicate)');
-        return reply.status(200).send({ status: 'ok', message: 'Event already processed', duplicate: true, received: true });
+        if (existingEvent.status === 'PROCESSED' || existingEvent.status === 'REJECTED') {
+          logger.info({ eventId, event: payload.event }, 'Webhook event already completed (idempotent duplicate)');
+          return reply.status(200).send({ status: 'ok', message: 'Event already processed', duplicate: true, received: true });
+        }
+        if (!isInternalReplay) {
+          return reply.status(200).send({ status: 'ok', message: 'Event durably received', duplicate: true, received: true, pending: true });
+        }
+      } else {
+        try {
+          existingEvent = await prisma.webhookEvent.create({
+            data: {
+              eventId,
+              eventType: payload.event,
+              payload,
+              status: 'PROCESSING',
+              attemptCount: 1,
+              leaseExpiresAt: new Date(Date.now() + 120_000),
+              processedAt: null,
+            },
+          });
+        } catch (error) {
+          if ((error as { code?: string })?.code !== 'P2002') throw error;
+          const racedEvent = await prisma.webhookEvent.findUnique({ where: { eventId } });
+          return reply.status(200).send({
+            status: 'ok',
+            message: 'Event durably received',
+            duplicate: true,
+            received: true,
+            pending: racedEvent?.status !== 'PROCESSED' && racedEvent?.status !== 'REJECTED',
+          });
+        }
       }
+
+      const updateEventStatus = async (status: string, lastError: string | null = null) => {
+        await prisma.webhookEvent.update({
+          where: { eventId },
+          data: {
+            status,
+            lastError,
+            leaseExpiresAt: null,
+            nextAttemptAt: status === 'FAILED' ? new Date() : null,
+            processedAt: status === 'PROCESSED' ? new Date() : null,
+          },
+        });
+      };
 
       // 3. Process event according to lifecycle state machine
       try {
@@ -94,6 +142,20 @@ export async function webhooksRoutes(fastify: FastifyInstance, _options: Fastify
               ? await bindPaymentLinkOrder(payload.payload?.payment_link?.entity, payload.payload?.payment?.entity?.order_id)
               : payload.payload?.payment?.entity?.order_id;
           const razorpayPaymentId = payload.payload?.payment?.entity?.id;
+          const gatewayPayment = payload.payload?.payment?.entity;
+          const hasContradictoryCaptureStatus =
+            (gatewayPayment?.status !== undefined && gatewayPayment.status !== 'captured') ||
+            (gatewayPayment?.captured !== undefined && gatewayPayment.captured !== true);
+          if (hasContradictoryCaptureStatus) {
+            await updateEventStatus('REJECTED', 'Gateway payment was not confirmed as captured');
+            return reply.status(400).send({
+              error: {
+                code: 'PAYMENT_NOT_CAPTURED',
+                message: 'Only a captured gateway payment can settle an order',
+                requestId: request.id,
+              },
+            });
+          }
           const capturedAmount = payload.payload?.payment?.entity?.amount;
           const paymentCurrency = payload.payload?.payment?.entity?.currency;
 
@@ -113,6 +175,7 @@ export async function webhooksRoutes(fastify: FastifyInstance, _options: Fastify
               // 0. In production a capture event must state its amount and currency.
               if (isProductionEnv && (typeof capturedAmount !== 'number' || !paymentCurrency)) {
                 logger.error({ orderId: order.id }, 'Webhook payment.captured without amount or currency: Rejecting capture transition');
+                await updateEventStatus('REJECTED', 'Captured payment amount or currency was missing');
                 return reply.status(400).send({
                   error: {
                     code: 'PAYMENT_AMOUNT_MISSING',
@@ -128,6 +191,7 @@ export async function webhooksRoutes(fastify: FastifyInstance, _options: Fastify
                   { orderId: order.id, expected: expectedAmount, actual: capturedAmount },
                   'Webhook payment amount mismatch: Rejecting capture transition'
                 );
+                await updateEventStatus('REJECTED', 'Captured payment amount did not match the order');
                 return reply.status(400).send({
                   error: {
                     code: 'PAYMENT_AMOUNT_MISMATCH',
@@ -143,6 +207,7 @@ export async function webhooksRoutes(fastify: FastifyInstance, _options: Fastify
                   { orderId: order.id, expected: expectedCurrency, actual: paymentCurrency },
                   'Webhook payment currency mismatch: Rejecting capture transition'
                 );
+                await updateEventStatus('REJECTED', 'Captured payment currency did not match the order');
                 return reply.status(400).send({
                   error: {
                     code: 'PAYMENT_CURRENCY_MISMATCH',
@@ -158,6 +223,7 @@ export async function webhooksRoutes(fastify: FastifyInstance, _options: Fastify
               // captured money is recorded in the ledger for staff instead of being dropped.
               if (order.status === OrderStatus.REFUNDED) {
                 logger.warn({ orderId: order.id, status: order.status }, 'Webhook payment.captured received for terminal order; skipping transition');
+                await updateEventStatus('PROCESSED');
                 return reply.status(200).send({ status: 'ok', message: 'Order in terminal state, ignoring capture', received: true });
               }
 
@@ -168,6 +234,7 @@ export async function webhooksRoutes(fastify: FastifyInstance, _options: Fastify
                 await fulfillmentService.createFulfillmentUnitsForOrder(order.id);
                 await fulfillmentService.reconcileOrderFulfillment(order.id);
                 logger.info({ orderId: order.id }, 'Order already PAID; webhook payment.captured idempotent confirmation');
+                await updateEventStatus('PROCESSED');
                 return reply.status(200).send({ status: 'ok', message: 'Order already paid', received: true, duplicate: true });
               }
 
@@ -264,40 +331,9 @@ export async function webhooksRoutes(fastify: FastifyInstance, _options: Fastify
                 }
               }
 
-              // Auto-confirm linked consultation booking if any
-                const linkedBooking = await prisma.consultationBooking.findFirst({
-                  where: { orderId: order.id },
-                });
-
-                if (linkedBooking && linkedBooking.status === BookingStatus.PENDING_PAYMENT) {
-                  const slot = await prisma.appointmentSlot.findFirst({
-                    where: { bookingId: linkedBooking.id },
-                  });
-
-                  // Late webhook check: ensure slot was not re-allocated
-                  if (slot) {
-                    await prisma.consultationBooking.update({
-                      where: { id: linkedBooking.id },
-                      data: {
-                        status: BookingStatus.CONFIRMED,
-                        confirmedAt: new Date(),
-                        reservationExpiresAt: null,
-                        meetingLink: null,
-                      },
-                    });
-                    await prisma.appointmentSlot.update({
-                      where: { id: slot.id },
-                      data: { status: SlotStatus.BOOKED, lockedUntil: null },
-                    });
-                    await prisma.order.update({
-                      where: { id: order.id },
-                      data: { fulfillmentStatus: FulfillmentStatus.SCHEDULED },
-                    });
-                    logger.info({ bookingId: linkedBooking.id }, 'Linked consultation booking CONFIRMED via webhook');
-                  } else {
-                    logger.warn({ bookingId: linkedBooking.id }, 'Slot no longer assigned to booking on late webhook confirmation');
-                  }
-                }
+              // Restore the original requested slot only when it remains free. A conflict stays
+              // visible to staff; the payment path never chooses a replacement appointment.
+              await consultationsService.confirmCapturedBookingForOrder(order.id);
 
                 // Auto-grant linked course entitlements if any
                 const courseItems = order.items?.filter((item) => item.itemType === OrderItemType.COURSE) || [];
@@ -490,18 +526,17 @@ export async function webhooksRoutes(fastify: FastifyInstance, _options: Fastify
         }
 
         // 4. Record webhook event for deduplication
-        await prisma.webhookEvent.create({
-          data: {
-            eventId,
-            eventType: payload.event,
-            payload: payload as any,
-            status: 'PROCESSED',
-          },
-        });
+        await updateEventStatus('PROCESSED');
 
         return reply.status(200).send({ status: 'ok', received: true });
       } catch (processingErr) {
         logger.error({ err: processingErr, eventId }, 'Error processing webhook event');
+        try {
+          const errorMessage = processingErr instanceof Error ? processingErr.message.slice(0, 1000) : 'Unknown processing failure';
+          await updateEventStatus('FAILED', errorMessage);
+        } catch (persistenceError) {
+          logger.error({ eventId, err: persistenceError }, 'Failed to persist webhook retry state');
+        }
         return reply.status(500).send({
           error: {
             code: 'WEBHOOK_PROCESSING_ERROR',

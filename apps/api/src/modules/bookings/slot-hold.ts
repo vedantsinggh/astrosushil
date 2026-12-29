@@ -18,7 +18,7 @@
  *      A hold that has expired is released here before a new claim, so the constraint never
  *      rejects a time that is really free.
  */
-import { BookingStatus, Prisma, SlotStatus } from '@prisma/client';
+import { BookingStatus, PaymentStatus, Prisma, SlotStatus } from '@prisma/client';
 import { prisma } from '../../services/prisma.service';
 import { ConflictError } from '../../errors/app-error';
 import { istInstant, formatTimeOfDay, MinuteRange } from '../availability/availability.time';
@@ -55,8 +55,9 @@ export async function lockCalendar(tx: Tx): Promise<void> {
 }
 
 /**
- * Release holds whose payment window has passed: the slot becomes free and the unpaid booking
- * is cancelled with reason RESERVATION_EXPIRED. Returns how many bookings were cancelled.
+ * Release holds whose payment window has passed only while the linked order is not captured.
+ * Captured payments keep their original slot reserved for safe recovery or staff resolution.
+ * Returns how many unpaid bookings were cancelled.
  * With `within`, only holds overlapping that range are touched.
  */
 export async function releaseExpiredHolds(tx: Tx, now: Date = new Date(), within?: UtcRange): Promise<number> {
@@ -69,6 +70,10 @@ export async function releaseExpiredHolds(tx: Tx, now: Date = new Date(), within
     where: {
       status: BookingStatus.PENDING_PAYMENT,
       reservationExpiresAt: { lte: now },
+      OR: [
+        { orderId: null },
+        { order: { is: { paymentStatus: { not: PaymentStatus.CAPTURED } } } },
+      ],
       ...overlapBooking,
     },
     select: { id: true },
@@ -79,10 +84,20 @@ export async function releaseExpiredHolds(tx: Tx, now: Date = new Date(), within
     where: {
       status: SlotStatus.RESERVED,
       ...overlapSlot,
-      OR: [
-        { lockedUntil: null },
-        { lockedUntil: { lte: now } },
-        ...(expiredIds.length > 0 ? [{ bookingId: { in: expiredIds } }] : []),
+      AND: [
+        {
+          OR: [
+            { lockedUntil: null },
+            { lockedUntil: { lte: now } },
+            ...(expiredIds.length > 0 ? [{ bookingId: { in: expiredIds } }] : []),
+          ],
+        },
+        {
+          OR: [
+            { bookingId: null },
+            ...(expiredIds.length > 0 ? [{ bookingId: { in: expiredIds } }] : []),
+          ],
+        },
       ],
     },
     data: { status: SlotStatus.AVAILABLE, bookingId: null, lockedUntil: null },
@@ -91,7 +106,14 @@ export async function releaseExpiredHolds(tx: Tx, now: Date = new Date(), within
   if (expiredIds.length === 0) return 0;
 
   await tx.consultationBooking.updateMany({
-    where: { id: { in: expiredIds }, status: BookingStatus.PENDING_PAYMENT },
+    where: {
+      id: { in: expiredIds },
+      status: BookingStatus.PENDING_PAYMENT,
+      OR: [
+        { orderId: null },
+        { order: { is: { paymentStatus: { not: PaymentStatus.CAPTURED } } } },
+      ],
+    },
     data: { status: BookingStatus.CANCELLED, cancellationReason: 'RESERVATION_EXPIRED' },
   });
   return expiredIds.length;

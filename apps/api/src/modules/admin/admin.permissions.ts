@@ -16,6 +16,7 @@ export type Permission =
   | 'plans:read'
   | 'payments:read'
   | 'payments:refund'
+  | 'payments:verify_sync'
   | 'entitlements:read'
   | 'entitlements:grant'
   | 'entitlements:revoke'
@@ -154,6 +155,7 @@ const ROLE_PERMISSIONS: Record<AdminRole, Permission[]> = {
     'plans:read',
     'payments:read',
     'payments:refund',
+    'payments:verify_sync',
     'entitlements:read',
     'entitlements:grant',
     'entitlements:revoke',
@@ -276,6 +278,7 @@ const ROLE_PERMISSIONS: Record<AdminRole, Permission[]> = {
     'plans:read',
     'payments:read',
     'payments:refund',
+    'payments:verify_sync',
     'entitlements:read',
     'entitlements:grant',
     'entitlements:revoke',

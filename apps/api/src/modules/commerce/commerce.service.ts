@@ -400,7 +400,7 @@ export class CommerceService {
     const expectedCurrency = order.paidCurrency || order.currency;
     const gatewayPayment = await paymentService.fetchRazorpayPayment(input.razorpayPaymentId);
     if (gatewayPayment) {
-      const settled = gatewayPayment.status === 'captured' || gatewayPayment.status === 'authorized';
+      const settled = gatewayPayment.status === 'captured';
       if (
         gatewayPayment.id !== input.razorpayPaymentId ||
         gatewayPayment.orderId !== order.razorpayOrderId ||
