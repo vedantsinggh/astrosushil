@@ -97,6 +97,13 @@ function parseShippingPaise(value: string): number | undefined | null {
   return Number.isSafeInteger(paise) ? paise : null;
 }
 
+function gstSummaryLabel(taxPaise: number, taxAddedPaise: number): string {
+  if (taxPaise <= 0) return "GST";
+  if (taxAddedPaise <= 0) return "GST (Included)";
+  if (taxAddedPaise >= taxPaise) return "GST (Added)";
+  return "GST (Included + Added)";
+}
+
 function ProductSearch({ onPick }: { onPick: (product: ShopProduct) => void }) {
   const [term, setTerm] = useState("");
   const debounced = useDebounced(term, 350);
@@ -1095,15 +1102,27 @@ function OrderProductScreen({ onAnother }: { onAnother: () => void }) {
 
       {ships && (
         <div className="card" style={{ marginBottom: "1.5rem" }}>
-          <SectionTitle>Shipping charge</SectionTitle>
+          <SectionTitle>Shipping Charges</SectionTitle>
           <div
             style={{
               display: "grid",
-              gridTemplateColumns: "repeat(auto-fit, minmax(135px, 1fr))",
-              gap: "0.6rem",
-              alignItems: "end",
+              gap: "0.75rem",
             }}
           >
+            <p
+              style={{
+                color: "var(--text-secondary)",
+                fontSize: "0.85rem",
+                margin: 0,
+              }}
+            >
+              Default shipping amount:{" "}
+              <strong>
+                {quote
+                  ? formatPaise(quote.defaultShippingPaise)
+                  : "Shown after the server quote loads"}
+              </strong>
+            </p>
             <Field
               label="Shipping amount (₹)"
               hint="Leave blank to use the server-calculated default."
@@ -1127,20 +1146,29 @@ function OrderProductScreen({ onAnother }: { onAnother: () => void }) {
                 aria-label="Shipping charge in rupees"
               />
             </Field>
-            <button
-              type="button"
-              className="btn btn-secondary"
-              onClick={() => setShippingOverrideText("0")}
+            <div
+              style={{
+                display: "flex",
+                flexWrap: "wrap",
+                gap: "0.6rem",
+                alignItems: "center",
+              }}
             >
-              Free Shipping
-            </button>
-            <button
-              type="button"
-              className="btn btn-secondary"
-              onClick={() => setShippingOverrideText("")}
-            >
-              Reset to Default
-            </button>
+              <button
+                type="button"
+                className="btn btn-secondary"
+                onClick={() => setShippingOverrideText("0")}
+              >
+                Free Shipping
+              </button>
+              <button
+                type="button"
+                className="btn btn-secondary"
+                onClick={() => setShippingOverrideText("")}
+              >
+                Reset to Default
+              </button>
+            </div>
           </div>
           {quote && (
             <p
@@ -1150,8 +1178,7 @@ function OrderProductScreen({ onAnother }: { onAnother: () => void }) {
                 marginTop: "0.5rem",
               }}
             >
-              Default: {formatPaise(quote.defaultShippingPaise)}. The final
-              payable amount uses the selected shipping charge.
+              The final payable amount uses the selected shipping charge.
             </p>
           )}
         </div>
@@ -1325,7 +1352,7 @@ function OrderProductScreen({ onAnother }: { onAnother: () => void }) {
                   .join("; ")}
               </InfoBox>
             )}
-            <KeyValue label="Items">
+            <KeyValue label="Subtotal">
               {formatPaise(quote.itemsTotalPaise)}
             </KeyValue>
             {quote.discountPaise > 0 && (
@@ -1341,12 +1368,9 @@ function OrderProductScreen({ onAnother }: { onAnother: () => void }) {
                 ? "Choose an address"
                 : formatPaise(quote.shippingPaise)}
             </KeyValue>
-            {typeof shippingOverridePaise === "number" && (
-              <KeyValue label="Default shipping">
-                {formatPaise(quote.defaultShippingPaise)}
-              </KeyValue>
-            )}
-            <KeyValue label="GST (included or added)">
+            <KeyValue
+              label={gstSummaryLabel(quote.taxPaise, quote.taxAddedPaise)}
+            >
               {formatPaise(quote.taxPaise)}
             </KeyValue>
             <KeyValue label={isFree ? "Value (customer pays ₹0)" : "Total"}>

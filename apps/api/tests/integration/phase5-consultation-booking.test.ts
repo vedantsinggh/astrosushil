@@ -12,6 +12,7 @@ describe('Phase 5: Online Consultations & Appointment Booking Suite', { timeout:
   let tokenB: string;
   let profileA: any;
   let adminUser: any;
+  const createdConsultationTypeIds: string[] = [];
 
   beforeAll(async () => {
     process.env.RAZORPAY_KEY_SECRET = 'test_razorpay_secret_for_local_development_12345';
@@ -91,6 +92,9 @@ describe('Phase 5: Online Consultations & Appointment Booking Suite', { timeout:
     await prisma.birthProfile.deleteMany({
       where: { id: profileA.id },
     });
+    await prisma.consultationType.deleteMany({
+      where: { id: { in: createdConsultationTypeIds } },
+    });
     await prisma.user.deleteMany({
       where: { id: { in: [userA.id, userB.id, adminUser.id] } },
     });
@@ -133,6 +137,68 @@ describe('Phase 5: Online Consultations & Appointment Booking Suite', { timeout:
     expect(instant).toBeDefined();
     expect(instant.pricePaise).toBe(10000000); // ₹1,00,000
     expect(instant.responseDays).toBe(1);
+  });
+
+  it('stores website Single Question birth details and returns them to Admin', async () => {
+    const catalogId = `single-question-${crypto.randomUUID()}`;
+    const type = await prisma.consultationType.create({
+      data: {
+        title: 'Single Question Birth Details Test',
+        kind: 'NORMAL',
+        includes: [],
+        durationMinutes: 0,
+        responseDays: 1,
+        modes: {
+          create: {
+            mode: 'MESSAGE',
+            catalogId,
+            pricePaise: 10000,
+            gstEnabled: true,
+            gstRateBasisPoints: 0,
+            gstType: 'INCLUSIVE',
+          },
+        },
+      },
+    });
+    createdConsultationTypeIds.push(type.id);
+
+    const bookingResponse = await app.inject({
+      method: 'POST',
+      url: '/api/v1/consultation/book',
+      headers: { authorization: `Bearer ${tokenA}` },
+      payload: {
+        consultationId: catalogId,
+        mode: 'message',
+        name: 'Client Aarav',
+        phone: userA.phoneNumber,
+        dob: '1992-04-17',
+        tob: '08:35',
+        pob: 'Pune, Maharashtra',
+        notes: 'Single Question test booking',
+      },
+    });
+
+    expect(bookingResponse.statusCode).toBe(201);
+    const bookingId = JSON.parse(bookingResponse.payload).data.booking.id;
+    const adminToken = app.jwt.sign({
+      sub: adminUser.id,
+      id: adminUser.id,
+      role: 'ADMIN',
+    });
+    const adminResponse = await app.inject({
+      method: 'GET',
+      url: `/api/v1/admin/bookings/${bookingId}`,
+      headers: { authorization: `Bearer ${adminToken}` },
+    });
+
+    expect(adminResponse.statusCode).toBe(200);
+    expect(JSON.parse(adminResponse.payload).data).toMatchObject({
+      id: bookingId,
+      mode: 'MESSAGE',
+      submittedBirthDate: '1992-04-17',
+      submittedBirthTime: '08:35',
+      submittedBirthPlace: 'Pune, Maharashtra',
+    });
   });
 
   // ---------------------------------------------------------------------------
