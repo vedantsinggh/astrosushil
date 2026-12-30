@@ -5,17 +5,22 @@ import {
   PaymentStatus,
   Prisma,
   SalePaymentMethod,
-} from '@prisma/client';
-import { z } from 'zod/v3';
-import { prisma } from '../../services/prisma.service';
-import { paymentService } from '../../services/payment.service';
-import { AppError, ConflictError, NotFoundError, ValidationError } from '../../errors/app-error';
-import { logger } from '../../utils/logger';
-import { settleOrderPaid } from '../commerce/money/settlement';
-import { fulfillmentService } from '../fulfillment/fulfillment.service';
-import { computeCartFromItems, ComputedCart } from '../cart/cart.service';
-import { PRODUCT_INCLUDE, ProductRow } from '../products/product-view';
-import { ShippingPolicy } from '../products/shop-pricing';
+} from "@prisma/client";
+import { z } from "zod/v3";
+import { prisma } from "../../services/prisma.service";
+import { paymentService } from "../../services/payment.service";
+import {
+  AppError,
+  ConflictError,
+  NotFoundError,
+  ValidationError,
+} from "../../errors/app-error";
+import { logger } from "../../utils/logger";
+import { settleOrderPaid } from "../commerce/money/settlement";
+import { fulfillmentService } from "../fulfillment/fulfillment.service";
+import { computeCartFromItems, ComputedCart } from "../cart/cart.service";
+import { PRODUCT_INCLUDE, ProductRow } from "../products/product-view";
+import { ShippingPolicy } from "../products/shop-pricing";
 import {
   manualPaymentSchema,
   resolveStaffCustomer,
@@ -27,8 +32,13 @@ import {
   withStaffMeta,
   type StaffActor,
   type StaffOrderMeta,
-} from '../staff-orders/staff-order-core';
-import { buildDraft, shopOrdersService, ShippingAddressSnapshot, snapshotAddress } from './shop-orders.service';
+} from "../staff-orders/staff-order-core";
+import {
+  buildDraft,
+  shopOrdersService,
+  ShippingAddressSnapshot,
+  snapshotAddress,
+} from "./shop-orders.service";
 
 /**
  * Staff order shop products for a customer (admin "Order product for customer"), built like the
@@ -63,12 +73,15 @@ const newAddressSchema = z
     city: z.string().trim().min(1).max(100),
     state: z.string().trim().min(1).max(100),
     postalCode: z.string().trim().min(3).max(12),
-    country: z.string().trim().min(2).max(60).default('India'),
-    countryCode: z.string().trim().length(2).toUpperCase().default('IN'),
+    country: z.string().trim().min(2).max(60).default("India"),
+    countryCode: z.string().trim().length(2).toUpperCase().default("IN"),
   })
   .strict();
 
-const addressSchema = z.union([z.object({ addressId: z.string().uuid() }).strict(), newAddressSchema]);
+const addressSchema = z.union([
+  z.object({ addressId: z.string().uuid() }).strict(),
+  newAddressSchema,
+]);
 
 const selectionFields = {
   ...staffCustomerFields,
@@ -77,6 +90,7 @@ const selectionFields = {
   /** Goods given to the customer in person: no address, no shipping, delivered once paid. */
   handedOver: z.boolean().default(false),
   couponCode: z.string().trim().min(3).max(20).optional(),
+  shippingOverridePaise: z.number().int().min(0).max(2_000_000_000).optional(),
 };
 
 export const createStaffProductOrderSchema = z
@@ -86,12 +100,17 @@ export const createStaffProductOrderSchema = z
     note: z.string().trim().max(1000).optional(),
   })
   .strict()
-  .refine((d) => Boolean(d.userId) || Boolean(d.name && d.phone), { message: STAFF_CUSTOMER_REQUIRED_MESSAGE, path: ['userId'] })
-  .refine((d) => d.payment.option !== 'COMPLIMENTARY' || !d.couponCode, {
-    message: 'A complimentary order has no coupon',
-    path: ['payment'],
+  .refine((d) => Boolean(d.userId) || Boolean(d.name && d.phone), {
+    message: STAFF_CUSTOMER_REQUIRED_MESSAGE,
+    path: ["userId"],
+  })
+  .refine((d) => d.payment.option !== "COMPLIMENTARY" || !d.couponCode, {
+    message: "A complimentary order has no coupon",
+    path: ["payment"],
   });
-export type CreateStaffProductOrderInput = z.infer<typeof createStaffProductOrderSchema>;
+export type CreateStaffProductOrderInput = z.infer<
+  typeof createStaffProductOrderSchema
+>;
 
 /**
  * Prices a selection without placing it. The customer is optional (a coupon needs one). While a
@@ -107,29 +126,44 @@ export const staffProductQuoteSchema = z
 export type StaffProductQuoteInput = z.infer<typeof staffProductQuoteSchema>;
 
 export const markStaffProductOrderPaidSchema = z
-  .object({ received: manualPaymentSchema, note: z.string().trim().max(1000).optional() })
+  .object({
+    received: manualPaymentSchema,
+    note: z.string().trim().max(1000).optional(),
+  })
   .strict();
-export type MarkStaffProductOrderPaidInput = z.infer<typeof markStaffProductOrderPaidSchema>;
+export type MarkStaffProductOrderPaidInput = z.infer<
+  typeof markStaffProductOrderPaidSchema
+>;
 
-export const resendStaffProductLinkSchema = z.object({ medium: z.enum(['sms', 'email']) }).strict();
+export const resendStaffProductLinkSchema = z
+  .object({ medium: z.enum(["sms", "email"]) })
+  .strict();
 
 export const staffProductOrderListQuerySchema = z.object({
-  status: z.enum(['ALL', 'WAITING', 'PAID', 'CANCELLED']).default('ALL'),
+  status: z.enum(["ALL", "WAITING", "PAID", "CANCELLED"]).default("ALL"),
   page: z.coerce.number().int().min(1).default(1),
   pageSize: z.coerce.number().int().min(1).max(100).default(25),
 });
 
 /** No shipping is charged on goods handed over in person. */
 const NO_SHIPPING: ShippingPolicy = { flatPaise: 0, freeFromPaise: null };
+const MAX_ORDER_AMOUNT_PAISE = 2_147_483_647;
 
 const ORDER_INCLUDE = {
   items: true,
   shopOrder: true,
-  user: { select: { id: true, fullName: true, email: true, phoneNumber: true } },
+  user: {
+    select: { id: true, fullName: true, email: true, phoneNumber: true },
+  },
 } satisfies Prisma.OrderInclude;
-type StaffProductOrderRow = Prisma.OrderGetPayload<{ include: typeof ORDER_INCLUDE }>;
+type StaffProductOrderRow = Prisma.OrderGetPayload<{
+  include: typeof ORDER_INCLUDE;
+}>;
 
-function view(order: StaffProductOrderRow, invoiceNumber: string | null = null) {
+function view(
+  order: StaffProductOrderRow,
+  invoiceNumber: string | null = null,
+) {
   const staff = staffMetaOf(order.metadata);
   return {
     id: order.id,
@@ -145,11 +179,18 @@ function view(order: StaffProductOrderRow, invoiceNumber: string | null = null) 
     discountPaise: order.discountAmount ?? 0,
     items: order.items.map((i) => {
       const meta = (i.metadata ?? {}) as { variantName?: string | null };
-      return { title: i.title, variantLabel: meta.variantName ?? null, quantity: i.quantity, totalPaise: i.totalAmount };
+      return {
+        title: i.title,
+        variantLabel: meta.variantName ?? null,
+        quantity: i.quantity,
+        totalPaise: i.totalAmount,
+      };
     }),
     customer: order.user,
     invoiceNumber,
     handedOver: Boolean(staff?.handedOver),
+    shippingOverridePaise: staff?.shippingOverride?.overriddenPaise ?? null,
+    defaultShippingPaise: staff?.shippingOverride?.originalPaise ?? null,
     listTotalPaise: staff?.listTotalPaise ?? null,
     paymentOption: staff?.paymentOption ?? null,
     paymentLink: staff?.paymentLink ?? null,
@@ -160,7 +201,15 @@ function view(order: StaffProductOrderRow, invoiceNumber: string | null = null) 
 }
 export type StaffProductOrderView = ReturnType<typeof view>;
 
-function priceSummary(cart: ComputedCart) {
+function priceSummary(cart: ComputedCart, shippingOverridePaise?: number) {
+  const shippingPaise = shippingOverridePaise ?? cart.priced.shippingPaise;
+  const totalPaise =
+    cart.priced.totalPaise + shippingPaise - cart.priced.shippingPaise;
+  if (totalPaise < 0 || totalPaise > MAX_ORDER_AMOUNT_PAISE) {
+    throw new ValidationError(
+      "The final order total is outside the supported range",
+    );
+  }
   return {
     items: cart.lines.map((l) => ({
       productId: l.productId,
@@ -180,15 +229,20 @@ function priceSummary(cart: ComputedCart) {
     couponError: cart.couponError?.message ?? null,
     taxPaise: cart.priced.taxTotalPaise,
     taxAddedPaise: cart.priced.taxAddedPaise,
-    shippingPaise: cart.priced.shippingPaise,
-    totalPaise: cart.priced.totalPaise,
+    defaultShippingPaise: cart.priced.shippingPaise,
+    shippingPaise,
+    totalPaise,
   };
 }
 
 export class StaffProductOrdersService {
   private async load(orderId: string): Promise<StaffProductOrderRow> {
-    const order = await prisma.order.findUnique({ where: { id: orderId }, include: ORDER_INCLUDE });
-    if (!order || !order.shopOrder || !staffMetaOf(order.metadata)) throw new NotFoundError('Staff product order not found');
+    const order = await prisma.order.findUnique({
+      where: { id: orderId },
+      include: ORDER_INCLUDE,
+    });
+    if (!order || !order.shopOrder || !staffMetaOf(order.metadata))
+      throw new NotFoundError("Staff product order not found");
     return order;
   }
 
@@ -209,59 +263,76 @@ export class StaffProductOrdersService {
   public async addresses(userId: string) {
     return prisma.shippingAddress.findMany({
       where: { userId },
-      orderBy: [{ isDefault: 'desc' }, { createdAt: 'desc' }],
+      orderBy: [{ isDefault: "desc" }, { createdAt: "desc" }],
     });
   }
 
   /** Prices the selection with the checkout's own cart pricing (nothing is saved). */
   private async price(
     userId: string | null,
-    input: Pick<StaffProductQuoteInput, 'items' | 'couponCode' | 'handedOver'>,
-    countryCode: string | undefined
+    input: Pick<StaffProductQuoteInput, "items" | "couponCode" | "handedOver">,
+    countryCode: string | undefined,
   ): Promise<ComputedCart> {
     const ids = [...new Set(input.items.map((i) => i.productId))];
-    const products = (await prisma.product.findMany({ where: { id: { in: ids } }, include: PRODUCT_INCLUDE })) as ProductRow[];
+    const products = (await prisma.product.findMany({
+      where: { id: { in: ids } },
+      include: PRODUCT_INCLUDE,
+    })) as ProductRow[];
     const byId = new Map(products.map((p) => [p.id, p]));
     return computeCartFromItems(
       prisma,
       {
         cartId: null,
         // A coupon is checked against the customer; without one no coupon applies.
-        userId: userId ?? '',
-        couponCode: userId ? input.couponCode ?? null : null,
+        userId: userId ?? "",
+        couponCode: userId ? (input.couponCode ?? null) : null,
         items: input.items.map((item, index) => ({
           id: String(index),
           productId: item.productId,
-          variantKey: item.variantId ?? '',
+          variantKey: item.variantId ?? "",
           quantity: item.quantity,
           product: byId.get(item.productId) ?? null,
         })),
       },
-      { countryCode, ...(input.handedOver ? { shipping: NO_SHIPPING } : {}) }
+      { countryCode, ...(input.handedOver ? { shipping: NO_SHIPPING } : {}) },
     );
   }
 
   private assertBuyable(cart: ComputedCart, couponCode: string | undefined) {
     const blocked = cart.lines.find((l) => l.problem !== null);
     if (blocked) {
-      const name = blocked.product?.title ?? 'A selected product';
-      const reason = blocked.problem === 'OUT_OF_STOCK' ? 'is out of stock in the quantity chosen' : 'is not available';
-      throw new AppError(`${name} ${reason}`, 409, 'CART_ITEM_UNAVAILABLE');
+      const name = blocked.product?.title ?? "A selected product";
+      const reason =
+        blocked.problem === "OUT_OF_STOCK"
+          ? "is out of stock in the quantity chosen"
+          : "is not available";
+      throw new AppError(`${name} ${reason}`, 409, "CART_ITEM_UNAVAILABLE");
     }
     if (couponCode && !cart.appliedCoupon) {
-      throw new AppError(cart.couponError?.message ?? 'This coupon cannot be used for this order', 409, 'COUPON_NO_LONGER_VALID');
+      throw new AppError(
+        cart.couponError?.message ??
+          "This coupon cannot be used for this order",
+        409,
+        "COUPON_NO_LONGER_VALID",
+      );
     }
   }
 
   /** The delivery address: one of the customer's, or a new one saved to the customer's account. */
-  private async resolveAddress(userId: string, address: CreateStaffProductOrderInput['address']) {
+  private async resolveAddress(
+    userId: string,
+    address: CreateStaffProductOrderInput["address"],
+  ) {
     if (!address) return null;
-    if ('addressId' in address) {
-      const found = await prisma.shippingAddress.findFirst({ where: { id: address.addressId, userId } });
-      if (!found) throw new NotFoundError('Address not found');
+    if ("addressId" in address) {
+      const found = await prisma.shippingAddress.findFirst({
+        where: { id: address.addressId, userId },
+      });
+      if (!found) throw new NotFoundError("Address not found");
       return found;
     }
-    const hasAny = (await prisma.shippingAddress.count({ where: { userId } })) > 0;
+    const hasAny =
+      (await prisma.shippingAddress.count({ where: { userId } })) > 0;
     return prisma.shippingAddress.create({
       data: {
         userId,
@@ -283,16 +354,25 @@ export class StaffProductOrdersService {
   public async quote(input: StaffProductQuoteInput) {
     let countryCode = input.countryCode;
     if (input.address) {
-      if (!input.userId) throw new ValidationError('A saved address needs its customer');
+      if (!input.userId)
+        throw new ValidationError("A saved address needs its customer");
       const found = await prisma.shippingAddress.findFirst({
         where: { id: input.address.addressId, userId: input.userId },
         select: { countryCode: true },
       });
-      if (!found) throw new NotFoundError('Address not found');
+      if (!found) throw new NotFoundError("Address not found");
       countryCode = found.countryCode;
     }
     const cart = await this.price(input.userId ?? null, input, countryCode);
-    return priceSummary(cart);
+    if (
+      input.shippingOverridePaise !== undefined &&
+      (!cart.priced.hasPhysical || input.handedOver)
+    ) {
+      throw new ValidationError(
+        "A shipping override is only valid for a shipped physical product order",
+      );
+    }
+    return priceSummary(cart, input.shippingOverridePaise);
   }
 
   public async create(input: CreateStaffProductOrderInput, actor: StaffActor) {
@@ -303,35 +383,75 @@ export class StaffProductOrdersService {
     const needsAddressCheck = await this.price(user.id, input, undefined);
     this.assertBuyable(needsAddressCheck, input.couponCode);
     const ships = needsAddressCheck.priced.hasPhysical && !input.handedOver;
-    if (ships && !input.address) throw new ValidationError('A delivery address is required for physical products');
+    if (ships && !input.address)
+      throw new ValidationError(
+        "A delivery address is required for physical products",
+      );
 
-    const address = ships ? await this.resolveAddress(user.id, input.address) : null;
-    const cart = address ? await this.price(user.id, input, address.countryCode) : needsAddressCheck;
+    const address = ships
+      ? await this.resolveAddress(user.id, input.address)
+      : null;
+    const cart = address
+      ? await this.price(user.id, input, address.countryCode)
+      : needsAddressCheck;
     this.assertBuyable(cart, input.couponCode);
+    if (
+      input.shippingOverridePaise !== undefined &&
+      (!ships || !cart.priced.hasPhysical)
+    ) {
+      throw new ValidationError(
+        "A shipping override is only valid for a shipped physical product order",
+      );
+    }
 
-    const shippingAddress: ShippingAddressSnapshot | null = address ? snapshotAddress(address) : null;
+    const shippingAddress: ShippingAddressSnapshot | null = address
+      ? snapshotAddress(address)
+      : null;
     const draft = buildDraft({
       userId: user.id,
-      source: 'staff',
-      lines: cart.lines.map((l) => ({ resolved: l.resolved!, priced: l.priced! })),
+      source: "staff",
+      lines: cart.lines.map((l) => ({
+        resolved: l.resolved!,
+        priced: l.priced!,
+      })),
       priced: cart.priced,
       couponCode: cart.appliedCoupon,
       shippingAddressId: address?.id ?? null,
       shippingAddress,
-      notes: `Product order placed by staff for the customer (${option.toLowerCase().replace('_', ' ')})`,
-      currency: 'INR',
+      notes: `Product order placed by staff for the customer (${option.toLowerCase().replace("_", " ")})`,
+      currency: "INR",
     });
 
+    if (input.shippingOverridePaise !== undefined) {
+      const originalPaise = draft.shippingPaise;
+      draft.shippingPaise = input.shippingOverridePaise;
+      draft.totalPaise += input.shippingOverridePaise - originalPaise;
+      if (draft.totalPaise < 0 || draft.totalPaise > MAX_ORDER_AMOUNT_PAISE) {
+        throw new ValidationError(
+          "The final order total is outside the supported range",
+        );
+      }
+    }
+
     const staff: StaffOrderMeta = {
-      kind: 'PRODUCT',
+      kind: "PRODUCT",
       createdByAdminId: actor.id,
       createdByName: await staffDisplayName(actor.id),
       paymentOption: option,
       note: input.note?.trim() || null,
       handedOver: input.handedOver,
     };
+    if (input.shippingOverridePaise !== undefined) {
+      staff.shippingOverride = {
+        originalPaise: cart.priced.shippingPaise,
+        overriddenPaise: input.shippingOverridePaise,
+        adminId: actor.id,
+        adminName: await staffDisplayName(actor.id),
+        recordedAt: new Date().toISOString(),
+      };
+    }
 
-    if (option === 'COMPLIMENTARY') {
+    if (option === "COMPLIMENTARY") {
       // The whole order is free, shipping included; what it would have cost is kept for records.
       staff.listTotalPaise = draft.totalPaise;
       draft.couponDiscountPaise = draft.itemsTotalPaise;
@@ -350,45 +470,83 @@ export class StaffProductOrdersService {
     }
     draft.metadata = withStaffMeta(null, staff);
 
-    const order = await shopOrdersService.createFromDraft(draft, { gateway: 'none' });
+    const order = await shopOrdersService.createFromDraft(draft, {
+      gateway: "none",
+    });
 
-    if (option !== 'COMPLIMENTARY' && order.amount <= 0) {
+    if (option !== "COMPLIMENTARY" && order.amount <= 0) {
       await shopOrdersService.cancelUnpaidByStaff(order.id, actor.id);
-      throw new ValidationError('The order total is ₹0; choose Complimentary for a free order');
+      throw new ValidationError(
+        "The order total is ₹0; choose Complimentary for a free order",
+      );
     }
 
-    if (input.payment.option === 'PAYMENT_LINK') {
+    if (input.payment.option === "PAYMENT_LINK") {
       const payment = input.payment;
-      const expiresAt = new Date(Date.now() + payment.expiresInDays * 24 * 3600 * 1000);
+      const expiresAt = new Date(
+        Date.now() + payment.expiresInDays * 24 * 3600 * 1000,
+      );
       const first = draft.items[0];
       const more = draft.items.length - 1;
       try {
         const link = await paymentService.createPaymentLink({
           amountPaise: order.amount,
           referenceId: order.id,
-          description: `${first.title}${more > 0 ? ` +${more} more` : ''}`,
-          customer: { name: user.fullName, contact: user.phoneNumber, email: user.email },
-          notify: { sms: payment.notifySms && Boolean(user.phoneNumber), email: payment.notifyEmail && Boolean(user.email) },
+          description: `${first.title}${more > 0 ? ` +${more} more` : ""}`,
+          customer: {
+            name: user.fullName,
+            contact: user.phoneNumber,
+            email: user.email,
+          },
+          notify: {
+            sms: payment.notifySms && Boolean(user.phoneNumber),
+            email: payment.notifyEmail && Boolean(user.email),
+          },
           expireBy: Math.floor(expiresAt.getTime() / 1000),
           notes: { orderId: order.id },
         });
-        staff.paymentLink = { id: link.id, shortUrl: link.shortUrl, expiresAt: expiresAt.toISOString(), isTestMode: Boolean(link.isTestMode) };
-        const current = await prisma.order.findUniqueOrThrow({ where: { id: order.id }, select: { metadata: true } });
-        await prisma.order.update({ where: { id: order.id }, data: { metadata: withStaffMeta(current.metadata, staff) } });
+        staff.paymentLink = {
+          id: link.id,
+          shortUrl: link.shortUrl,
+          expiresAt: expiresAt.toISOString(),
+          isTestMode: Boolean(link.isTestMode),
+        };
+        const current = await prisma.order.findUniqueOrThrow({
+          where: { id: order.id },
+          select: { metadata: true },
+        });
+        await prisma.order.update({
+          where: { id: order.id },
+          data: { metadata: withStaffMeta(current.metadata, staff) },
+        });
       } catch (err) {
         // No link, no way to pay: the order is cancelled rather than left waiting for nothing.
         await shopOrdersService.cancelUnpaidByStaff(order.id, actor.id);
-        throw new AppError(err instanceof Error ? err.message : 'The payment link could not be created', 502, 'PAYMENT_LINK_FAILED');
+        throw new AppError(
+          err instanceof Error
+            ? err.message
+            : "The payment link could not be created",
+          502,
+          "PAYMENT_LINK_FAILED",
+        );
       }
     }
 
-    if (input.payment.option === 'MANUAL') {
-      await this.settle(order.id, { received: input.payment.received }, actor, user.fullName);
-    } else if (option === 'COMPLIMENTARY') {
+    if (input.payment.option === "MANUAL") {
+      await this.settle(
+        order.id,
+        { received: input.payment.received },
+        actor,
+        user.fullName,
+      );
+    } else if (option === "COMPLIMENTARY") {
       await this.settle(order.id, null, actor, user.fullName);
     }
 
-    logger.info({ orderId: order.id, option, adminId: actor.id }, '[staff-product-orders] Product order created for a customer');
+    logger.info(
+      { orderId: order.id, option, adminId: actor.id },
+      "[staff-product-orders] Product order created for a customer",
+    );
     return { order: await this.viewOf(order.id), createdUser: created };
   }
 
@@ -397,7 +555,7 @@ export class StaffProductOrdersService {
     orderId: string,
     payment: { received: z.infer<typeof manualPaymentSchema> } | null,
     actor: StaffActor,
-    customerName: string | null
+    customerName: string | null,
   ) {
     await prisma.$transaction(async (tx) => {
       const locked = await tx.$queryRaw<Array<{ status: OrderStatus }>>`
@@ -405,9 +563,12 @@ export class StaffProductOrdersService {
       `;
       const status = locked[0]?.status;
       if (status !== OrderStatus.PENDING && status !== OrderStatus.FAILED) {
-        throw new ConflictError('This order is no longer unpaid');
+        throw new ConflictError("This order is no longer unpaid");
       }
-      const current = await tx.order.findUniqueOrThrow({ where: { id: orderId }, select: { metadata: true } });
+      const current = await tx.order.findUniqueOrThrow({
+        where: { id: orderId },
+        select: { metadata: true },
+      });
       const staff = staffMetaOf(current.metadata) as StaffOrderMeta;
       if (payment) {
         staff.received = {
@@ -433,7 +594,11 @@ export class StaffProductOrdersService {
         await tx.invoice.upsert({
           where: { orderId },
           update: {},
-          create: { orderId, saleType: LedgerTransactionType.ORDER, status: InvoiceAllocationStatus.NOT_REQUIRED },
+          create: {
+            orderId,
+            saleType: LedgerTransactionType.ORDER,
+            status: InvoiceAllocationStatus.NOT_REQUIRED,
+          },
         });
       }
       await fulfillmentService.createFulfillmentUnitsForOrder(orderId, tx);
@@ -446,19 +611,37 @@ export class StaffProductOrdersService {
   }
 
   /** Staff record the customer's payment for a waiting order (customer paid them directly). */
-  public async markPaid(orderId: string, input: MarkStaffProductOrderPaidInput, actor: StaffActor) {
+  public async markPaid(
+    orderId: string,
+    input: MarkStaffProductOrderPaidInput,
+    actor: StaffActor,
+  ) {
     const order = await this.load(orderId);
-    if (order.status !== OrderStatus.PENDING && order.status !== OrderStatus.FAILED) {
-      throw new ConflictError(`This order is ${order.status.toLowerCase()}; only an unpaid order can be marked paid`);
+    if (
+      order.status !== OrderStatus.PENDING &&
+      order.status !== OrderStatus.FAILED
+    ) {
+      throw new ConflictError(
+        `This order is ${order.status.toLowerCase()}; only an unpaid order can be marked paid`,
+      );
     }
     const staff = staffMetaOf(order.metadata) as StaffOrderMeta;
     if (input.note?.trim()) {
-      staff.note = [staff.note, input.note.trim()].filter(Boolean).join('\n');
-      await prisma.order.update({ where: { id: orderId }, data: { metadata: withStaffMeta(order.metadata, staff) } });
+      staff.note = [staff.note, input.note.trim()].filter(Boolean).join("\n");
+      await prisma.order.update({
+        where: { id: orderId },
+        data: { metadata: withStaffMeta(order.metadata, staff) },
+      });
     }
-    await this.settle(orderId, { received: input.received }, actor, order.user.fullName);
+    await this.settle(
+      orderId,
+      { received: input.received },
+      actor,
+      order.user.fullName,
+    );
     // The link must not take the money a second time (best effort).
-    if (staff.paymentLink) await paymentService.cancelPaymentLink(staff.paymentLink.id);
+    if (staff.paymentLink)
+      await paymentService.cancelPaymentLink(staff.paymentLink.id);
     return this.viewOf(orderId);
   }
 
@@ -467,24 +650,37 @@ export class StaffProductOrdersService {
     const order = await this.load(orderId);
     const staff = staffMetaOf(order.metadata) as StaffOrderMeta;
     await shopOrdersService.cancelUnpaidByStaff(orderId, actor.id);
-    if (staff.paymentLink) await paymentService.cancelPaymentLink(staff.paymentLink.id);
+    if (staff.paymentLink)
+      await paymentService.cancelPaymentLink(staff.paymentLink.id);
     const fresh = await this.load(orderId);
     await prisma.order.update({
       where: { id: orderId },
-      data: { metadata: withStaffMeta(fresh.metadata, { ...staff, cancelledAt: new Date().toISOString() }) },
+      data: {
+        metadata: withStaffMeta(fresh.metadata, {
+          ...staff,
+          cancelledAt: new Date().toISOString(),
+        }),
+      },
     });
     return this.viewOf(orderId);
   }
 
-  public async resendLink(orderId: string, medium: 'sms' | 'email') {
+  public async resendLink(orderId: string, medium: "sms" | "email") {
     const order = await this.load(orderId);
     const link = staffMetaOf(order.metadata)?.paymentLink;
-    if (!link) throw new ValidationError('This order has no payment link');
-    if (order.status !== OrderStatus.PENDING && order.status !== OrderStatus.FAILED) {
-      throw new ConflictError('This order is no longer waiting for payment');
+    if (!link) throw new ValidationError("This order has no payment link");
+    if (
+      order.status !== OrderStatus.PENDING &&
+      order.status !== OrderStatus.FAILED
+    ) {
+      throw new ConflictError("This order is no longer waiting for payment");
     }
     if (!(await paymentService.resendPaymentLink(link.id, medium))) {
-      throw new AppError('Razorpay could not send the link again', 502, 'PAYMENT_LINK_RESEND_FAILED');
+      throw new AppError(
+        "Razorpay could not send the link again",
+        502,
+        "PAYMENT_LINK_RESEND_FAILED",
+      );
     }
     return this.viewOf(order.id);
   }
@@ -495,15 +691,18 @@ export class StaffProductOrdersService {
 
   public async list(query: z.infer<typeof staffProductOrderListQuerySchema>) {
     const statusFilter: Prisma.OrderWhereInput =
-      query.status === 'WAITING'
+      query.status === "WAITING"
         ? { status: { in: [OrderStatus.PENDING, OrderStatus.FAILED] } }
-        : query.status === 'PAID'
+        : query.status === "PAID"
           ? { paidAt: { not: null } }
-          : query.status === 'CANCELLED'
+          : query.status === "CANCELLED"
             ? { status: OrderStatus.CANCELLED }
             : {};
     const where: Prisma.OrderWhereInput = {
-      metadata: { path: ['staffOrder', 'createdByAdminId'], not: Prisma.AnyNull },
+      metadata: {
+        path: ["staffOrder", "createdByAdminId"],
+        not: Prisma.AnyNull,
+      },
       shopOrder: { isNot: null },
       ...statusFilter,
     };
@@ -511,13 +710,18 @@ export class StaffProductOrdersService {
       prisma.order.findMany({
         where,
         include: ORDER_INCLUDE,
-        orderBy: { createdAt: 'desc' },
+        orderBy: { createdAt: "desc" },
         skip: (query.page - 1) * query.pageSize,
         take: query.pageSize,
       }),
       prisma.order.count({ where }),
     ]);
-    return { items: await this.views(rows), total, page: query.page, pageSize: query.pageSize };
+    return {
+      items: await this.views(rows),
+      total,
+      page: query.page,
+      pageSize: query.pageSize,
+    };
   }
 }
 

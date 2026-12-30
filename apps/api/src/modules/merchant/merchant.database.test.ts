@@ -63,6 +63,11 @@ async function jobFor(productId: string) {
 
 suite("Merchant PostgreSQL outbox and triggers", () => {
   beforeAll(async () => {
+    if (testUrl !== config.DATABASE_URL) {
+      throw new Error(
+        "MERCHANT_TEST_DATABASE_URL must match DATABASE_URL so Merchant fixtures and services use the same isolated database",
+      );
+    }
     db = new PrismaClient({ datasources: { db: { url: testUrl! } } });
     await db.$connect();
   });

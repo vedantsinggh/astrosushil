@@ -67,11 +67,11 @@ model RefreshToken {
 /// Persistent failed authentication counters for staff login and password reset.
 /// Identifiers are stored as keyed hashes, never as e-mail addresses.
 model StaffAuthAttempt {
-  id              String   @id
-  attempts        Int      @default(0)
-  windowStartedAt DateTime @default(now())
+  id              String    @id
+  attempts        Int       @default(0)
+  windowStartedAt DateTime  @default(now())
   lockedUntil     DateTime?
-  updatedAt       DateTime @updatedAt
+  updatedAt       DateTime  @updatedAt
 
   @@index([lockedUntil])
   @@map("staff_auth_attempts")
@@ -128,53 +128,53 @@ model BirthProfile {
 }
 
 model Order {
-  id                   String                      @id @default(uuid())
-  userId               String
-  razorpayOrderId      String                      @unique
-  razorpayPaymentId    String?                     @unique
-  amount               Int // Total amount in paise (inclusive of tax & discount)
-  subtotal             Int? // Subtotal before taxes and discounts in paise
-  taxAmount            Int?                        @default(0) // Total tax amount in paise
-  discountAmount       Int?                        @default(0) // Total discount amount in paise
-  currency             String                      @default("INR")
-  status               OrderStatus                 @default(PENDING)
-  paymentStatus        PaymentStatus               @default(PENDING)
-  fulfillmentStatus    FulfillmentStatus           @default(UNFULFILLED)
-  idempotencyKey       String?                     @unique
-  metadata             Json? // Metadata with validated schema
-  notes                String?
-  reportType           ReportType? // Optional for legacy backward compatibility
-  paidAt               DateTime? // Authoritative payment capture timestamp
-  version              Int                         @default(0) // CAS concurrency counter
-  createdAt            DateTime                    @default(now())
-  updatedAt            DateTime                    @updatedAt
-  user                 User                        @relation(fields: [userId], references: [id], onDelete: Cascade)
-  items                OrderItem[]
-  refunds              Refund[]
-  reports              Report[]
-  consultationBookings ConsultationBooking[]
-  courseEntitlements   CourseEntitlement[]
-  fulfillmentUnits     FulfillmentUnit[]
-  shipments            Shipment[]
-  refundAllocations    RefundItemAllocation[]
-  shippingAddressId    String?
-  shippingAddress      ShippingAddress?            @relation(fields: [shippingAddressId], references: [id], onDelete: SetNull)
-  shippingAmount       Int?                        @default(0) // Shipping fee in paise
-  trackingNumber       String?
-  courierPartner       String?
-  dispatchedAt         DateTime?
-  deliveredAt          DateTime?
-  digitalEntitlements  DigitalProductEntitlement[]
-  shopOrder            ShopOrder? // shop (website integration)
-  paidCurrency         String                      @default("INR") // money (website integration): currency charged at the gateway; `amount`/`currency` stay the INR base
-  paidAmountMinor      Int? // money: amount charged in paidCurrency minor units; null = same as `amount` (INR)
-  exchangeRate         Decimal?                    @db.Decimal(20, 10) // money: units of paidCurrency per 1 INR used for this order
-  paymentMethod        SalePaymentMethod           @default(RAZORPAY) // money: COD only for migrated website orders
-  webinarEntitlements  WebinarEntitlement[]
-  automaticReconciliationAttemptCount Int      @default(0)
+  id                                   String                      @id @default(uuid())
+  userId                               String
+  razorpayOrderId                      String                      @unique
+  razorpayPaymentId                    String?                     @unique
+  amount                               Int // Total amount in paise (inclusive of tax & discount)
+  subtotal                             Int? // Subtotal before taxes and discounts in paise
+  taxAmount                            Int?                        @default(0) // Total tax amount in paise
+  discountAmount                       Int?                        @default(0) // Total discount amount in paise
+  currency                             String                      @default("INR")
+  status                               OrderStatus                 @default(PENDING)
+  paymentStatus                        PaymentStatus               @default(PENDING)
+  fulfillmentStatus                    FulfillmentStatus           @default(UNFULFILLED)
+  idempotencyKey                       String?                     @unique
+  metadata                             Json? // Metadata with validated schema
+  notes                                String?
+  reportType                           ReportType? // Optional for legacy backward compatibility
+  paidAt                               DateTime? // Authoritative payment capture timestamp
+  version                              Int                         @default(0) // CAS concurrency counter
+  createdAt                            DateTime                    @default(now())
+  updatedAt                            DateTime                    @updatedAt
+  user                                 User                        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  items                                OrderItem[]
+  refunds                              Refund[]
+  reports                              Report[]
+  consultationBookings                 ConsultationBooking[]
+  courseEntitlements                   CourseEntitlement[]
+  fulfillmentUnits                     FulfillmentUnit[]
+  shipments                            Shipment[]
+  refundAllocations                    RefundItemAllocation[]
+  shippingAddressId                    String?
+  shippingAddress                      ShippingAddress?            @relation(fields: [shippingAddressId], references: [id], onDelete: SetNull)
+  shippingAmount                       Int?                        @default(0) // Shipping fee in paise
+  trackingNumber                       String?
+  courierPartner                       String?
+  dispatchedAt                         DateTime?
+  deliveredAt                          DateTime?
+  digitalEntitlements                  DigitalProductEntitlement[]
+  shopOrder                            ShopOrder? // shop (website integration)
+  paidCurrency                         String                      @default("INR") // money (website integration): currency charged at the gateway; `amount`/`currency` stay the INR base
+  paidAmountMinor                      Int? // money: amount charged in paidCurrency minor units; null = same as `amount` (INR)
+  exchangeRate                         Decimal?                    @db.Decimal(20, 10) // money: units of paidCurrency per 1 INR used for this order
+  paymentMethod                        SalePaymentMethod           @default(RAZORPAY) // money: COD only for migrated website orders
+  webinarEntitlements                  WebinarEntitlement[]
+  automaticReconciliationAttemptCount  Int                         @default(0)
   automaticReconciliationLastCheckedAt DateTime?
   automaticReconciliationNextCheckAt   DateTime?
-  automaticReconciliationComplete      Boolean  @default(false)
+  automaticReconciliationComplete      Boolean                     @default(false)
 
   @@index([userId])
   @@index([status])
@@ -237,18 +237,18 @@ model Refund {
 }
 
 model WebhookEvent {
-  id             String   @id @default(uuid())
-  eventId        String   @unique
-  provider       String   @default("RAZORPAY")
+  id             String    @id @default(uuid())
+  eventId        String    @unique
+  provider       String    @default("RAZORPAY")
   eventType      String
   payload        Json
-  status         String   @default("PROCESSED")
-  attemptCount   Int      @default(0)
+  status         String    @default("PROCESSED")
+  attemptCount   Int       @default(0)
   nextAttemptAt  DateTime?
   leaseExpiresAt DateTime?
   lastError      String?
   processedAt    DateTime? @default(now())
-  createdAt      DateTime @default(now())
+  createdAt      DateTime  @default(now())
 
   @@index([eventId])
   @@index([eventType])
@@ -257,12 +257,12 @@ model WebhookEvent {
 }
 
 model WorkerHeartbeat {
-  id         String   @id @default(uuid())
+  id         String    @id @default(uuid())
   workerName String
-  instanceId String   @unique
-  status     String   @default("RUNNING")
-  startedAt  DateTime @default(now())
-  lastSeenAt DateTime @default(now())
+  instanceId String    @unique
+  status     String    @default("RUNNING")
+  startedAt  DateTime  @default(now())
+  lastSeenAt DateTime  @default(now())
   stoppedAt  DateTime?
   lastError  String?
 
@@ -284,50 +284,50 @@ model DailyPaymentReconciliation {
 }
 
 model Report {
-  id                 String           @id @default(uuid())
-  userId             String
-  birthProfileId     String
-  orderId            String?
-  fulfillmentUnitId  String?          @unique
-  reportType         ReportType
-  status             ReportStatus     @default(QUEUED)
-  s3Url              String?
-  errorMessage       String?
-  createdAt          DateTime         @default(now())
-  updatedAt          DateTime         @updatedAt
-  stage              String?          @default("QUEUED")
-  progress           Int              @default(0)
-  reportVersion      String           @default("1.0.0")
-  calculationVersion String           @default("1.0.0")
+  id                      String           @id @default(uuid())
+  userId                  String
+  birthProfileId          String
+  orderId                 String?
+  fulfillmentUnitId       String?          @unique
+  reportType              ReportType
+  status                  ReportStatus     @default(QUEUED)
+  s3Url                   String?
+  errorMessage            String?
+  createdAt               DateTime         @default(now())
+  updatedAt               DateTime         @updatedAt
+  stage                   String?          @default("QUEUED")
+  progress                Int              @default(0)
+  reportVersion           String           @default("1.0.0")
+  calculationVersion      String           @default("1.0.0")
   /// Language of the PDF ("en" | "hi"), fixed when the report is created; the worker, retries and regeneration use it.
-  language           String           @default("en")
-  storageKey         String?
-  fileName           String?
-  fileSize           Int?
-  pageCount          Int?
-  errorCode          String?
-  metadata           Json?
-  completedAt        DateTime?
-  failedAt           DateTime?
-  expectedDeliveryAt DateTime?
-  claimToken         String?
-  claimedAt          DateTime?
-  claimExpiresAt     DateTime?
-  claimVersion       Int              @default(0)
-  recoveryAttempts   Int              @default(0)
-  executionAttempts  Int              @default(0)
+  language                String           @default("en")
+  storageKey              String?
+  fileName                String?
+  fileSize                Int?
+  pageCount               Int?
+  errorCode               String?
+  metadata                Json?
+  completedAt             DateTime?
+  failedAt                DateTime?
+  expectedDeliveryAt      DateTime?
+  claimToken              String?
+  claimedAt               DateTime?
+  claimExpiresAt          DateTime?
+  claimVersion            Int              @default(0)
+  recoveryAttempts        Int              @default(0)
+  executionAttempts       Int              @default(0)
   /// Earliest time the queue may claim this report again (crash recovery and scheduled generation retries).
-  retryAfter         DateTime?
+  retryAfter              DateTime?
   /// Transient generation failures since the report was last (re)queued by a user or admin.
-  generationFailures Int              @default(0)
-  lastAttemptAt      DateTime?
+  generationFailures      Int              @default(0)
+  lastAttemptAt           DateTime?
   /// Internal diagnostics of the last failed attempt; never returned to customers.
   lastAttemptErrorCode    String?
   lastAttemptErrorMessage String?
-  birthProfile       BirthProfile     @relation(fields: [birthProfileId], references: [id], onDelete: Cascade)
-  order              Order?           @relation(fields: [orderId], references: [id])
-  user               User             @relation(fields: [userId], references: [id], onDelete: Cascade)
-  fulfillmentUnit    FulfillmentUnit? @relation(fields: [fulfillmentUnitId], references: [id], onDelete: Restrict)
+  birthProfile            BirthProfile     @relation(fields: [birthProfileId], references: [id], onDelete: Cascade)
+  order                   Order?           @relation(fields: [orderId], references: [id])
+  user                    User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  fulfillmentUnit         FulfillmentUnit? @relation(fields: [fulfillmentUnitId], references: [id], onDelete: Restrict)
 
   @@index([userId])
   @@index([birthProfileId])
@@ -600,6 +600,9 @@ model ConsultationBooking {
   customerName         String
   customerPhone        String?
   customerEmail        String?
+  submittedBirthDate   String?
+  submittedBirthTime   String?
+  submittedBirthPlace  String?
   primaryQuestion      String?
   meetingLink          String?
   locationAddress      String?
@@ -903,27 +906,27 @@ enum IndiaShipping {
 }
 
 model Product {
-  id               String      @id @default(uuid())
-  slug             String      @unique
-  catalogId        String      @unique
+  id               String           @id @default(uuid())
+  slug             String           @unique
+  catalogId        String           @unique
   title            String
   hindiTitle       String?
   description      String?
   hindiDescription String?
   category         String // WALLPAPER, DIGITAL_ART, DIGITAL_BUNDLE, PHYSICAL_HERB
-  productType      ProductType @default(DIGITAL_WALLPAPER)
+  productType      ProductType      @default(DIGITAL_WALLPAPER)
   mrp              Int // MRP in paise
   price            Int // Selling price in paise
-  currency         String      @default("INR")
-  stock            Int         @default(0) // Available quantity or 9995 for herb, -1 for unlimited digital
-  isAvailable      Boolean     @default(true)
-  requiresShipping Boolean     @default(false)
+  currency         String           @default("INR")
+  stock            Int              @default(0) // Available quantity or 9995 for herb, -1 for unlimited digital
+  isAvailable      Boolean          @default(true)
+  requiresShipping Boolean          @default(false)
   imageUrl         String?
   galleryImages    Json?
   variants         Json? // Variant options e.g. [{ id: "large", name: "Large", price: 249900 }]
   metadata         Json? // asset keys, included items for bundles, audio voice notes
-  createdAt        DateTime    @default(now())
-  updatedAt        DateTime    @updatedAt
+  createdAt        DateTime         @default(now())
+  updatedAt        DateTime         @updatedAt
   // shop (website integration): the website's product fields. Defaults keep the seeded products as they were.
   legacyId         String?          @unique
   categoryId       String?
@@ -978,17 +981,18 @@ enum MerchantSyncStatus {
 /// Durable, deduplicated outbox for Google Merchant API writes. Provider status is separate from
 /// Google's eventual approval state, which is queried from Merchant product status resources.
 model MerchantSyncJob {
-  id             String             @id @default(uuid())
-  productId      String
-  status         MerchantSyncStatus @default(PENDING)
-  attempts       Int                @default(0)
-  version        Int                @default(0)
-  availableAt    DateTime           @default(now())
-  lockedAt       DateTime?
-  lastError      String?
+  id              String             @id @default(uuid())
+  productId       String
+  status          MerchantSyncStatus @default(PENDING)
+  attempts        Int                @default(0)
+  version         Int                @default(0)
+  availableAt     DateTime           @default(now())
+  lockedAt        DateTime?
+  lastError       String?
   lastSubmittedAt DateTime?
-  createdAt      DateTime           @default(now())
-  updatedAt      DateTime           @updatedAt
+  createdAt       DateTime           @default(now())
+  updatedAt       DateTime           @updatedAt
+
   @@unique([productId])
   @@index([status, availableAt])
   @@map("merchant_sync_jobs")
@@ -1025,19 +1029,19 @@ model MerchantShippingDestination {
 }
 
 model MerchantProductStatus {
-  offerId             String   @id
+  offerId             String    @id
   googleStatus        String?
   destinationStatuses Json?
   issues              Json?
   expiresAt           DateTime?
-  fetchedAt           DateTime @default(now())
-  updatedAt           DateTime @updatedAt
+  fetchedAt           DateTime  @default(now())
+  updatedAt           DateTime  @updatedAt
 
   @@map("merchant_product_status")
 }
 
 model ShippingAddress {
-  id           String   @id @default(uuid())
+  id           String          @id @default(uuid())
   userId       String
   fullName     String
   phoneNumber  String
@@ -1046,11 +1050,11 @@ model ShippingAddress {
   city         String
   state        String
   postalCode   String
-  country      String   @default("India")
-  countryCode  String   @default("IN")
-  isDefault    Boolean  @default(false)
-  createdAt    DateTime @default(now())
-  updatedAt    DateTime @updatedAt
+  country      String          @default("India")
+  countryCode  String          @default("IN")
+  isDefault    Boolean         @default(false)
+  createdAt    DateTime        @default(now())
+  updatedAt    DateTime        @updatedAt
   legacyId     String?         @unique // shop (website integration)
   landmark     String? // shop (website integration)
   type         ShopAddressType @default(HOME) // shop (website integration)
@@ -1412,6 +1416,7 @@ model SiteSetting {
 
   @@map("site_settings")
 }
+
 // ===== end content =====
 
 // ===== rbac (website integration) =====
@@ -1481,6 +1486,7 @@ model StaffProfile {
   @@index([status, isDeleted])
   @@map("staff_profiles")
 }
+
 // ===== end rbac =====
 
 // ===== shop (website integration) =====
@@ -1807,6 +1813,7 @@ model CustomerProfile {
 
   @@map("customer_profiles")
 }
+
 // ===== end shop =====
 
 // ===== money (website integration) =====
@@ -1845,42 +1852,42 @@ enum InvoiceAllocationStatus {
 /// One row per payment attempt (website collection `transactions`).
 /// Component amounts are INR paise; `amountMinor` is what the customer paid, in `currency` minor units.
 model PaymentTransaction {
-  id               String                  @id @default(uuid())
-  legacyId         String?                 @unique
+  id                  String                  @id @default(uuid())
+  legacyId            String?                 @unique
   /// MongoDB _id of the website order / booking / report order this payment belongs to (fallback invoice labels use it).
-  legacySourceId   String?
-  userId           String
-  orderId          String?
-  type             LedgerTransactionType
+  legacySourceId      String?
+  userId              String
+  orderId             String?
+  type                LedgerTransactionType
   /// Amount paid in `currency` minor units (paise, cents, whole yen).
-  amountMinor      Int
-  currency         String                  @default("INR")
-  baseCurrency     String                  @default("INR")
+  amountMinor         Int
+  currency            String                  @default("INR")
+  baseCurrency        String                  @default("INR")
   /// INR value of the sale in paise (website `baseAmount`).
-  baseAmountPaise  Int                     @default(0)
-  subtotalPaise    Int                     @default(0)
-  shippingPaise    Int                     @default(0)
+  baseAmountPaise     Int                     @default(0)
+  subtotalPaise       Int                     @default(0)
+  shippingPaise       Int                     @default(0)
   /// All GST in the sale (inclusive and exclusive), INR paise.
-  taxPaise         Int                     @default(0)
+  taxPaise            Int                     @default(0)
   /// Basis points; 0 when the sale has no single rate (see order items).
-  taxRateBp        Int                     @default(0)
-  taxInclusive     Boolean                 @default(false)
-  discountPaise    Int                     @default(0)
+  taxRateBp           Int                     @default(0)
+  taxInclusive        Boolean                 @default(false)
+  discountPaise       Int                     @default(0)
   /// Units of `currency` per 1 INR used for this payment.
-  exchangeRate     Decimal                 @default(1) @db.Decimal(20, 10)
-  method           SalePaymentMethod
-  status           LedgerTransactionStatus @default(PENDING)
+  exchangeRate        Decimal                 @default(1) @db.Decimal(20, 10)
+  method              SalePaymentMethod
+  status              LedgerTransactionStatus @default(PENDING)
   /// Razorpay payment id (website `transactionId`).
-  gatewayPaymentId String?
-  gatewayOrderId   String?
+  gatewayPaymentId    String?
+  gatewayOrderId      String?
   /// Allow-listed fields of the gateway payment entity; never card, contact or e-mail data.
-  rawResponse      Json?
-  placeOfSupply    String?
-  customerName     String?
+  rawResponse         Json?
+  placeOfSupply       String?
+  customerName        String?
   /// Website values that have no column here, kept verbatim for audit (migrated rows only).
-  legacyData       Json?
-  createdAt        DateTime                @default(now())
-  updatedAt        DateTime                @updatedAt
+  legacyData          Json?
+  createdAt           DateTime                @default(now())
+  updatedAt           DateTime                @updatedAt
   webinarEntitlements WebinarEntitlement[]
 
   @@index([userId])
@@ -1922,6 +1929,7 @@ model Invoice {
   @@index([status])
   @@map("invoices")
 }
+
 // ===== end money =====
 
 // ===== messaging (website integration) =====
@@ -1985,6 +1993,7 @@ model OtpSendLog {
   @@index([createdAt])
   @@map("otp_send_logs")
 }
+
 // ===== end messaging =====
 
 // ===== bookings (website integration) =====
@@ -2171,6 +2180,7 @@ model BookingAdminNote {
   @@index([bookingId, createdAt])
   @@map("booking_admin_notes")
 }
+
 // ===== end bookings =====
 
 // ===== commerce-decisions (website integration) =====
@@ -2189,6 +2199,7 @@ model CouponScope {
 
   @@map("coupon_scopes")
 }
+
 // ===== end commerce-decisions =====
 
 // ===== report catalogue (admin-editable, 2026-11-26) =====
@@ -2222,46 +2233,47 @@ model ReportCatalogEntry {
 
   @@map("report_catalog_entries")
 }
+
 // ===== end report catalogue =====
 
 // ===== admin notification campaigns (2026-11-27) =====
 /// A message staff sent from the admin Notifications screen to one customer, a list or a group,
 /// by app push + in-app inbox, e-mail, SMS and/or WhatsApp. One row per send, with its counts.
 model NotificationCampaign {
-  id            String    @id @default(uuid())
+  id               String    @id @default(uuid())
   /// IMPORTANT: service / booking / policy news, sent to everyone chosen.
   /// PROMOTION: offers, sent only to customers who switched promotions on.
-  kind          String
-  title         String
-  body          String
-  link          String?
+  kind             String
+  title            String
+  body             String
+  link             String?
   /// e.g. ["PUSH","IN_APP","EMAIL","SMS","WHATSAPP"]
-  channels      Json
+  channels         Json
   /// { type: "users" | "segment" | "list", ... } as chosen in the admin.
-  audience      Json
+  audience         Json
   /// QUEUED | SENDING | SENT | FAILED
-  status        String    @default("QUEUED")
-  recipients    Int       @default(0)
-  skippedNoConsent Int    @default(0)
-  inApp         Int       @default(0)
-  pushSent      Int       @default(0)
-  pushFailed    Int       @default(0)
-  noDevice      Int       @default(0)
-  emailQueued   Int       @default(0)
-  smsQueued     Int       @default(0)
-  whatsappQueued Int      @default(0)
-  error         String?
-  createdById   String
-  createdByName String?
-  createdAt     DateTime  @default(now())
-  startedAt     DateTime?
-  finishedAt    DateTime?
+  status           String    @default("QUEUED")
+  recipients       Int       @default(0)
+  skippedNoConsent Int       @default(0)
+  inApp            Int       @default(0)
+  pushSent         Int       @default(0)
+  pushFailed       Int       @default(0)
+  noDevice         Int       @default(0)
+  emailQueued      Int       @default(0)
+  smsQueued        Int       @default(0)
+  whatsappQueued   Int       @default(0)
+  error            String?
+  createdById      String
+  createdByName    String?
+  createdAt        DateTime  @default(now())
+  startedAt        DateTime?
+  finishedAt       DateTime?
 
   @@index([createdAt])
   @@map("notification_campaigns")
 }
-// ===== end admin notification campaigns =====
 
+// ===== end admin notification campaigns =====
 
 model GuestCartTransfer {
   id          String   @id @default(uuid())
@@ -2465,4 +2477,5 @@ model WebinarNotificationJob {
   @@index([webinarId, jobType, status])
   @@map("webinar_notification_jobs")
 }
+
 // ===== end webinars =====

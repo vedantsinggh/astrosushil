@@ -1,34 +1,34 @@
-import { customerDisplayName } from '../birth-profiles/account-identity';
-import { getRazorpayPublicKeyId } from '../payments/razorpay-public-key';
-import { prisma } from '../../services/prisma.service';
-import { commerceService } from '../commerce/commerce.service';
-import { paymentService } from '../../services/payment.service';
-import { notificationService } from '../notifications/notification.service';
-import { liveSessionService, AdminUser } from '../admin/live-session.service';
+import { customerDisplayName } from "../birth-profiles/account-identity";
+import { getRazorpayPublicKeyId } from "../payments/razorpay-public-key";
+import { prisma } from "../../services/prisma.service";
+import { commerceService } from "../commerce/commerce.service";
+import { paymentService } from "../../services/payment.service";
+import { notificationService } from "../notifications/notification.service";
+import { liveSessionService, AdminUser } from "../admin/live-session.service";
 import {
   AppError,
   ForbiddenError,
   NotFoundError,
   ValidationError,
   ConflictError,
-} from '../../errors/app-error';
+} from "../../errors/app-error";
 import {
   ConsultationMode,
   BookingStatus,
   FulfillmentStatus,
   PaymentStatus,
-} from '@prisma/client';
-import { fulfillmentService } from '../fulfillment/fulfillment.service';
-import { settleOrderPaid } from '../commerce/money/settlement';
-import { logger } from '../../utils/logger';
-import { availabilityService } from '../availability/availability.service';
+} from "@prisma/client";
+import { fulfillmentService } from "../fulfillment/fulfillment.service";
+import { settleOrderPaid } from "../commerce/money/settlement";
+import { logger } from "../../utils/logger";
+import { availabilityService } from "../availability/availability.service";
 import {
   formatTimeOfDay,
   istInstant,
   normaliseCalendarDate,
   parseSlotInput,
   parseTimeOfDay,
-} from '../availability/availability.time';
+} from "../availability/availability.time";
 import {
   claimSlot,
   PRACTITIONER_ID,
@@ -36,14 +36,17 @@ import {
   releaseAllExpiredHolds,
   releaseSlot,
   RESERVATION_HOLD_MINUTES,
-} from '../bookings/slot-hold';
-import { computeGst } from './consultation-gst';
-import { consultationTypesService, ResolvedOffering } from './consultation-types.service';
-import { couponsService } from '../coupons/coupons.service';
+} from "../bookings/slot-hold";
+import { computeGst } from "./consultation-gst";
+import {
+  consultationTypesService,
+  ResolvedOffering,
+} from "./consultation-types.service";
+import { couponsService } from "../coupons/coupons.service";
 
 export interface SlotInterval {
   startTime: string; // HH:mm
-  endTime: string;   // HH:mm
+  endTime: string; // HH:mm
 }
 
 export interface BookConsultationInput {
@@ -76,14 +79,19 @@ export interface VerifyConsultationPaymentInput {
  * address of an in-person one. One definition for every path that confirms a booking (payment
  * verification and the staff resolution of a payment conflict).
  */
-export function confirmedBookingPlace(booking: { id: string; mode: ConsultationMode }): {
+export function confirmedBookingPlace(booking: {
+  id: string;
+  mode: ConsultationMode;
+}): {
   meetingLink: string | null;
   locationAddress: string | null;
 } {
   const inPerson = booking.mode === ConsultationMode.IN_PERSON;
   return {
     meetingLink: null,
-    locationAddress: inPerson ? 'Astro Sushil Vedic Centre, Sector 18, Noida / Delhi NCR' : null,
+    locationAddress: inPerson
+      ? "Astro Sushil Vedic Centre, Sector 18, Noida / Delhi NCR"
+      : null,
   };
 }
 
@@ -95,17 +103,22 @@ export class ConsultationsService {
    * expired, the slot is reclaimed only when it is still free; this method never chooses a new
    * appointment time.
    */
-  public async confirmCapturedBookingForOrder(orderId: string): Promise<boolean> {
+  public async confirmCapturedBookingForOrder(
+    orderId: string,
+  ): Promise<boolean> {
     try {
       const booking = await prisma.$transaction(async (tx) => {
-        const lockedOrders = await tx.$queryRaw<Array<{ id: string; status: string; paymentStatus: string }>>`
+        const lockedOrders = await tx.$queryRaw<
+          Array<{ id: string; status: string; paymentStatus: string }>
+        >`
           SELECT id, status::text, "paymentStatus"::text
           FROM "orders"
           WHERE id = ${orderId}
           FOR UPDATE;
         `;
         const order = lockedOrders[0];
-        if (!order || order.paymentStatus !== PaymentStatus.CAPTURED) return null;
+        if (!order || order.paymentStatus !== PaymentStatus.CAPTURED)
+          return null;
 
         await tx.$queryRaw`
           SELECT id FROM "order_items" WHERE "orderId" = ${orderId} ORDER BY id ASC FOR UPDATE;
@@ -119,26 +132,33 @@ export class ConsultationsService {
         if (current.status === BookingStatus.CONFIRMED) return current;
 
         const expiredReservation =
-          current.status === BookingStatus.CANCELLED && current.cancellationReason === 'RESERVATION_EXPIRED';
-        if (current.status !== BookingStatus.PENDING_PAYMENT && !expiredReservation) return null;
+          current.status === BookingStatus.CANCELLED &&
+          current.cancellationReason === "RESERVATION_EXPIRED";
+        if (
+          current.status !== BookingStatus.PENDING_PAYMENT &&
+          !expiredReservation
+        )
+          return null;
 
-        const slotRange = current.date && current.startTime && current.endTime
-          ? {
-              date: current.date,
-              range: {
-                startMinute: parseTimeOfDay(current.startTime),
-                endMinute: parseTimeOfDay(current.endTime),
-              },
-            }
-          : null;
-        if (current.mode !== ConsultationMode.MESSAGE && !slotRange) return null;
+        const slotRange =
+          current.date && current.startTime && current.endTime
+            ? {
+                date: current.date,
+                range: {
+                  startMinute: parseTimeOfDay(current.startTime),
+                  endMinute: parseTimeOfDay(current.endTime),
+                },
+              }
+            : null;
+        if (current.mode !== ConsultationMode.MESSAGE && !slotRange)
+          return null;
 
         if (slotRange) {
           await claimSlot(tx, {
             bookingId: current.id,
             date: slotRange.date,
             range: slotRange.range,
-            status: 'BOOKED',
+            status: "BOOKED",
           });
         }
 
@@ -147,7 +167,10 @@ export class ConsultationsService {
             id: current.id,
             OR: [
               { status: BookingStatus.PENDING_PAYMENT },
-              { status: BookingStatus.CANCELLED, cancellationReason: 'RESERVATION_EXPIRED' },
+              {
+                status: BookingStatus.CANCELLED,
+                cancellationReason: "RESERVATION_EXPIRED",
+              },
             ],
           },
           data: {
@@ -156,9 +179,10 @@ export class ConsultationsService {
             reservationExpiresAt: null,
             cancellationReason: null,
             meetingLink: null,
-            locationAddress: current.mode === ConsultationMode.IN_PERSON
-              ? 'Astro Sushil Vedic Centre, Sector 18, Noida / Delhi NCR'
-              : null,
+            locationAddress:
+              current.mode === ConsultationMode.IN_PERSON
+                ? "Astro Sushil Vedic Centre, Sector 18, Noida / Delhi NCR"
+                : null,
           },
         });
         if (updated.count !== 1) return null;
@@ -174,9 +198,9 @@ export class ConsultationsService {
       if (booking.status !== BookingStatus.CONFIRMED) {
         await notificationService.sendNotification({
           userId: booking.userId,
-          type: 'BOOKING_CONFIRMED',
+          type: "BOOKING_CONFIRMED",
           entityId: booking.id,
-          route: 'OPEN_CONSULTATIONS',
+          route: "OPEN_CONSULTATIONS",
           templateData: {
             consultationTitle: booking.title,
             date: booking.date,
@@ -190,7 +214,10 @@ export class ConsultationsService {
       return true;
     } catch (error) {
       if (error instanceof ConflictError) {
-        logger.warn({ orderId }, '[ConsultationsService] Captured payment kept as a staff payment conflict because the original slot is no longer available');
+        logger.warn(
+          { orderId },
+          "[ConsultationsService] Captured payment kept as a staff payment conflict because the original slot is no longer available",
+        );
         return false;
       }
       throw error;
@@ -208,14 +235,14 @@ export class ConsultationsService {
     return {
       id: mode.catalogId,
       title: type.title,
-      description: type.description ?? '',
+      description: type.description ?? "",
       pricePaise: pricing.totalPaise,
       priceWithGst: pricing.totalPaise / 100,
-      currency: 'INR',
+      currency: "INR",
       durationMinutes: type.durationMinutes,
       mode: mode.mode,
       responseDays: type.responseDays,
-      taxIncluded: mode.gst.type === 'INCLUSIVE',
+      taxIncluded: mode.gst.type === "INCLUSIVE",
       taxRateBasisPoints: pricing.rateBasisPoints,
       practitionerName: this.defaultPractitionerName,
       // Added with admin-editable consultation types (website fields).
@@ -240,8 +267,12 @@ export class ConsultationsService {
       .filter((type) => type.isActive)
       .flatMap((type) =>
         type.modes.map((mode) =>
-          this.toOffering({ type, mode, pricing: computeGst(mode.pricePaise, mode.gst) })
-        )
+          this.toOffering({
+            type,
+            mode,
+            pricing: computeGst(mode.pricePaise, mode.gst),
+          }),
+        ),
       )
       .sort((a, b) => a.pricePaise - b.pricePaise);
   }
@@ -251,7 +282,9 @@ export class ConsultationsService {
    * type has one mode)
    */
   public getConsultationById(consultationId: string) {
-    return this.toOffering(consultationTypesService.resolveOffering(consultationId));
+    return this.toOffering(
+      consultationTypesService.resolveOffering(consultationId),
+    );
   }
 
   /**
@@ -280,7 +313,7 @@ export class ConsultationsService {
         responseDays: type.responseDays,
         unavailableDates: type.unavailableDates,
       },
-      dateStr
+      dateStr,
     );
   }
 
@@ -290,24 +323,34 @@ export class ConsultationsService {
    * The slot is held from this moment (status RESERVED, for `reservationTimeoutMinutes`), before
    * the customer pays, so two customers can never both pay for the same or an overlapping time.
    */
-  public async bookConsultation(
-    userId: string,
-    input: BookConsultationInput
-  ) {
+  public async bookConsultation(userId: string, input: BookConsultationInput) {
     // Fail fast before reserving a slot or creating an order if checkout cannot be configured.
     const razorpayKeyId = getRazorpayPublicKeyId();
 
     // Price the booking from the database, never from a stale snapshot.
     await consultationTypesService.refresh({ force: true });
-    const offering = consultationTypesService.resolveOffering(input.consultationId, input.mode);
+    const offering = consultationTypesService.resolveOffering(
+      input.consultationId,
+      input.mode,
+    );
     const tier = this.toOffering(offering);
     const duration = tier.durationMinutes;
     // MESSAGE (website "WhatsApp Message"): answered in writing within the type's response days;
     // no date, no slot, nothing held in the calendar.
     const isMessage = offering.mode.mode === ConsultationMode.MESSAGE;
-    let schedule: { dateStr: string; range: { startMinute: number; endMinute: number }; startTime: string; endTime: string; slotStartTimeUtc: Date; slotEndTimeUtc: Date } | null = null;
+    let schedule: {
+      dateStr: string;
+      range: { startMinute: number; endMinute: number };
+      startTime: string;
+      endTime: string;
+      slotStartTimeUtc: Date;
+      slotEndTimeUtc: Date;
+    } | null = null;
     if (!isMessage) {
-      if (!input.date || !input.slot) throw new ValidationError('Date and slot are required for scheduled consultations');
+      if (!input.date || !input.slot)
+        throw new ValidationError(
+          "Date and slot are required for scheduled consultations",
+        );
       const dateStr = normaliseCalendarDate(input.date);
       const range = parseSlotInput(input.slot, duration);
 
@@ -321,7 +364,7 @@ export class ConsultationsService {
           unavailableDates: offering.type.unavailableDates,
         },
         dateStr,
-        range
+        range,
       );
       // UTC timestamps of the slot (IST wall clock, fixed +05:30)
       schedule = {
@@ -347,7 +390,10 @@ export class ConsultationsService {
     // profile, else the phone. An account without a name takes the typed one.
     const customerName = await customerDisplayName(prisma, userId, input.name);
     if (!user.fullName?.trim() && input.name?.trim()) {
-      await prisma.user.update({ where: { id: userId }, data: { fullName: input.name.trim() } });
+      await prisma.user.update({
+        where: { id: userId },
+        data: { fullName: input.name.trim() },
+      });
     }
     const customerPhone = input.phone || user.phoneNumber || null;
     const customerEmail = user.email;
@@ -359,15 +405,26 @@ export class ConsultationsService {
         select: { id: true, userId: true },
       });
       if (!profile || profile.userId !== userId) {
-        throw new NotFoundError('Selected birth profile does not exist or belong to your account');
+        throw new NotFoundError(
+          "Selected birth profile does not exist or belong to your account",
+        );
       }
     }
 
-    const expiresAt = new Date(Date.now() + this.reservationTimeoutMinutes * 60 * 1000);
+    const expiresAt = new Date(
+      Date.now() + this.reservationTimeoutMinutes * 60 * 1000,
+    );
 
     // Redis lock attempt (best-effort distributed lock); a message consultation holds no time.
-    const redisLockKey = schedule ? `slot:lock:${this.defaultPractitionerId}:${schedule.dateStr}:${schedule.startTime}` : `message:${userId}:${Date.now()}`;
-    if (schedule) await this._acquireRedisLock(redisLockKey, userId, this.reservationTimeoutMinutes * 60);
+    const redisLockKey = schedule
+      ? `slot:lock:${this.defaultPractitionerId}:${schedule.dateStr}:${schedule.startTime}`
+      : `message:${userId}:${Date.now()}`;
+    if (schedule)
+      await this._acquireRedisLock(
+        redisLockKey,
+        userId,
+        this.reservationTimeoutMinutes * 60,
+      );
 
     try {
       // 1. Atomically create the PENDING_PAYMENT booking and hold its slot. claimSlot serialises
@@ -388,17 +445,20 @@ export class ConsultationsService {
             endTime: schedule?.endTime ?? null,
             slotStartTimeUtc: schedule?.slotStartTimeUtc ?? null,
             slotEndTimeUtc: schedule?.slotEndTimeUtc ?? null,
-            timezone: input.timezone || 'Asia/Kolkata',
+            timezone: input.timezone || "Asia/Kolkata",
             practitionerId: this.defaultPractitionerId,
             practitionerName: this.defaultPractitionerName,
             status: BookingStatus.PENDING_PAYMENT,
             customerName,
             customerPhone,
             customerEmail,
+            submittedBirthDate: input.dob?.trim() || null,
+            submittedBirthTime: input.tob?.trim() || null,
+            submittedBirthPlace: input.pob?.trim() || null,
             primaryQuestion: input.notes || null,
             reservationExpiresAt: expiresAt,
-            source: 'USER',
-            paymentMethod: 'RAZORPAY',
+            source: "USER",
+            paymentMethod: "RAZORPAY",
             pricePaise: offering.mode.pricePaise,
             gstRateBasisPoints: offering.pricing.rateBasisPoints,
             gstType: offering.pricing.type,
@@ -414,7 +474,7 @@ export class ConsultationsService {
             bookingId: created.id,
             date: schedule.dateStr,
             range: schedule.range,
-            status: 'RESERVED',
+            status: "RESERVED",
             lockedUntil: expiresAt,
           });
         }
@@ -434,44 +494,61 @@ export class ConsultationsService {
                 quantity: 1,
                 metadata: {
                   bookingId: booking.id,
-                  ...(schedule ? { date: schedule.dateStr, startTime: schedule.startTime } : {}),
+                  ...(schedule
+                    ? { date: schedule.dateStr, startTime: schedule.startTime }
+                    : {}),
                   mode: offering.mode.mode,
                   birthProfileId: input.birthProfileId,
                 },
               },
             ],
             currency: input.currency,
-            notes: schedule ? `Booking for ${tier.title} on ${schedule.dateStr} at ${schedule.startTime}` : `Message consultation: ${tier.title}`,
+            notes: schedule
+              ? `Booking for ${tier.title} on ${schedule.dateStr} at ${schedule.startTime}`
+              : `Message consultation: ${tier.title}`,
             couponCode: input.couponCode,
           },
-          { id: userId }
+          { id: userId },
         );
 
         // The customer must be charged exactly the consultation's price with its GST (inclusive:
         // the price; exclusive: price + GST). If a coupon was applied, the expected price incorporates
         // that discount.
-        const expectedAmount = input.couponCode && (order.discountAmount ?? 0) > 0
-          ? computeGst(offering.mode.pricePaise - (order.discountAmount ?? 0), offering.mode.gst).totalPaise
-          : offering.pricing.totalPaise;
+        const expectedAmount =
+          input.couponCode && (order.discountAmount ?? 0) > 0
+            ? computeGst(
+                offering.mode.pricePaise - (order.discountAmount ?? 0),
+                offering.mode.gst,
+              ).totalPaise
+            : offering.pricing.totalPaise;
 
         if (order.amount !== expectedAmount) {
           logger.error(
-            { bookingId: booking.id, catalogId: tier.id, orderAmount: order.amount, expected: expectedAmount },
-            '[ConsultationsService] Commerce order amount differs from the consultation price'
+            {
+              bookingId: booking.id,
+              catalogId: tier.id,
+              orderAmount: order.amount,
+              expected: expectedAmount,
+            },
+            "[ConsultationsService] Commerce order amount differs from the consultation price",
           );
           throw new AppError(
-            'This consultation cannot be booked right now. Please try again later.',
+            "This consultation cannot be booked right now. Please try again later.",
             500,
-            'CONSULTATION_PRICE_MISMATCH'
+            "CONSULTATION_PRICE_MISMATCH",
           );
         }
       } catch (err) {
-        await this.abandonReservation(booking.id, 'ORDER_CREATION_FAILED');
+        await this.abandonReservation(booking.id, "ORDER_CREATION_FAILED");
         throw err;
       }
 
       // 3. Link Order with Booking
-      const paid = order as { paidCurrency?: string; paidAmountMinor?: number; exchangeRate?: string };
+      const paid = order as {
+        paidCurrency?: string;
+        paidAmountMinor?: number;
+        exchangeRate?: string;
+      };
       const chargedCurrency = paid.paidCurrency || order.currency;
       const chargedAmount = paid.paidAmountMinor ?? order.amount;
       const updatedBooking = await prisma.consultationBooking.update({
@@ -479,8 +556,12 @@ export class ConsultationsService {
         data: {
           orderId: order.orderId,
           // Only when the customer is charged in another currency (money module's quote).
-          ...(chargedCurrency !== 'INR'
-            ? { paidCurrency: chargedCurrency, paidAmountMinor: chargedAmount, exchangeRate: paid.exchangeRate ?? null }
+          ...(chargedCurrency !== "INR"
+            ? {
+                paidCurrency: chargedCurrency,
+                paidAmountMinor: chargedAmount,
+                exchangeRate: paid.exchangeRate ?? null,
+              }
             : {}),
         },
       });
@@ -511,7 +592,11 @@ export class ConsultationsService {
         });
         await tx.consultationBooking.updateMany({
           where: { id: bookingId, status: BookingStatus.PENDING_PAYMENT },
-          data: { status: BookingStatus.CANCELLED, cancellationReason: reason, cancelledAt: new Date() },
+          data: {
+            status: BookingStatus.CANCELLED,
+            cancellationReason: reason,
+            cancelledAt: new Date(),
+          },
         });
         await releaseSlot(tx, bookingId);
         if (booking?.orderId) {
@@ -522,7 +607,7 @@ export class ConsultationsService {
       // The hold expires by itself after reservationTimeoutMinutes.
       logger.warn(
         { bookingId, err: err instanceof Error ? err.message : String(err) },
-        '[ConsultationsService] Could not release an abandoned reservation'
+        "[ConsultationsService] Could not release an abandoned reservation",
       );
     }
   }
@@ -533,7 +618,7 @@ export class ConsultationsService {
   public async verifyPayment(
     userId: string,
     input: VerifyConsultationPaymentInput,
-    userRole: string = 'USER'
+    userRole: string = "USER",
   ) {
     const booking = await prisma.consultationBooking.findUnique({
       where: { id: input.bookingId },
@@ -544,7 +629,11 @@ export class ConsultationsService {
       throw new NotFoundError(`Booking '${input.bookingId}' not found`);
     }
 
-    if (booking.userId !== userId && userRole !== 'ADMIN' && userRole !== 'SUPER_ADMIN') {
+    if (
+      booking.userId !== userId &&
+      userRole !== "ADMIN" &&
+      userRole !== "SUPER_ADMIN"
+    ) {
       throw new NotFoundError(`Booking '${input.bookingId}' not found`);
     }
 
@@ -553,48 +642,62 @@ export class ConsultationsService {
     }
 
     if (booking.status === BookingStatus.CONFIRMED) {
-      return { success: true, booking, message: 'Booking already confirmed' };
+      return { success: true, booking, message: "Booking already confirmed" };
     }
 
     // The payment must be the one created for THIS booking: a valid signature for some other
     // (cheaper) Razorpay order must not confirm it.
-    if (!booking.order || booking.order.razorpayOrderId !== input.razorpayOrderId) {
-      throw new ValidationError('Order ID mismatch');
+    if (
+      !booking.order ||
+      booking.order.razorpayOrderId !== input.razorpayOrderId
+    ) {
+      throw new ValidationError("Order ID mismatch");
     }
 
     // Only an unpaid reservation can be confirmed. One whose hold has just expired is still
     // accepted here: the slot is re-claimed below and the confirmation fails if it was taken.
     const reservationExpired =
-      booking.status === BookingStatus.CANCELLED && booking.cancellationReason === 'RESERVATION_EXPIRED';
-    if (booking.status !== BookingStatus.PENDING_PAYMENT && !reservationExpired) {
-      throw new ValidationError(`Cannot confirm a booking with status '${booking.status}'`);
+      booking.status === BookingStatus.CANCELLED &&
+      booking.cancellationReason === "RESERVATION_EXPIRED";
+    if (
+      booking.status !== BookingStatus.PENDING_PAYMENT &&
+      !reservationExpired
+    ) {
+      throw new ValidationError(
+        `Cannot confirm a booking with status '${booking.status}'`,
+      );
     }
 
     // Verify HMAC signature
     const isValidSignature = paymentService.verifySignature(
       input.razorpayOrderId,
       input.razorpayPaymentId,
-      input.razorpaySignature
+      input.razorpaySignature,
     );
 
     if (!isValidSignature) {
-      throw new ValidationError('Invalid Razorpay payment signature');
+      throw new ValidationError("Invalid Razorpay payment signature");
     }
 
     // The signature only proves that the gateway issued this payment id for this gateway order
     // id. Read the payment back and compare what was actually paid with the stored order
     // (gateway order id, amount, currency), as commerceService.verifyPayment does. Nothing is
     // marked paid on a mismatch.
-    const expectedAmount = booking.order.paidAmountMinor ?? booking.order.amount;
-    const expectedCurrency = booking.order.paidCurrency || booking.order.currency;
-    const gatewayPayment = await paymentService.fetchRazorpayPayment(input.razorpayPaymentId);
+    const expectedAmount =
+      booking.order.paidAmountMinor ?? booking.order.amount;
+    const expectedCurrency =
+      booking.order.paidCurrency || booking.order.currency;
+    const gatewayPayment = await paymentService.fetchRazorpayPayment(
+      input.razorpayPaymentId,
+    );
     if (gatewayPayment) {
-      const settled = gatewayPayment.status === 'captured';
+      const settled = gatewayPayment.status === "captured";
       if (
         gatewayPayment.id !== input.razorpayPaymentId ||
         gatewayPayment.orderId !== booking.order.razorpayOrderId ||
         gatewayPayment.amount !== expectedAmount ||
-        gatewayPayment.currency.toUpperCase() !== expectedCurrency.toUpperCase() ||
+        gatewayPayment.currency.toUpperCase() !==
+          expectedCurrency.toUpperCase() ||
         !settled
       ) {
         logger.error(
@@ -605,12 +708,17 @@ export class ConsultationsService {
             expectedCurrency,
             actualAmount: gatewayPayment.amount,
             actualCurrency: gatewayPayment.currency,
-            orderIdMatches: gatewayPayment.orderId === booking.order.razorpayOrderId,
+            orderIdMatches:
+              gatewayPayment.orderId === booking.order.razorpayOrderId,
             paymentStatus: gatewayPayment.status,
           },
-          '[ConsultationsService] Payment does not match the booking order; verification refused'
+          "[ConsultationsService] Payment does not match the booking order; verification refused",
         );
-        throw new AppError('Payment does not match this order', 400, 'PAYMENT_MISMATCH');
+        throw new AppError(
+          "Payment does not match this order",
+          400,
+          "PAYMENT_MISMATCH",
+        );
       }
     }
 
@@ -618,41 +726,51 @@ export class ConsultationsService {
 
     const slotRange =
       booking.date && booking.startTime && booking.endTime
-        ? { date: booking.date, startMinute: parseTimeOfDay(booking.startTime), endMinute: parseTimeOfDay(booking.endTime) }
+        ? {
+            date: booking.date,
+            startMinute: parseTimeOfDay(booking.startTime),
+            endMinute: parseTimeOfDay(booking.endTime),
+          }
         : null;
 
     // Transactionally confirm booking and update order
-    const confirmedBooking = await prisma.$transaction(async (tx) => {
-      let consultUnitId: string | null = null;
-      let invoiceNumber: string | null = null;
+    const confirmedBooking = await prisma
+      .$transaction(async (tx) => {
+        let consultUnitId: string | null = null;
+        let invoiceNumber: string | null = null;
 
-      // Lock the order and its lines before taking the calendar lock. Expiry and settlement use
-      // this same order-first hierarchy, so a captured payment cannot race a freed reservation.
-      let lockedOrders: Array<{ id: string; status: string }> = [];
-      if (booking.orderId) {
-        lockedOrders = await tx.$queryRaw<Array<{ id: string; status: string }>>`
+        // Lock the order and its lines before taking the calendar lock. Expiry and settlement use
+        // this same order-first hierarchy, so a captured payment cannot race a freed reservation.
+        let lockedOrders: Array<{ id: string; status: string }> = [];
+        if (booking.orderId) {
+          lockedOrders = await tx.$queryRaw<
+            Array<{ id: string; status: string }>
+          >`
           SELECT id, status::text FROM "orders" WHERE id = ${booking.orderId} FOR UPDATE;
         `;
-        await tx.$queryRaw`
+          await tx.$queryRaw`
           SELECT id FROM "order_items" WHERE "orderId" = ${booking.orderId} ORDER BY id ASC FOR UPDATE;
         `;
-      }
+        }
 
-      // Take the slot only after the order is serialized. A MESSAGE consultation has no slot.
-      if (slotRange) {
-        await claimSlot(tx, {
-          bookingId: booking.id,
-          date: slotRange.date,
-          range: { startMinute: slotRange.startMinute, endMinute: slotRange.endMinute },
-          status: 'BOOKED',
-        });
-      }
+        // Take the slot only after the order is serialized. A MESSAGE consultation has no slot.
+        if (slotRange) {
+          await claimSlot(tx, {
+            bookingId: booking.id,
+            date: slotRange.date,
+            range: {
+              startMinute: slotRange.startMinute,
+              endMinute: slotRange.endMinute,
+            },
+            status: "BOOKED",
+          });
+        }
 
-      // Update order and create fulfillment units after the slot is safely claimed.
-      if (booking.orderId) {
-        // Transition order to PAID atomically if not already PAID
-        if (lockedOrders[0]?.status !== 'PAID') {
-          await tx.$executeRaw`
+        // Update order and create fulfillment units after the slot is safely claimed.
+        if (booking.orderId) {
+          // Transition order to PAID atomically if not already PAID
+          if (lockedOrders[0]?.status !== "PAID") {
+            await tx.$executeRaw`
             UPDATE "orders"
             SET
               status = 'PAID'::"OrderStatus",
@@ -663,75 +781,83 @@ export class ConsultationsService {
               "updatedAt" = clock_timestamp()
             WHERE id = ${booking.orderId};
           `;
-        }
+          }
 
-        // Money: ledger transaction -> SUCCESS and the invoice number, in this same transaction
-        // (the order row is locked above; settleOrderPaid is safe to repeat after the webhook).
-        const settlement = await settleOrderPaid(tx, booking.orderId, {
-          gatewayPaymentId: input.razorpayPaymentId,
-          gatewayOrderId: input.razorpayOrderId,
-          raw: gatewayPayment?.raw,
-        });
-        invoiceNumber = settlement.invoice.number ?? null;
+          // Money: ledger transaction -> SUCCESS and the invoice number, in this same transaction
+          // (the order row is locked above; settleOrderPaid is safe to repeat after the webhook).
+          const settlement = await settleOrderPaid(tx, booking.orderId, {
+            gatewayPaymentId: input.razorpayPaymentId,
+            gatewayOrderId: input.razorpayOrderId,
+            raw: gatewayPayment?.raw,
+          });
+          invoiceNumber = settlement.invoice.number ?? null;
 
-        // Create fulfillment units
-        await fulfillmentService.createFulfillmentUnitsForOrder(booking.orderId, tx);
+          // Create fulfillment units
+          await fulfillmentService.createFulfillmentUnitsForOrder(
+            booking.orderId,
+            tx,
+          );
 
-        // Find CONSULTATION fulfillment unit
-        const units = await tx.$queryRaw<Array<{ id: string }>>`
+          // Find CONSULTATION fulfillment unit
+          const units = await tx.$queryRaw<Array<{ id: string }>>`
           SELECT id FROM "fulfillment_units"
           WHERE "orderId" = ${booking.orderId} AND "obligationType" = 'CONSULTATION'::"ObligationType"
           ORDER BY "unitIndex" ASC
           LIMIT 1;
         `;
-        consultUnitId = units[0]?.id || null;
-      }
+          consultUnitId = units[0]?.id || null;
+        }
 
-      // 2. Update booking
-      const updated = await tx.consultationBooking.update({
-        where: { id: booking.id },
-        data: {
-          status: BookingStatus.CONFIRMED,
-          fulfillmentUnitId: consultUnitId || undefined,
-          confirmedAt: new Date(),
-          reservationExpiresAt: null,
-          cancellationReason: null,
-          ...(invoiceNumber ? { invoiceNumber } : {}),
-          meetingLink,
-          locationAddress,
-        },
+        // 2. Update booking
+        const updated = await tx.consultationBooking.update({
+          where: { id: booking.id },
+          data: {
+            status: BookingStatus.CONFIRMED,
+            fulfillmentUnitId: consultUnitId || undefined,
+            confirmedAt: new Date(),
+            reservationExpiresAt: null,
+            cancellationReason: null,
+            ...(invoiceNumber ? { invoiceNumber } : {}),
+            meetingLink,
+            locationAddress,
+          },
+        });
+
+        // 3. The appointment slot was marked BOOKED by claimSlot above.
+
+        // 4. Reconcile fulfillment unit
+        if (booking.orderId && consultUnitId) {
+          await fulfillmentService.reconcileFulfillmentUnit(
+            booking.orderId,
+            consultUnitId,
+            tx,
+          );
+        }
+
+        return updated;
+      })
+      .catch((err) => {
+        if (err instanceof ConflictError) {
+          // Paid, but the time is gone. Staff see this booking under payment conflicts
+          // (bookingsService.listPaymentConflicts) once the payment is captured.
+          logger.error(
+            { bookingId: booking.id, orderId: booking.orderId },
+            "[ConsultationsService] Payment verified for a slot that is no longer free",
+          );
+          throw new ConflictError(
+            "Your payment was received, but this slot is no longer available. Our team will contact you to reschedule or refund.",
+          );
+        }
+        throw err;
       });
-
-      // 3. The appointment slot was marked BOOKED by claimSlot above.
-
-      // 4. Reconcile fulfillment unit
-      if (booking.orderId && consultUnitId) {
-        await fulfillmentService.reconcileFulfillmentUnit(booking.orderId, consultUnitId, tx);
-      }
-
-      return updated;
-    }).catch((err) => {
-      if (err instanceof ConflictError) {
-        // Paid, but the time is gone. Staff see this booking under payment conflicts
-        // (bookingsService.listPaymentConflicts) once the payment is captured.
-        logger.error(
-          { bookingId: booking.id, orderId: booking.orderId },
-          '[ConsultationsService] Payment verified for a slot that is no longer free'
-        );
-        throw new ConflictError(
-          'Your payment was received, but this slot is no longer available. Our team will contact you to reschedule or refund.'
-        );
-      }
-      throw err;
-    });
 
     // Send confirmation notification
     try {
       await notificationService.sendNotification({
         userId: booking.userId,
-        type: 'BOOKING_CONFIRMED',
+        type: "BOOKING_CONFIRMED",
         entityId: confirmedBooking.id,
-        route: 'OPEN_CONSULTATIONS',
+        route: "OPEN_CONSULTATIONS",
         templateData: {
           consultationTitle: confirmedBooking.title,
           date: confirmedBooking.date,
@@ -742,13 +868,16 @@ export class ConsultationsService {
         },
       });
     } catch (e: any) {
-      logger.warn({ err: e?.message }, '[ConsultationsService] Failed to send booking notification');
+      logger.warn(
+        { err: e?.message },
+        "[ConsultationsService] Failed to send booking notification",
+      );
     }
 
     return {
       success: true,
       booking: confirmedBooking,
-      message: 'Consultation appointment confirmed successfully',
+      message: "Consultation appointment confirmed successfully",
     };
   }
 
@@ -760,34 +889,69 @@ export class ConsultationsService {
       where: { userId, deletedAt: null },
       include: {
         birthProfile: {
-          select: { id: true, name: true, dateOfBirth: true, timeOfBirth: true, placeName: true },
+          select: {
+            id: true,
+            name: true,
+            dateOfBirth: true,
+            timeOfBirth: true,
+            placeName: true,
+          },
         },
         order: {
-          select: { id: true, amount: true, currency: true, paymentStatus: true },
+          select: {
+            id: true,
+            amount: true,
+            currency: true,
+            paymentStatus: true,
+          },
         },
       },
-      orderBy: { createdAt: 'desc' },
+      orderBy: { createdAt: "desc" },
     });
 
     return bookings.map((b) => this.withoutStaffFields(b));
   }
 
   /** "What is included" of the booking's consultation type, for the confirmation messages. */
-  private includesOf(booking: { consultationTypeId: string | null; consultationId: string }): string[] {
+  private includesOf(booking: {
+    consultationTypeId: string | null;
+    consultationId: string;
+  }): string[] {
     const type = consultationTypesService
       .all()
-      .find((t) => t.id === booking.consultationTypeId || t.modes.some((m) => m.catalogId === booking.consultationId));
+      .find(
+        (t) =>
+          t.id === booking.consultationTypeId ||
+          t.modes.some((m) => m.catalogId === booking.consultationId),
+      );
     return type?.includes ?? [];
   }
 
   /** Staff-only columns never leave the server on a customer endpoint. */
-  private withoutStaffFields<T extends { internalNotes?: unknown; responseText?: string | null; respondedAt?: Date | null }>(booking: T) {
+  private withoutStaffFields<
+    T extends {
+      internalNotes?: unknown;
+      responseText?: string | null;
+      respondedAt?: Date | null;
+      submittedBirthDate?: string | null;
+      submittedBirthTime?: string | null;
+      submittedBirthPlace?: string | null;
+    },
+  >(booking: T) {
     return {
       ...booking,
       // MESSAGE consultations: the answer, also in the website's own shape.
-      consultationResponse: booking.responseText ? { text: booking.responseText, respondedAt: booking.respondedAt ?? null } : null,
+      consultationResponse: booking.responseText
+        ? {
+            text: booking.responseText,
+            respondedAt: booking.respondedAt ?? null,
+          }
+        : null,
       respondedBy: undefined,
       internalNotes: undefined,
+      submittedBirthDate: undefined,
+      submittedBirthTime: undefined,
+      submittedBirthPlace: undefined,
       createdByAdminId: undefined,
       deletedById: undefined,
       deletedAt: undefined,
@@ -801,7 +965,7 @@ export class ConsultationsService {
   public async getBookingById(
     userId: string,
     bookingId: string,
-    isAdmin: boolean = false
+    isAdmin: boolean = false,
   ) {
     const booking = await prisma.consultationBooking.findUnique({
       where: { id: bookingId },
@@ -847,10 +1011,12 @@ export class ConsultationsService {
     userId: string,
     bookingId: string,
     input: { newDate: string; newSlot: string | SlotInterval; reason?: string },
-    isAdmin: boolean = false
+    isAdmin: boolean = false,
   ) {
     if (!isAdmin) {
-      throw new ForbiddenError('Consultations can only be rescheduled by an administrator.');
+      throw new ForbiddenError(
+        "Consultations can only be rescheduled by an administrator.",
+      );
     }
 
     const booking = await prisma.consultationBooking.findUnique({
@@ -865,8 +1031,13 @@ export class ConsultationsService {
       throw new NotFoundError(`Booking '${bookingId}' not found`);
     }
 
-    if (booking.status !== BookingStatus.CONFIRMED && booking.status !== BookingStatus.RESCHEDULED) {
-      throw new ValidationError(`Cannot reschedule a booking with status '${booking.status}'`);
+    if (
+      booking.status !== BookingStatus.CONFIRMED &&
+      booking.status !== BookingStatus.RESCHEDULED
+    ) {
+      throw new ValidationError(
+        `Cannot reschedule a booking with status '${booking.status}'`,
+      );
     }
 
     const newDate = normaliseCalendarDate(input.newDate);
@@ -882,22 +1053,36 @@ export class ConsultationsService {
       let responseDays = 0;
       let unavailableDates: string[] = [];
       try {
-        const offering = consultationTypesService.resolveOffering(booking.consultationId, null, { includeInactive: true });
+        const offering = consultationTypesService.resolveOffering(
+          booking.consultationId,
+          null,
+          { includeInactive: true },
+        );
         responseDays = offering.type.responseDays;
         unavailableDates = offering.type.unavailableDates;
       } catch (_) {
         // The consultation type no longer exists: only the calendar rules apply.
       }
       await availabilityService.assertCustomerCanBook(
-        { title: booking.title, durationMinutes: booking.durationMinutes, responseDays, unavailableDates },
+        {
+          title: booking.title,
+          durationMinutes: booking.durationMinutes,
+          responseDays,
+          unavailableDates,
+        },
         newDate,
-        range
+        range,
       );
     }
 
     // Atomically swap slots (claimSlot releases the old one and refuses an overlap)
     const updated = await prisma.$transaction(async (tx) => {
-      const utc = await claimSlot(tx, { bookingId: booking.id, date: newDate, range, status: 'BOOKED' });
+      const utc = await claimSlot(tx, {
+        bookingId: booking.id,
+        date: newDate,
+        range,
+        status: "BOOKED",
+      });
 
       return await tx.consultationBooking.update({
         where: { id: booking.id },
@@ -919,7 +1104,7 @@ export class ConsultationsService {
     try {
       await notificationService.sendNotification({
         userId: booking.userId,
-        type: 'BOOKING_RESCHEDULED',
+        type: "BOOKING_RESCHEDULED",
         entityId: updated.id,
         templateData: {
           consultationTitle: updated.title,
@@ -944,7 +1129,7 @@ export class ConsultationsService {
     userId: string,
     bookingId: string,
     reason?: string,
-    isAdmin: boolean = false
+    isAdmin: boolean = false,
   ) {
     const booking = await prisma.consultationBooking.findUnique({
       where: { id: bookingId },
@@ -958,8 +1143,13 @@ export class ConsultationsService {
       throw new NotFoundError(`Booking '${bookingId}' not found`);
     }
 
-    if (booking.status === BookingStatus.CANCELLED || booking.status === BookingStatus.COMPLETED) {
-      throw new ValidationError(`Booking is already ${booking.status.toLowerCase()}`);
+    if (
+      booking.status === BookingStatus.CANCELLED ||
+      booking.status === BookingStatus.COMPLETED
+    ) {
+      throw new ValidationError(
+        `Booking is already ${booking.status.toLowerCase()}`,
+      );
     }
 
     const updated = await prisma.$transaction(async (tx) => {
@@ -977,7 +1167,11 @@ export class ConsultationsService {
 
       // Update order fulfillment via reconciliation without destroying other items
       if (booking.orderId && booking.fulfillmentUnitId) {
-        await fulfillmentService.reconcileFulfillmentUnit(booking.orderId, booking.fulfillmentUnitId, tx);
+        await fulfillmentService.reconcileFulfillmentUnit(
+          booking.orderId,
+          booking.fulfillmentUnitId,
+          tx,
+        );
       } else if (booking.orderId) {
         await tx.order.update({
           where: { id: booking.orderId },
@@ -994,7 +1188,7 @@ export class ConsultationsService {
     try {
       await notificationService.sendNotification({
         userId: booking.userId,
-        type: 'BOOKING_CANCELLED',
+        type: "BOOKING_CANCELLED",
         entityId: updated.id,
         templateData: {
           consultationTitle: updated.title,
@@ -1026,16 +1220,27 @@ export class ConsultationsService {
       where,
       include: {
         birthProfile: {
-          select: { id: true, name: true, dateOfBirth: true, timeOfBirth: true, placeName: true },
+          select: {
+            id: true,
+            name: true,
+            dateOfBirth: true,
+            timeOfBirth: true,
+            placeName: true,
+          },
         },
         order: {
-          select: { id: true, amount: true, currency: true, paymentStatus: true },
+          select: {
+            id: true,
+            amount: true,
+            currency: true,
+            paymentStatus: true,
+          },
         },
         user: {
           select: { id: true, email: true, fullName: true, phoneNumber: true },
         },
       },
-      orderBy: { date: 'asc' },
+      orderBy: { date: "asc" },
     });
 
     return bookings;
@@ -1054,7 +1259,9 @@ export class ConsultationsService {
     }
 
     if (!booking.birthProfileId) {
-      throw new ValidationError('Cannot start Live Session without an associated client Birth Profile');
+      throw new ValidationError(
+        "Cannot start Live Session without an associated client Birth Profile",
+      );
     }
 
     // Call existing LiveSessionService
@@ -1063,7 +1270,7 @@ export class ConsultationsService {
         userId: booking.userId,
         birthProfileId: booking.birthProfileId,
       },
-      adminUser
+      adminUser,
     );
 
     // Link booking with session
@@ -1092,16 +1299,24 @@ export class ConsultationsService {
   // Private Helpers
   // ---------------------------------------------------------------------------
 
-
   private redisClient: any = null;
 
   private async _getRedisClient(): Promise<any> {
     if (this.redisClient) return this.redisClient;
     try {
-      const redisUrl = process.env.REDIS_URL || (process.env.REDIS_HOST ? `redis://${process.env.REDIS_HOST}:6379` : 'redis://localhost:6379');
-      const { default: Redis } = await import('ioredis').catch(() => ({ default: null as any }));
+      const redisUrl =
+        process.env.REDIS_URL ||
+        (process.env.REDIS_HOST
+          ? `redis://${process.env.REDIS_HOST}:6379`
+          : "redis://localhost:6379");
+      const { default: Redis } = await import("ioredis").catch(() => ({
+        default: null as any,
+      }));
       if (!Redis) return null;
-      const client = new Redis(redisUrl, { lazyConnect: true, maxRetriesPerRequest: 1 });
+      const client = new Redis(redisUrl, {
+        lazyConnect: true,
+        maxRetriesPerRequest: 1,
+      });
       await client.connect();
       this.redisClient = client;
       return this.redisClient;
@@ -1110,12 +1325,16 @@ export class ConsultationsService {
     }
   }
 
-  private async _acquireRedisLock(key: string, val: string, ttlSec: number): Promise<boolean> {
+  private async _acquireRedisLock(
+    key: string,
+    val: string,
+    ttlSec: number,
+  ): Promise<boolean> {
     try {
       const client = await this._getRedisClient();
       if (!client) return true;
-      const res = await client.set(key, val, 'EX', ttlSec, 'NX');
-      return res === 'OK';
+      const res = await client.set(key, val, "EX", ttlSec, "NX");
+      return res === "OK";
     } catch (_) {
       return true; // Fallback to DB locking
     }

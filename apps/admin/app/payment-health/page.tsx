@@ -1,16 +1,16 @@
-'use client';
+"use client";
 
-import React, { useCallback, useEffect, useState } from 'react';
-import Link from 'next/link';
-import { apiFetch } from '../../lib/api-client';
-import { useAuth } from '../../lib/auth-context';
-import { StatusBadge } from '../../components/StatusBadge';
+import React, { useCallback, useEffect, useState } from "react";
+import Link from "next/link";
+import { apiFetch } from "../../lib/api-client";
+import { useAuth } from "../../lib/auth-context";
+import { StatusBadge } from "../../components/StatusBadge";
 import {
   paymentAmountLabel,
   paymentCheckMessage,
   paymentSyncConfirmation,
   type PaymentCheckStatus,
-} from '../../lib/payment-search';
+} from "../../lib/payment-search";
 
 interface PendingPaymentOrder {
   id: string;
@@ -23,10 +23,18 @@ interface PendingPaymentOrder {
 interface PaymentHealth {
   generatedAt: string;
   worker: { status: string; healthy: boolean; lastSeenAt: string | null };
-  webhookInbox: { pendingCount: number; deadCount: number; oldestPendingAt: string | null };
+  webhookInbox: {
+    pendingCount: number;
+    deadCount: number;
+    oldestPendingAt: string | null;
+  };
   stalePendingOrderCount: number;
   stalePendingOrders: PendingPaymentOrder[];
-  latestDailyReconciliation: { status: string; businessDate: string; mismatchCount: number } | null;
+  latestDailyReconciliation: {
+    status: string;
+    businessDate: string;
+    mismatchCount: number;
+  } | null;
   automaticReconciliationEnabled: boolean;
 }
 
@@ -71,11 +79,16 @@ interface PaymentSearchRow {
 
 interface PaymentSearchResponse {
   items: PaymentSearchRow[];
-  pagination: { page: number; pageSize: number; total: number; totalPages: number };
+  pagination: {
+    page: number;
+    pageSize: number;
+    total: number;
+    totalPages: number;
+  };
 }
 
 interface PaymentActionResult {
-  status: PaymentCheckStatus | 'SYNCED' | 'NO_CAPTURED_PAYMENT';
+  status: PaymentCheckStatus | "SYNCED" | "NO_CAPTURED_PAYMENT";
   paymentId?: string;
 }
 
@@ -85,28 +98,28 @@ interface PaymentStatusCheckResponse {
 }
 
 const STATUS_OPTIONS = [
-  'ALL',
-  'PENDING',
-  'PAID',
-  'FAILED',
-  'AUTHORIZED',
-  'CAPTURED',
-  'REFUNDED',
-  'PARTIALLY_REFUNDED',
-  'CANCELLED',
+  "ALL",
+  "PENDING",
+  "PAID",
+  "FAILED",
+  "AUTHORIZED",
+  "CAPTURED",
+  "REFUNDED",
+  "PARTIALLY_REFUNDED",
+  "CANCELLED",
 ] as const;
 
 function formatDate(value: string | null): string {
-  if (!value) return 'Not available';
+  if (!value) return "Not available";
   return new Date(value).toLocaleString();
 }
 
 function syncResultMessage(result: PaymentActionResult): string {
-  if (result.status === 'SYNCED') {
-    return `Captured payment verified and synchronized${result.paymentId ? ` (${result.paymentId})` : ''}.`;
+  if (result.status === "SYNCED") {
+    return `Captured payment verified and synchronized${result.paymentId ? ` (${result.paymentId})` : ""}.`;
   }
-  if (result.status === 'NO_CAPTURED_PAYMENT') {
-    return 'No captured payment was found. The order was not marked paid.';
+  if (result.status === "NO_CAPTURED_PAYMENT") {
+    return "No captured payment was found. The order was not marked paid.";
   }
   return paymentCheckMessage({
     status: result.status as PaymentCheckStatus,
@@ -116,47 +129,74 @@ function syncResultMessage(result: PaymentActionResult): string {
 
 export default function PaymentHealthPage() {
   const { hasPermission } = useAuth();
-  const canReadPayments = hasPermission('payments:read');
-  const canVerifyAndSync = hasPermission('payments:verify_sync');
+  const canReadPayments = hasPermission("payments:read");
+  const canVerifyAndSync = hasPermission("payments:verify_sync");
   const [health, setHealth] = useState<PaymentHealth | null>(null);
   const [healthError, setHealthError] = useState<string | null>(null);
-  const [searchText, setSearchText] = useState('');
-  const [status, setStatus] = useState<(typeof STATUS_OPTIONS)[number]>('ALL');
-  const [from, setFrom] = useState('');
-  const [to, setTo] = useState('');
+  const [searchText, setSearchText] = useState("");
+  const [status, setStatus] = useState<(typeof STATUS_OPTIONS)[number]>("ALL");
+  const [from, setFrom] = useState("");
+  const [to, setTo] = useState("");
   const [page, setPage] = useState(1);
-  const [searchResult, setSearchResult] = useState<PaymentSearchResponse | null>(null);
+  const [searchResult, setSearchResult] =
+    useState<PaymentSearchResponse | null>(null);
   const [searchError, setSearchError] = useState<string | null>(null);
+  const [isSearching, setIsSearching] = useState(false);
   const [busyOrderId, setBusyOrderId] = useState<string | null>(null);
   const [actionMessage, setActionMessage] = useState<string | null>(null);
 
   const loadHealth = useCallback(async () => {
     setHealthError(null);
     try {
-      setHealth(await apiFetch<PaymentHealth>('/api/v1/admin/payments/health'));
+      setHealth(await apiFetch<PaymentHealth>("/api/v1/admin/payments/health"));
     } catch (error) {
-      setHealthError(error instanceof Error ? error.message : 'Could not load payment health.');
+      setHealthError(
+        error instanceof Error
+          ? error.message
+          : "Could not load payment health.",
+      );
     }
   }, []);
 
-  const loadSearch = useCallback(async (requestedPage: number) => {
+  const loadSearch = useCallback(
+    async (requestedPage: number) => {
+      if (isSearching) return;
+      setIsSearching(true);
+      setSearchError(null);
+      const params = new URLSearchParams({
+        query: searchText.trim(),
+        status,
+        page: String(requestedPage),
+        pageSize: "20",
+      });
+      if (from) params.set("from", from);
+      if (to) params.set("to", to);
+      try {
+        const result = await apiFetch<PaymentSearchResponse>(
+          `/api/v1/admin/payments/search?${params}`,
+        );
+        setSearchResult(result);
+        setPage(requestedPage);
+      } catch (error) {
+        setSearchError(
+          error instanceof Error ? error.message : "Could not search payments.",
+        );
+      } finally {
+        setIsSearching(false);
+      }
+    },
+    [from, isSearching, searchText, status, to],
+  );
+
+  const clearSearch = () => {
+    setSearchText("");
+    setStatus("ALL");
+    setFrom("");
+    setTo("");
+    setSearchResult(null);
     setSearchError(null);
-    const params = new URLSearchParams({
-      query: searchText.trim(),
-      status,
-      page: String(requestedPage),
-      pageSize: '20',
-    });
-    if (from) params.set('from', from);
-    if (to) params.set('to', to);
-    try {
-      const result = await apiFetch<PaymentSearchResponse>(`/api/v1/admin/payments/search?${params}`);
-      setSearchResult(result);
-      setPage(requestedPage);
-    } catch (error) {
-      setSearchError(error instanceof Error ? error.message : 'Could not search payments.');
-    }
-  }, [from, searchText, status, to]);
+    setPage(1);
+  };
 
   useEffect(() => {
     if (canReadPayments) void loadHealth();
@@ -172,7 +212,9 @@ export default function PaymentHealthPage() {
       setActionMessage(paymentCheckMessage(result));
       await loadSearch(page);
     } catch (error) {
-      setActionMessage(`Verification failed: ${error instanceof Error ? error.message : 'status check failed.'}`);
+      setActionMessage(
+        `Verification failed: ${error instanceof Error ? error.message : "status check failed."}`,
+      );
     } finally {
       setBusyOrderId(null);
     }
@@ -185,12 +227,14 @@ export default function PaymentHealthPage() {
     try {
       const result = await apiFetch<PaymentActionResult>(
         `/api/v1/admin/payments/orders/${encodeURIComponent(orderId)}/verify-sync`,
-        { method: 'POST', body: JSON.stringify({}) },
+        { method: "POST", body: JSON.stringify({}) },
       );
       setActionMessage(syncResultMessage(result));
       await Promise.all([loadSearch(page), loadHealth()]);
     } catch (error) {
-      setActionMessage(`Verification failed: ${error instanceof Error ? error.message : 'payment sync failed.'}`);
+      setActionMessage(
+        `Verification failed: ${error instanceof Error ? error.message : "payment sync failed."}`,
+      );
     } finally {
       setBusyOrderId(null);
     }
@@ -210,20 +254,20 @@ export default function PaymentHealthPage() {
     <main>
       <nav
         style={{
-          marginBottom: '1rem',
-          color: 'var(--text-muted)',
-          fontSize: '0.85rem',
+          marginBottom: "1rem",
+          color: "var(--text-muted)",
+          fontSize: "0.85rem",
         }}
       >
         <Link href="/dashboard">Admin</Link> / Payment Health
       </nav>
       <div
         style={{
-          display: 'flex',
-          justifyContent: 'space-between',
-          gap: '1rem',
-          alignItems: 'center',
-          marginBottom: '1.5rem',
+          display: "flex",
+          justifyContent: "space-between",
+          gap: "1rem",
+          alignItems: "center",
+          marginBottom: "1.5rem",
         }}
       >
         <div>
@@ -232,10 +276,7 @@ export default function PaymentHealthPage() {
             Webhook delivery, worker status, reconciliation, and payment search.
           </p>
         </div>
-        <button
-          className="btn btn-secondary"
-          onClick={() => void loadHealth()}
-        >
+        <button className="btn btn-secondary" onClick={() => void loadHealth()}>
           Refresh
         </button>
       </div>
@@ -246,7 +287,7 @@ export default function PaymentHealthPage() {
         </div>
       )}
       {actionMessage && (
-        <div className="card" role="status" style={{ marginBottom: '1rem' }}>
+        <div className="card" role="status" style={{ marginBottom: "1rem" }}>
           {actionMessage}
         </div>
       )}
@@ -257,49 +298,55 @@ export default function PaymentHealthPage() {
       {health && (
         <section
           style={{
-            display: 'grid',
-            gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))',
-            gap: '1rem',
-            marginBottom: '1.5rem',
+            display: "grid",
+            gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))",
+            gap: "1rem",
+            marginBottom: "1.5rem",
           }}
         >
           <div className="card">
             <h2>Background worker</h2>
             <StatusBadge
-              status={health.worker.healthy ? 'HEALTHY' : health.worker.status}
+              status={health.worker.healthy ? "HEALTHY" : health.worker.status}
             />
             <p>Last heartbeat: {formatDate(health.worker.lastSeenAt)}</p>
           </div>
           <div className="card">
             <h2>Webhook inbox</h2>
             <p>
-              Waiting or retrying: <strong>{health.webhookInbox.pendingCount}</strong>
+              Waiting or retrying:{" "}
+              <strong>{health.webhookInbox.pendingCount}</strong>
             </p>
             <p>
-              Dead-letter events: <strong>{health.webhookInbox.deadCount}</strong>
+              Dead-letter events:{" "}
+              <strong>{health.webhookInbox.deadCount}</strong>
             </p>
-            <p>Oldest pending: {formatDate(health.webhookInbox.oldestPendingAt)}</p>
+            <p>
+              Oldest pending: {formatDate(health.webhookInbox.oldestPendingAt)}
+            </p>
           </div>
           <div className="card">
             <h2>Payment reconciliation</h2>
             <p>
-              Automatic checks:{' '}
+              Automatic checks:{" "}
               <strong>
-                {health.automaticReconciliationEnabled ? 'Enabled' : 'Disabled'}
+                {health.automaticReconciliationEnabled ? "Enabled" : "Disabled"}
               </strong>
             </p>
             <p>
-              Stale pending orders: <strong>{health.stalePendingOrderCount}</strong>
+              Stale pending orders:{" "}
+              <strong>{health.stalePendingOrderCount}</strong>
             </p>
           </div>
           <div className="card">
             <h2>Latest daily summary</h2>
             <StatusBadge
-              status={health.latestDailyReconciliation?.status ?? 'NOT RUN'}
+              status={health.latestDailyReconciliation?.status ?? "NOT RUN"}
             />
             <p>
-              Business date:{' '}
-              {health.latestDailyReconciliation?.businessDate ?? 'Not available'}
+              Business date:{" "}
+              {health.latestDailyReconciliation?.businessDate ??
+                "Not available"}
             </p>
             <p>
               Mismatches: {health.latestDailyReconciliation?.mismatchCount ?? 0}
@@ -308,30 +355,98 @@ export default function PaymentHealthPage() {
         </section>
       )}
 
-      <section className="card" aria-labelledby="payment-search-heading">
-        <h2 id="payment-search-heading">Search &amp; Verify Payment</h2>
-        <p>Search is read-only. Results are never synchronized automatically.</p>
+      <section
+        className="card"
+        aria-labelledby="payment-search-heading"
+        style={{ padding: "clamp(1rem, 2.5vw, 1.5rem)" }}
+      >
+        <div
+          style={{
+            display: "flex",
+            justifyContent: "space-between",
+            alignItems: "flex-start",
+            gap: "1rem",
+            flexWrap: "wrap",
+            marginBottom: "1rem",
+          }}
+        >
+          <div>
+            <h2 id="payment-search-heading" style={{ marginBottom: "0.3rem" }}>
+              Search &amp; Verify Payment
+            </h2>
+            <p style={{ color: "var(--text-secondary)", margin: 0 }}>
+              Search by order, Razorpay reference, invoice, or customer. Search
+              results are never synchronized automatically.
+            </p>
+          </div>
+          <span className="badge badge-info">
+            Read only until you choose an action
+          </span>
+        </div>
         <form
           onSubmit={(event) => {
             event.preventDefault();
             void loadSearch(1);
           }}
           style={{
-            display: 'grid',
-            gridTemplateColumns: 'repeat(auto-fit, minmax(160px, 1fr))',
-            gap: '0.75rem',
-            marginBottom: '1rem',
+            display: "grid",
+            gridTemplateColumns:
+              "repeat(auto-fit, minmax(min(100%, 190px), 1fr))",
+            gap: "0.75rem",
+            marginBottom: "1.25rem",
+            padding: "1rem",
+            borderRadius: "var(--radius-md)",
+            background: "var(--bg-subtle)",
           }}
         >
-          <label style={{ gridColumn: 'span 2' }}>
-            Order, Razorpay ID, customer, mobile, or email
-            <input
-              className="input"
-              value={searchText}
-              maxLength={100}
-              onChange={(event) => setSearchText(event.target.value)}
-              placeholder="Search payment records"
-            />
+          <label style={{ gridColumn: "1 / -1", minWidth: 0 }}>
+            Search payments
+            <span
+              style={{
+                position: "relative",
+                display: "block",
+                marginTop: "0.35rem",
+              }}
+            >
+              <svg
+                aria-hidden="true"
+                viewBox="0 0 24 24"
+                width="18"
+                height="18"
+                style={{
+                  position: "absolute",
+                  left: "0.75rem",
+                  top: "50%",
+                  transform: "translateY(-50%)",
+                  color: "var(--text-muted)",
+                }}
+              >
+                <circle
+                  cx="10.8"
+                  cy="10.8"
+                  r="6.8"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="1.8"
+                />
+                <path
+                  d="m16 16 4.5 4.5"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="1.8"
+                  strokeLinecap="round"
+                />
+              </svg>
+              <input
+                className="input"
+                style={{ paddingLeft: "2.5rem", width: "100%" }}
+                value={searchText}
+                maxLength={100}
+                onChange={(event) => setSearchText(event.target.value)}
+                placeholder="Order ID, invoice, Razorpay ID, name, mobile, or email"
+                aria-label="Search by order ID, invoice number, Razorpay IDs, customer name, mobile number, or email"
+              />
+            </span>
           </label>
           <label>
             Status
@@ -344,13 +459,13 @@ export default function PaymentHealthPage() {
             >
               {STATUS_OPTIONS.map((option) => (
                 <option key={option} value={option}>
-                  {option.replaceAll('_', ' ')}
+                  {option.replaceAll("_", " ")}
                 </option>
               ))}
             </select>
           </label>
           <label>
-            Created from
+            Created From
             <input
               className="input"
               type="date"
@@ -359,7 +474,7 @@ export default function PaymentHealthPage() {
             />
           </label>
           <label>
-            Created to
+            Created To
             <input
               className="input"
               type="date"
@@ -367,9 +482,28 @@ export default function PaymentHealthPage() {
               onChange={(event) => setTo(event.target.value)}
             />
           </label>
-          <div style={{ alignSelf: 'end' }}>
-            <button className="btn btn-primary" type="submit">
-              Search
+          <div
+            style={{
+              alignSelf: "end",
+              display: "flex",
+              gap: "0.5rem",
+              flexWrap: "wrap",
+            }}
+          >
+            <button
+              className="btn btn-primary"
+              type="submit"
+              disabled={isSearching}
+            >
+              {isSearching ? "Searching..." : "Search"}
+            </button>
+            <button
+              className="btn btn-secondary"
+              type="button"
+              onClick={clearSearch}
+              disabled={isSearching}
+            >
+              Clear Filters
             </button>
           </div>
         </form>
@@ -378,10 +512,37 @@ export default function PaymentHealthPage() {
             {searchError}
           </p>
         )}
-        {searchResult && (
+        {isSearching && (
+          <div
+            className="card"
+            role="status"
+            aria-live="polite"
+            style={{ marginBottom: "1rem" }}
+          >
+            Searching payment records...
+          </div>
+        )}
+        {!searchResult && !isSearching && !searchError && (
+          <div
+            style={{
+              padding: "1.25rem",
+              textAlign: "center",
+              color: "var(--text-secondary)",
+            }}
+          >
+            Enter a search term or choose filters, then select Search.
+          </div>
+        )}
+        {searchResult && !isSearching && (
           <>
-            <div style={{ overflowX: 'auto' }}>
-              <table className="table" style={{ width: '100%' }}>
+            <div
+              style={{
+                overflowX: "auto",
+                border: "1px solid var(--border-color)",
+                borderRadius: "var(--radius-md)",
+              }}
+            >
+              <table className="table" style={{ width: "100%", minWidth: 920 }}>
                 <thead>
                   <tr>
                     <th>Order / Customer</th>
@@ -398,17 +559,21 @@ export default function PaymentHealthPage() {
                       <td>
                         <strong>{order.orderNumber}</strong>
                         <br />
-                        <small>{order.id}</small>
-                        <br />
-                        {order.customer.name ?? 'Name unavailable'}
+                        <small>Order ID: {order.id}</small>
                         <br />
                         <small>
-                          {order.customer.email} ·{' '}
-                          {order.customer.mobile ?? 'No mobile'}
+                          Invoice: {order.invoiceNumber ?? "Not issued"}
+                        </small>
+                        <br />
+                        {order.customer.name ?? "Name unavailable"}
+                        <br />
+                        <small>
+                          {order.customer.email} ·{" "}
+                          {order.customer.mobile ?? "No mobile"}
                         </small>
                       </td>
                       <td>
-                        {order.orderTypes.join(', ') || 'Order'}
+                        {order.orderTypes.join(", ") || "Order"}
                         <br />
                         <strong>
                           {paymentAmountLabel(
@@ -424,24 +589,32 @@ export default function PaymentHealthPage() {
                         <br />
                         <small>Order: {order.status}</small>
                         <br />
-                        <small>Razorpay order: {order.razorpayOrderId ?? '—'}</small>
+                        <small>
+                          Razorpay order: {order.razorpayOrderId ?? "—"}
+                        </small>
                         <br />
                         <small>
-                          Razorpay payment: {order.razorpayPaymentId ?? '—'}
+                          Razorpay payment: {order.razorpayPaymentId ?? "—"}
                         </small>
                       </td>
                       <td>
                         {order.automaticReconciliation.attemptCount} checks
                         <br />
-                        Last: {formatDate(order.automaticReconciliation.lastCheckedAt)}
+                        Last:{" "}
+                        {formatDate(
+                          order.automaticReconciliation.lastCheckedAt,
+                        )}
                         <br />
-                        Next: {formatDate(order.automaticReconciliation.nextCheckAt)}
+                        Next:{" "}
+                        {formatDate(order.automaticReconciliation.nextCheckAt)}
                         <br />
-                        {order.automaticReconciliation.complete ? 'Complete' : 'Open'}
+                        {order.automaticReconciliation.complete
+                          ? "Complete"
+                          : "Open"}
                       </td>
                       <td>
                         {order.reconciliationHistory.length === 0
-                          ? 'No manual history'
+                          ? "No manual history"
                           : order.reconciliationHistory.map((entry) => (
                               <div key={entry.id}>
                                 <small>
@@ -454,10 +627,10 @@ export default function PaymentHealthPage() {
                         {order.paymentAttempts.map((attempt) => (
                           <div key={attempt.id}>
                             <small>
-                              Attempt {attempt.status} ·{' '}
+                              Attempt {attempt.status} ·{" "}
                               {attempt.gatewayPaymentId ??
                                 attempt.gatewayOrderId ??
-                                '—'}
+                                "—"}
                             </small>
                           </div>
                         ))}
@@ -465,7 +638,7 @@ export default function PaymentHealthPage() {
                       <td>
                         <button
                           className="btn btn-secondary"
-                          disabled={busyOrderId !== null}
+                          disabled={busyOrderId !== null || isSearching}
                           onClick={() => void checkStatus(order.id)}
                         >
                           Check Payment Status
@@ -474,7 +647,7 @@ export default function PaymentHealthPage() {
                         {canVerifyAndSync && (
                           <button
                             className="btn btn-primary"
-                            disabled={busyOrderId !== null}
+                            disabled={busyOrderId !== null || isSearching}
                             onClick={() =>
                               void verifyAndSync(order.id, order.orderNumber)
                             }
@@ -487,7 +660,13 @@ export default function PaymentHealthPage() {
                   ))}
                   {searchResult.items.length === 0 && (
                     <tr>
-                      <td colSpan={6}>No matching payment orders.</td>
+                      <td
+                        colSpan={6}
+                        style={{ textAlign: "center", padding: "1.5rem" }}
+                      >
+                        No matching payment orders. Adjust the search or filters
+                        and try again.
+                      </td>
                     </tr>
                   )}
                 </tbody>
@@ -495,27 +674,30 @@ export default function PaymentHealthPage() {
             </div>
             <div
               style={{
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'space-between',
-                marginTop: '1rem',
+                display: "flex",
+                alignItems: "center",
+                justifyContent: "space-between",
+                marginTop: "1rem",
               }}
             >
               <span>{searchResult.pagination.total} payment orders</span>
               <div>
                 <button
                   className="btn btn-secondary"
-                  disabled={page <= 1}
+                  disabled={page <= 1 || isSearching}
                   onClick={() => void loadSearch(page - 1)}
                 >
                   Previous
-                </button>{' '}
+                </button>{" "}
                 <span>
-                  Page {page} of {Math.max(1, searchResult.pagination.totalPages)}
-                </span>{' '}
+                  Page {page} of{" "}
+                  {Math.max(1, searchResult.pagination.totalPages)}
+                </span>{" "}
                 <button
                   className="btn btn-secondary"
-                  disabled={page >= searchResult.pagination.totalPages}
+                  disabled={
+                    page >= searchResult.pagination.totalPages || isSearching
+                  }
                   onClick={() => void loadSearch(page + 1)}
                 >
                   Next
@@ -527,14 +709,14 @@ export default function PaymentHealthPage() {
       </section>
 
       {health && (
-        <section className="card" style={{ marginTop: '1.5rem' }}>
+        <section className="card" style={{ marginTop: "1.5rem" }}>
           <h2>Stale pending orders</h2>
           <p>
             Verify &amp; Sync checks the gateway and synchronizes only an exact
             captured payment. It never creates or captures a payment.
           </p>
-          <div style={{ overflowX: 'auto' }}>
-            <table className="table" style={{ width: '100%' }}>
+          <div style={{ overflowX: "auto" }}>
+            <table className="table" style={{ width: "100%" }}>
               <thead>
                 <tr>
                   <th>Order</th>
@@ -559,7 +741,7 @@ export default function PaymentHealthPage() {
                           Verify &amp; Sync Payment
                         </button>
                       ) : (
-                        'Read only'
+                        "Read only"
                       )}
                     </td>
                   </tr>
@@ -572,7 +754,7 @@ export default function PaymentHealthPage() {
               </tbody>
             </table>
           </div>
-          <p style={{ color: 'var(--text-muted)', fontSize: '0.8rem' }}>
+          <p style={{ color: "var(--text-muted)", fontSize: "0.8rem" }}>
             Updated {formatDate(health.generatedAt)}
           </p>
         </section>

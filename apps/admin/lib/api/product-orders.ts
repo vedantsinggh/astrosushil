@@ -5,8 +5,14 @@
  *
  * Amounts are INR paise and are always calculated by the server; this form never sends a price.
  */
-import { callData, jsonBody, qs } from './sales';
-import type { ManualPaymentMethod, ManualReceived, PaymentOption, StaffOrderStatusFilter, StaffPaymentInput } from './report-orders';
+import { callData, jsonBody, qs } from "./sales";
+import type {
+  ManualPaymentMethod,
+  ManualReceived,
+  PaymentOption,
+  StaffOrderStatusFilter,
+  StaffPaymentInput,
+} from "./report-orders";
 
 export type NewAddressInput = {
   fullName: string;
@@ -34,6 +40,7 @@ interface StaffProductSelectionBase {
   items: StaffProductItemInput[];
   handedOver: boolean;
   couponCode?: string;
+  shippingOverridePaise?: number;
 }
 
 /** Price check: a saved address, or only the country of an address still being typed. */
@@ -42,7 +49,8 @@ export interface StaffProductQuoteInput extends StaffProductSelectionBase {
   countryCode?: string;
 }
 
-export interface CreateStaffProductOrderInput extends StaffProductSelectionBase {
+export interface CreateStaffProductOrderInput
+  extends StaffProductSelectionBase {
   address?: AddressChoice;
   name?: string;
   phone?: string;
@@ -87,6 +95,7 @@ export interface StaffProductQuote {
   taxAddedPaise: number;
   shippingPaise: number;
   totalPaise: number;
+  defaultShippingPaise: number;
 }
 
 export interface StaffProductOrder {
@@ -99,16 +108,37 @@ export interface StaffProductOrder {
   shopStatus: string | null;
   amountPaise: number;
   shippingPaise: number;
+  shippingOverridePaise: number | null;
+  defaultShippingPaise: number | null;
   taxPaise: number;
   discountPaise: number;
-  items: Array<{ title: string; variantLabel: string | null; quantity: number; totalPaise: number }>;
-  customer: { id: string; fullName: string | null; email: string | null; phoneNumber: string | null };
+  items: Array<{
+    title: string;
+    variantLabel: string | null;
+    quantity: number;
+    totalPaise: number;
+  }>;
+  customer: {
+    id: string;
+    fullName: string | null;
+    email: string | null;
+    phoneNumber: string | null;
+  };
   invoiceNumber: string | null;
   handedOver: boolean;
   listTotalPaise: number | null;
   paymentOption: PaymentOption | null;
-  paymentLink: { id: string; shortUrl: string; expiresAt: string; isTestMode: boolean } | null;
-  received: { method: ManualPaymentMethod; reference: string | null; recordedAt: string } | null;
+  paymentLink: {
+    id: string;
+    shortUrl: string;
+    expiresAt: string;
+    isTestMode: boolean;
+  } | null;
+  received: {
+    method: ManualPaymentMethod;
+    reference: string | null;
+    recordedAt: string;
+  } | null;
   note: string | null;
   createdByName: string | null;
 }
@@ -120,21 +150,31 @@ export interface StaffProductOrderPage {
   pageSize: number;
 }
 
-const BASE = '/admin/product-orders';
+const BASE = "/admin/product-orders";
 
 export function listCustomerAddresses(userId: string): Promise<SavedAddress[]> {
-  return callData<SavedAddress[]>(`${BASE}/customers/${encodeURIComponent(userId)}/addresses`);
+  return callData<SavedAddress[]>(
+    `${BASE}/customers/${encodeURIComponent(userId)}/addresses`,
+  );
 }
 
-export function quoteStaffProductOrder(body: StaffProductQuoteInput): Promise<StaffProductQuote> {
-  return callData<StaffProductQuote>(`${BASE}/quote`, jsonBody('POST', body));
+export function quoteStaffProductOrder(
+  body: StaffProductQuoteInput,
+): Promise<StaffProductQuote> {
+  return callData<StaffProductQuote>(`${BASE}/quote`, jsonBody("POST", body));
 }
 
-export function createStaffProductOrder(body: CreateStaffProductOrderInput): Promise<StaffProductOrder> {
-  return callData<StaffProductOrder>(BASE, jsonBody('POST', body));
+export function createStaffProductOrder(
+  body: CreateStaffProductOrderInput,
+): Promise<StaffProductOrder> {
+  return callData<StaffProductOrder>(BASE, jsonBody("POST", body));
 }
 
-export function listStaffProductOrders(params: { status: StaffOrderStatusFilter; page: number; pageSize: number }): Promise<StaffProductOrderPage> {
+export function listStaffProductOrders(params: {
+  status: StaffOrderStatusFilter;
+  page: number;
+  pageSize: number;
+}): Promise<StaffProductOrderPage> {
   return callData<StaffProductOrderPage>(`${BASE}${qs(params)}`);
 }
 
@@ -142,14 +182,31 @@ export function getStaffProductOrder(id: string): Promise<StaffProductOrder> {
   return callData<StaffProductOrder>(`${BASE}/${encodeURIComponent(id)}`);
 }
 
-export function markStaffProductOrderPaid(id: string, body: { received: ManualReceived; note?: string }): Promise<StaffProductOrder> {
-  return callData<StaffProductOrder>(`${BASE}/${encodeURIComponent(id)}/mark-paid`, jsonBody('POST', body));
+export function markStaffProductOrderPaid(
+  id: string,
+  body: { received: ManualReceived; note?: string },
+): Promise<StaffProductOrder> {
+  return callData<StaffProductOrder>(
+    `${BASE}/${encodeURIComponent(id)}/mark-paid`,
+    jsonBody("POST", body),
+  );
 }
 
-export function cancelStaffProductOrder(id: string): Promise<StaffProductOrder> {
-  return callData<StaffProductOrder>(`${BASE}/${encodeURIComponent(id)}/cancel`, jsonBody('POST'));
+export function cancelStaffProductOrder(
+  id: string,
+): Promise<StaffProductOrder> {
+  return callData<StaffProductOrder>(
+    `${BASE}/${encodeURIComponent(id)}/cancel`,
+    jsonBody("POST"),
+  );
 }
 
-export function resendStaffProductLink(id: string, medium: 'sms' | 'email'): Promise<StaffProductOrder> {
-  return callData<StaffProductOrder>(`${BASE}/${encodeURIComponent(id)}/resend-link`, jsonBody('POST', { medium }));
+export function resendStaffProductLink(
+  id: string,
+  medium: "sms" | "email",
+): Promise<StaffProductOrder> {
+  return callData<StaffProductOrder>(
+    `${BASE}/${encodeURIComponent(id)}/resend-link`,
+    jsonBody("POST", { medium }),
+  );
 }
