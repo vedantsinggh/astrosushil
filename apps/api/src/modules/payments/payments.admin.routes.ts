@@ -15,6 +15,37 @@ import { checkPermission } from '../admin/rbac/check-permission';
 import { paymentsService } from './payments.service';
 import { paymentReconciliationService } from './payment-reconciliation.service';
 import { paymentHealthService } from './payment-health.service';
+import {
+  paymentAdminSearchService,
+  PAYMENT_SEARCH_STATUSES,
+} from './payment-admin-search.service';
+
+const paymentSearchDateSchema = z
+  .string()
+  .regex(/^\d{4}-\d{2}-\d{2}$/, 'Use YYYY-MM-DD')
+  .refine((value) => {
+    const date = new Date(`${value}T00:00:00.000Z`);
+    return Number.isFinite(date.getTime()) && date.toISOString().slice(0, 10) === value;
+  }, 'Invalid calendar date');
+
+export const adminPaymentSearchQuerySchema = z
+  .object({
+    query: z.string().trim().max(100).optional().default(''),
+    status: z.enum(PAYMENT_SEARCH_STATUSES).optional().default('ALL'),
+    from: paymentSearchDateSchema.optional(),
+    to: paymentSearchDateSchema.optional(),
+    page: z.coerce.number().int().min(1).max(100_000).optional().default(1),
+    pageSize: z.coerce.number().int().min(1).max(50).optional().default(20),
+  })
+  .superRefine((query, context) => {
+    if (query.from && query.to && query.from > query.to) {
+      context.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['from'],
+        message: 'From date must not be after To date',
+      });
+    }
+  });
 
 export const adminRefundParamsSchema = z.object({ id: z.string().uuid('Invalid order id') });
 
@@ -90,6 +121,55 @@ export async function verifyAndSyncPayment(request: FastifyRequest, orderId: str
   return result;
 }
 
+/** Records a durable audit entry around a read-only gateway status lookup. */
+export async function checkPaymentStatus(request: FastifyRequest, orderId: string) {
+  const actor = staffActor(request);
+  const audit = await prisma.auditLog.create({
+    data: {
+      adminId: actor.id,
+      adminEmail: actor.email || actor.id,
+      action: 'PAYMENT_STATUS_CHECK_PENDING',
+      resource: `Order:${orderId}`,
+      details: 'Read-only Razorpay status check requested; outcome pending.',
+      ipAddress: request.ip,
+      userAgent: request.headers['user-agent'],
+    },
+  });
+
+  let result: Awaited<ReturnType<typeof paymentReconciliationService.checkOrderStatus>>;
+  try {
+    result = await paymentReconciliationService.checkOrderStatus(orderId);
+  } catch (error) {
+    try {
+      await prisma.auditLog.update({
+        where: { id: audit.id },
+        data: {
+          action: 'PAYMENT_STATUS_CHECK_FAILED',
+          details: `Read-only payment status check failed: ${error instanceof Error ? error.message : 'unknown error'}`,
+        },
+      });
+    } catch (auditError) {
+      request.log.error({ auditId: audit.id, auditError }, 'Failed to update durable payment status audit record');
+    }
+    throw error;
+  }
+
+  try {
+    await prisma.auditLog.update({
+      where: { id: audit.id },
+      data: {
+        action: result.status === 'VERIFICATION_FAILED' ? 'PAYMENT_STATUS_CHECK_FAILED' : 'PAYMENT_STATUS_CHECK',
+        details: `Read-only Razorpay status result: ${result.status}${result.paymentId ? `. Captured payment ${result.paymentId}` : ''}`,
+      },
+    });
+  } catch (auditError) {
+    request.log.error({ auditId: audit.id, auditError }, 'Read-only payment status completed with a durable pending audit record');
+    throw new Error('Payment status was checked, but its durable audit result could not be recorded.');
+  }
+
+  return result;
+}
+
 /**
  * Issues the refund and writes the audit entry. Shared with the booking payment-conflict action so
  * both staff refund paths behave the same.
@@ -157,7 +237,36 @@ export async function paymentsAdminRoutes(fastify: FastifyInstance) {
       handler: async (_request, reply) => reply.status(200).send(await paymentHealthService.getHealth()),
     });
 
+    admin.get('/admin/payments/search', {
+      config: { rateLimit: { max: 60, timeWindow: '1 minute' } },
+      schema: {
+        tags: ['Admin Payments'],
+        summary: 'Search and filter payment orders for staff review',
+        security: [{ bearerAuth: [] }],
+      },
+      preHandler: [checkPermission('payments:read')],
+      handler: async (request, reply) => {
+        const query = adminPaymentSearchQuerySchema.parse(request.query);
+        return reply.status(200).send(await paymentAdminSearchService.search(query));
+      },
+    });
+
+    admin.get('/admin/payments/orders/:id/check-status', {
+      config: { rateLimit: { max: 15, timeWindow: '1 minute' } },
+      schema: {
+        tags: ['Admin Payments'],
+        summary: 'Read Razorpay payment status without synchronizing an order',
+        security: [{ bearerAuth: [] }],
+      },
+      preHandler: [checkPermission('payments:read')],
+      handler: async (request, reply) => {
+        const { id } = adminRefundParamsSchema.parse(request.params);
+        return reply.status(200).send(await checkPaymentStatus(request, id));
+      },
+    });
+
     admin.post('/admin/payments/orders/:id/verify-sync', {
+      config: { rateLimit: { max: 5, timeWindow: '1 minute' } },
       schema: {
         tags: ['Admin Payments'],
         summary: 'Read Razorpay state and sync an already captured payment',

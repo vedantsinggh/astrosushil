@@ -2,7 +2,10 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { FastifyRequest } from 'fastify';
 import { prisma } from '../../src/services/prisma.service';
 import { paymentReconciliationService } from '../../src/modules/payments/payment-reconciliation.service';
-import { verifyAndSyncPayment } from '../../src/modules/payments/payments.admin.routes';
+import {
+  checkPaymentStatus,
+  verifyAndSyncPayment,
+} from '../../src/modules/payments/payments.admin.routes';
 
 function staffRequest() {
   return {
@@ -66,5 +69,30 @@ describe('Admin payment verification audit durability', () => {
       expect.objectContaining({ auditId: 'audit-1' }),
       'Payment verification completed with a durable pending audit record'
     );
+  });
+
+  it('audits a read-only status check without invoking synchronization', async () => {
+    const sequence: string[] = [];
+    vi.spyOn(prisma.auditLog, 'create').mockImplementation(async ({ data }) => {
+      sequence.push('audit-create');
+      expect(data.action).toBe('PAYMENT_STATUS_CHECK_PENDING');
+      return { id: 'status-audit-1' } as never;
+    });
+    vi.spyOn(prisma.auditLog, 'update').mockImplementation(async ({ data }) => {
+      sequence.push('audit-update');
+      expect(data.action).toBe('PAYMENT_STATUS_CHECK');
+      return { id: 'status-audit-1' } as never;
+    });
+    vi.spyOn(paymentReconciliationService, 'checkOrderStatus').mockImplementation(async () => {
+      sequence.push('status-check');
+      return { status: 'CAPTURED', orderId: 'order-1', paymentId: 'pay-1' };
+    });
+    const syncOrder = vi.spyOn(paymentReconciliationService, 'syncOrder');
+
+    const result = await checkPaymentStatus(staffRequest(), 'order-1');
+
+    expect(result.status).toBe('CAPTURED');
+    expect(sequence).toEqual(['audit-create', 'status-check', 'audit-update']);
+    expect(syncOrder).not.toHaveBeenCalled();
   });
 });

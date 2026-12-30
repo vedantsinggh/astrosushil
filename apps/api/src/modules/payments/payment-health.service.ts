@@ -10,6 +10,7 @@ import { messagingEnv } from '../../services/messaging/config';
 import { whatsappTemplates } from '../../services/messaging/templates/whatsapp.templates';
 import type { NewOutboundMessage } from '../../services/messaging/outbox.service';
 import { notificationService } from '../notifications/notification.service';
+import { paymentReconciliationService } from './payment-reconciliation.service';
 import { logger } from '../../utils/logger';
 
 const WORKER_STALE_AFTER_MS = 90_000;
@@ -247,7 +248,9 @@ export class PaymentHealthService {
       stalePendingOrderCount: stalePendingOrders,
       stalePendingOrders: stalePendingOrderRows,
       latestDailyReconciliation: latestSummary,
-      automaticReconciliationEnabled: process.env.PAYMENT_RECONCILIATION_ENABLED?.trim().toLowerCase() === 'true',
+      automaticReconciliationEnabled:
+        paymentReconciliationService.isAutomaticEnabled() &&
+        Boolean(paymentReconciliationService.automaticStartAt()),
     };
   }
 

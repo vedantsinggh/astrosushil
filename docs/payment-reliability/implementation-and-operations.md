@@ -62,6 +62,10 @@ All changes are additive:
   verify/sync permission to the existing seeded system Admin role without
   replacing its other permissions. Super Admin remains unrestricted; Support
   does not receive the action.
+- `20261230100000_payment_reconciliation_schedule`: persist bounded automatic
+  reconciliation attempts and index due orders. A trigger schedules newly
+  created Razorpay orders for their first check 10 minutes after creation;
+  existing orders remain unscheduled.
 
 The pre-existing webhook rows and payment records are not deleted or rewritten.
 Migrations 44–46 were applied successfully to a disposable database already at
@@ -71,21 +75,53 @@ up-to-date migration state.
 
 ## Runtime configuration and defaults
 
-| Variable | Default | Effect |
-| --- | --- | --- |
-| `PAYMENT_RECONCILIATION_ENABLED` | `false` | Enables automatic captured-payment checks. |
-| `PAYMENT_RECONCILIATION_INTERVAL_MS` | `120000` | Interval between automatic checks. |
-| `PAYMENT_RECONCILIATION_LOOKBACK_HOURS` | `24` | Maximum age considered by the automatic scan. |
-| `PAYMENT_RECONCILIATION_BATCH_SIZE` | `50` | Maximum orders checked per run. |
-| `PAYMENT_DAILY_RECONCILIATION_ENABLED` | `false` | Enables daily order/ledger totals. |
-| `PAYMENT_ADMIN_ALERTS_ENABLED` | `false` | Enables stale-worker Admin alerts. |
-| `PAYMENT_WEBHOOK_WORKER_ENABLED` | enabled | Runs durable webhook delivery; this is core webhook handling, not historical payment recovery. |
-| `PAYMENT_WEBHOOK_MAX_ATTEMPTS` | `12` | Attempts before an inbox event becomes `DEAD`. |
-| `PAYMENT_WEBHOOK_POLL_INTERVAL_MS` | `1000` | Worker inbox poll interval. |
+| Variable                                | Default  | Effect                                                                                                                                       |
+| --------------------------------------- | -------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
+| `PAYMENT_RECONCILIATION_ENABLED`        | `false`  | Enables automatic captured-payment checks.                                                                                                   |
+| `PAYMENT_RECONCILIATION_START_AT`       | unset    | Required UTC ISO-8601 cutoff for automatic checks. Automatic reconciliation fails closed when unset, malformed, or not a real UTC timestamp. |
+| `PAYMENT_RECONCILIATION_INTERVAL_MS`    | `120000` | Interval between automatic checks.                                                                                                           |
+| `PAYMENT_RECONCILIATION_LOOKBACK_HOURS` | `24`     | Rolling boundary for first checks; due retries and overdue final-schedule rows remain eligible.                                              |
+| `PAYMENT_RECONCILIATION_BATCH_SIZE`     | `50`     | Maximum orders checked per run.                                                                                                              |
+| `PAYMENT_DAILY_RECONCILIATION_ENABLED`  | `false`  | Enables daily order/ledger totals.                                                                                                           |
+| `PAYMENT_ADMIN_ALERTS_ENABLED`          | `false`  | Enables stale-worker Admin alerts.                                                                                                           |
+| `PAYMENT_WEBHOOK_WORKER_ENABLED`        | enabled  | Runs durable webhook delivery; this is core webhook handling, not historical payment recovery.                                               |
+| `PAYMENT_WEBHOOK_MAX_ATTEMPTS`          | `12`     | Attempts before an inbox event becomes `DEAD`.                                                                                               |
+| `PAYMENT_WEBHOOK_POLL_INTERVAL_MS`      | `1000`   | Worker inbox poll interval.                                                                                                                  |
 
 Keep the three automatic switches false until staging observation and owner
 approval. The durable webhook worker remains on so acknowledged gateway events
 are delivered. Manual Admin Verify & Sync remains available to permitted staff.
+
+`PAYMENT_RECONCILIATION_START_AT` must use a UTC timestamp ending in `Z`, for
+example `2026-12-30T12:00:00.000Z`. The scan and its atomic claim always apply
+this cutoff. Manual Admin Verify & Sync does not use it.
+
+Each newly created Razorpay order stores at most three automatic status-check
+attempts, due at creation +10 minutes, +6 hours, and +24 hours. Every claim
+atomically increments the persistent attempt count and moves the next due time
+before the Razorpay request, so failed requests count and multiple workers
+cannot issue the same scheduled check. Missed schedule points are skipped after
+downtime; an overdue order receives at most one request per scheduler run, then
+is either due at the next future point or marked complete after the final point.
+Successful settlement clears the next due time and marks reconciliation
+complete. Signed gateway webhooks and authorized manual Verify & Sync remain
+independent of the automatic attempt limit. The rolling lookback applies to
+unattempted first checks. Retried orders remain eligible after that window, and
+an overdue final-schedule row remains eligible after downtime, while the cutoff
+continues to exclude all earlier orders.
+
+For Docker production, keep the selected cutoff in the persistent
+`$PROD_ROOT/env/api.env` file. `docker-compose.production.yml` loads that same
+file for both `prod-api` and `prod-worker`, so a container restart or image
+replacement retains the setting. The tracked `infrastructure/production/env/api.env.example`
+keeps reconciliation disabled and the cutoff blank; do not enable automatic
+reconciliation until the owner-approved timestamp is written to the persistent
+runtime file. Preserve that runtime file during future deployments.
+
+Due orders are read in `(nextCheckAt, createdAt, id)` order. Each successful
+claim advances or completes the row even when Razorpay reports no capture, so
+unpaid orders do not repeatedly occupy the front of a batch. Persistent due
+times and atomic updates provide the same protection across worker restarts.
 
 ## Admin Payment Health
 
@@ -109,21 +145,30 @@ enforces the permission independently of the UI.
 - The first candidate full run without `REDIS_URL` had 31 failures. The three
   Redis lock tests passed when rerun against the disposable Redis container;
   they were test-configuration failures, not code regressions.
-- With the Redis URL configured, the full candidate suite completed with 28
-  failures. They are in the already failing report/fulfillment/webinar and
-  Windows local-storage areas. The prior authorized-payment failure now passes.
-  The previous consultation-confirmation baseline failure also passed. No new
-  payment webhook, reconciliation, or Admin permission test failure was found.
+- An earlier candidate full-suite attempt with Redis configured completed with
+  28 failures in report/fulfillment/webinar and Windows local-storage areas.
+  Those results are superseded by the final full-suite run recorded below.
 - The full run contained one pre-existing skipped `[PENDING]` astrology fixture;
   the baseline also had that same one skip. No test was newly skipped or
   weakened.
-- The Windows `C:\\tmp` storage tests still need a supported test path or a
-  Windows environment with permission to create those directories; assertions
-  were not changed.
-- The repository lockfile contains no Prettier executable/configuration. An
-  attempt to resolve it with `npx` was blocked by network access, so no shared
-  dependency or root config was changed. Modified source remains manually
-  formatted and passes TypeScript/lint/build checks.
+- The repository lockfile contains no Prettier executable/configuration. The
+  modified TypeScript and Markdown files were formatted with a one-off Prettier
+  3.6.2 invocation; no shared dependency or root config was changed.
+
+Final bounded reconciliation schedule verification on 2026-12-30:
+
+- Full API suite: 2,672 tests across 169 suites, zero failures, zero errors,
+  and one existing pending astrology fixture. Merchant database tests ran with
+  their required disposable local PostgreSQL configuration; Redis was also
+  disposable and local.
+- Focused payment, webhook, schedule, and money regression tests: 49 passed.
+- Fresh migration rehearsal: all 50 migrations applied. Upgrade rehearsal:
+  the existing 49-migration baseline applied, then migration
+  `20261230100000_payment_reconciliation_schedule` applied successfully.
+- API and package TypeScript, Admin production build, and lint passed. Lint
+  retains 13 existing Admin warnings and zero errors.
+- Production and complete npm audit each report one moderate `minimatch`
+  advisory; no dependency files were changed as part of this schedule update.
 
 ## Production compatibility blocker
 

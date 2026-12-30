@@ -171,11 +171,16 @@ model Order {
   exchangeRate         Decimal?                    @db.Decimal(20, 10) // money: units of paidCurrency per 1 INR used for this order
   paymentMethod        SalePaymentMethod           @default(RAZORPAY) // money: COD only for migrated website orders
   webinarEntitlements  WebinarEntitlement[]
+  automaticReconciliationAttemptCount Int      @default(0)
+  automaticReconciliationLastCheckedAt DateTime?
+  automaticReconciliationNextCheckAt   DateTime?
+  automaticReconciliationComplete      Boolean  @default(false)
 
   @@index([userId])
   @@index([status])
   @@index([paidAt])
   @@index([createdAt])
+  @@index([paymentStatus, paymentMethod, automaticReconciliationComplete, automaticReconciliationNextCheckAt], map: "orders_auto_reconcile_due_idx")
   @@map("orders")
 }
 

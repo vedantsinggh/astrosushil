@@ -1,11 +1,17 @@
-import { Prisma } from '@prisma/client';
-import { NotFoundError } from '../../../errors/app-error';
-import { invoiceService, AllocationResult } from '../../invoices/invoice.service';
-import { GatewayPaymentInfo, transactionsService } from '../../transactions/transactions.service';
-import { AttemptOptions, deriveSaleType } from '../../transactions/ledger';
-import { LedgerTransactionStatus, OrderStatus } from '@prisma/client';
-import { logger } from '../../../utils/logger';
-import { couponsService } from '../../coupons/coupons.service';
+import { Prisma } from "@prisma/client";
+import { NotFoundError } from "../../../errors/app-error";
+import {
+  invoiceService,
+  AllocationResult,
+} from "../../invoices/invoice.service";
+import {
+  GatewayPaymentInfo,
+  transactionsService,
+} from "../../transactions/transactions.service";
+import { AttemptOptions, deriveSaleType } from "../../transactions/ledger";
+import { LedgerTransactionStatus, OrderStatus } from "@prisma/client";
+import { logger } from "../../../utils/logger";
+import { couponsService } from "../../coupons/coupons.service";
 
 type Tx = Prisma.TransactionClient;
 
@@ -32,17 +38,32 @@ export async function settleOrderPaid(
   tx: Tx,
   orderId: string,
   payment: GatewayPaymentInfo = {},
-  options: AttemptOptions = {}
+  options: AttemptOptions = {},
 ): Promise<PaidSettlement> {
   const order = await tx.order.findUnique({
     where: { id: orderId },
     include: { items: true, shippingAddress: { select: { state: true } } },
   });
-  if (!order) throw new NotFoundError('Order not found');
+  if (!order) throw new NotFoundError("Order not found");
 
-  const transaction = await transactionsService.markOrderPaid(tx, order, payment, options);
-  const invoice = await invoiceService.allocateForPaidOrder(tx, { orderId, saleType: deriveSaleType(order.items) });
+  const transaction = await transactionsService.markOrderPaid(
+    tx,
+    order,
+    payment,
+    options,
+  );
+  const invoice = await invoiceService.allocateForPaidOrder(tx, {
+    orderId,
+    saleType: deriveSaleType(order.items),
+  });
   await couponsService.redeemForOrder(tx, orderId);
+  await tx.order.update({
+    where: { id: orderId },
+    data: {
+      automaticReconciliationComplete: true,
+      automaticReconciliationNextCheckAt: null,
+    },
+  });
   return { transactionId: transaction.id, invoice };
 }
 
@@ -71,36 +92,49 @@ export interface UnappliedCapture {
 export async function recordCaptureForCancelledOrder(
   tx: Tx,
   orderId: string,
-  payment: GatewayPaymentInfo = {}
+  payment: GatewayPaymentInfo = {},
 ): Promise<UnappliedCapture> {
   const order = await tx.order.findUnique({
     where: { id: orderId },
     include: { items: true, shippingAddress: { select: { state: true } } },
   });
-  if (!order) throw new NotFoundError('Order not found');
+  if (!order) throw new NotFoundError("Order not found");
   if (order.status !== OrderStatus.CANCELLED) {
-    throw new Error('recordCaptureForCancelledOrder: the order is not cancelled');
+    throw new Error(
+      "recordCaptureForCancelledOrder: the order is not cancelled",
+    );
   }
 
-  const existing = await tx.paymentTransaction.findFirst({ where: { orderId }, orderBy: { createdAt: 'desc' } });
+  const existing = await tx.paymentTransaction.findFirst({
+    where: { orderId },
+    orderBy: { createdAt: "desc" },
+  });
   if (existing?.status === LedgerTransactionStatus.SUCCESS) {
     return { transactionId: existing.id, recorded: false };
   }
 
-  const transaction = await transactionsService.markOrderPaid(tx, order, payment);
+  const transaction = await transactionsService.markOrderPaid(
+    tx,
+    order,
+    payment,
+  );
   await couponsService.releaseForOrder(tx, orderId);
   await tx.auditLog.create({
     data: {
-      adminId: 'SYSTEM_PAYMENT_GATEWAY',
-      adminEmail: 'SYSTEM_PAYMENT_GATEWAY',
-      action: 'PAYMENT_CAPTURED_FOR_CANCELLED_ORDER',
+      adminId: "SYSTEM_PAYMENT_GATEWAY",
+      adminEmail: "SYSTEM_PAYMENT_GATEWAY",
+      action: "PAYMENT_CAPTURED_FOR_CANCELLED_ORDER",
       resource: `Order:${orderId}`,
-      details: `Gateway captured ${transaction.amountMinor} ${transaction.currency} minor units (payment ${payment.gatewayPaymentId ?? 'unknown'}) for a cancelled order. Order left cancelled; ledger transaction ${transaction.id} marked SUCCESS; no invoice issued. Refund at the gateway or honour the order.`,
+      details: `Gateway captured ${transaction.amountMinor} ${transaction.currency} minor units (payment ${payment.gatewayPaymentId ?? "unknown"}) for a cancelled order. Order left cancelled; ledger transaction ${transaction.id} marked SUCCESS; no invoice issued. Refund at the gateway or honour the order.`,
     },
   });
   logger.error(
-    { orderId, transactionId: transaction.id, gatewayPaymentId: payment.gatewayPaymentId ?? null },
-    'Payment captured for a cancelled order: recorded in the ledger, order left cancelled, staff action needed'
+    {
+      orderId,
+      transactionId: transaction.id,
+      gatewayPaymentId: payment.gatewayPaymentId ?? null,
+    },
+    "Payment captured for a cancelled order: recorded in the ledger, order left cancelled, staff action needed",
   );
   return { transactionId: transaction.id, recorded: true };
 }
